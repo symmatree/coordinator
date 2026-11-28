@@ -279,7 +279,9 @@ branch is lost, which happened once here.
 
 **When he states a change, fix every doc it makes false, now, with what he said.** Delete what it
 obsoletes. His level of detail is the record; asking for more before updating held his update
-ransom.
+ransom. **The build he describes is the configuration:** I offered the `BATT_I2C_BUS` PR "when
+the wiring moves" and waited a week, though the old wiring was never going to fly again. Write
+the config change in the same turn; a deferral that lives only in chat is lost with the session.
 
 **One PR per conversation topic; a description of a line or two.** Weights and a build-log entry
 for the same rebuild are one PR. A description restating a doc diff is read twice for nothing.
