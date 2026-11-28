@@ -95,7 +95,8 @@ the ESC's current can be compared against it in flight. It takes a reboot betwee
 
 **The rangefinder (Benewake TFS20-L) is disconnected.** When it was first connected it did
 not appear, and as he recalls it took the I2C bus down with it. Next step is his: a straight
-breakout (no strap, no jumpers) to dupont and an FT232H (Adafruit 2264), testing UART first,
+breakout (no strap, no jumpers) to dupont and an FT232H (Adafruit 2264, which has no 3V
+pin; the sensor's 3.3 V comes from an LDO board he put headers on), testing UART first,
 then I2C. Datasheet pin table: 1 = 3V3 laser supply, 2 = printed "3V3GND", which reads either
 as a second 3V3 input or as the laser's ground return (unsettled), 3 = TX/SDA, 4 = RX/SCL,
 5 = mode strap read at power-on (ground for UART, 4.7k pull-up or floating for I2C),
