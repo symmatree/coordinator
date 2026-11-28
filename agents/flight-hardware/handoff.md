@@ -19,18 +19,38 @@ a real doc -- `docs/rekon10/central-hub.md` and `flight-platform.md` are where m
 role's findings go. When it becomes work it becomes an issue. What is left is what would
 otherwise be re-learned by collision. **"Where things stand" goes stale fastest.**
 
-## What to read, in this order
+## Reading list
 
-1. **`docs/rekon10/README.md`** -- the map. A question-keyed table of which doc answers which
-   question, and the two seams that keep needing trimming.
-2. **`docs/rekon10/central-hub.md`** -- the PPS distribution board: buffer tree, the signal,
-   the net list, the hole-by-hole layout, the Coordinator's SPI block.
-3. **`docs/rekon10/flight-platform.md`** -- as-built hardware. The FC pad table, the UART
-   mapping, receiver, VTX, ESC, power rails.
-4. **`docs/rekon10/flight-platform-build-log.md`** -- why a part or value was chosen and what
-   was tried first. Antenna routing lives here.
-5. **`docs/campod-electrical.md`** -- the campod accelerometer harness and breakout board.
-6. **`docs/rekon10/ardupilot.md`** -- which parameter makes a pin behave the way it does.
+**[`index.md`](index.md)** beside this file indexes the hardware material across coordinator,
+facts, fables and the NAS, one line per place saying what it answers. Keeping it current is
+part of this role: a new or moved doc, or a place found to answer a hardware question, gets
+its line in the same PR.
+
+Read these in order at the start of a session. The first three are loaded already.
+
+1. **This file**, all of it -- *What must not be dropped* and *How to work here* above all.
+2. **`docs/rekon10/README.md`** -- which doc answers which question, and the rule that a fact
+   goes with the component, not the subsystem.
+3. **`AGENTS.md`** -- the device procedures and the motor-naming rule.
+4. **`docs/rekon10/flight-platform.md`** -- as-built: FC pad table, UARTs, receiver, VTX,
+   ESC, power rails, battery monitor.
+5. **`docs/rekon10/fc-breakout.md`** -- the board every FC connection but the ESC ribbon
+   passes through, and the I2C split.
+6. **`docs/rekon10/central-hub.md`** and **`docs/rekon10/pps-board/README.md`** -- the PPS
+   board and its generator.
+7. **`docs/campod-electrical.md`** -- the campod accelerometer harness.
+8. **`ardupilot/README.md`**, then the fragments in `ardupilot/inputs/` -- what the FC is
+   configured to do and why; `docs/rekon10/ardupilot.md` for the longer notes, including
+   "Which motor is which".
+9. **`docs/rekon10/flight-platform-build-log.md`** -- why a part was chosen and what was
+   tried first. Skim; open the entry for the part in hand.
+10. **`~/datasets/flights/rekon10/2026-11-07-crash/README.md`** -- the crash record, before
+    any question about the motors or ESC.
+11. **Open issues of this role:** coordinator#674, coordinator#739, coordinator#740, and
+    coordinator#169 (the fore/aft split). Read body and comments before characterising any
+    of them.
+12. **`~/ardupilot`** for what a driver or default actually does. Behaviour claims come from
+    the source, not the wiki.
 
 ## The PPS board is generated, not hand-written
 
@@ -64,10 +84,26 @@ RTK float, RTK fixed twice; coordinator#690). RadioMaster Ranger in the attic on
 tiles `mavproxy-mlrs` carries NTRIP; the backpack mavproxy only logs; both run as sysid 254 so a
 connected Mission Planner is the FC's GCS (255). MAV4 is not private, so STATUSTEXT and PreArm reach
 the ground over mLRS (ELRS/MAV3 stays private). The full path is `docs/rtk-corrections-path.md`.
-coordinator#676 (constellation review) and #683 (ground visibility) are open.
+coordinator#676 (constellation review) is open; coordinator#683 (ground visibility) is closed.
 
-**Battery monitor is the Holybro PM02D** (`BATT_MONITOR` 21, INA228 on I2C2 via the repurposed RANGE
-pigtail). coordinator#741 (`BATT_MAX_AMPS` 164) merged 2026-11-15.
+**Battery monitor is the Holybro PM02D** (`BATT_MONITOR` 21, INA228 on I2C1, ArduPilot bus 1,
+since the I2C split). coordinator#741 (`BATT_MAX_AMPS` 164) merged 2026-11-15. coordinator#765 (open
+2026-11-28) adds the FC's own VBAT/CURR inputs, fed by the ESC's divider and shunt over the
+FC-ESC ribbon, as `BATT2_MONITOR` 4 at the hwdef's stock scales: logged beside the PM02D so
+the ESC's current can be compared against it in flight. It takes a reboot between setting
+`BATT2_MONITOR` and the rest, since the sub-parameters only exist once it is non-zero.
+
+**The rangefinder (Benewake TFS20-L) is disconnected.** When it was first connected it did
+not appear, and as he recalls it took the I2C bus down with it. Next step is his: a straight
+breakout (no strap, no jumpers) to dupont and an FT232H (Adafruit 2264), testing UART first,
+then I2C. Datasheet pin table: 1 = 3V3 laser supply, 2 = printed "3V3GND", which reads either
+as a second 3V3 input or as the laser's ground return (unsettled), 3 = TX/SDA, 4 = RX/SCL,
+5 = mode strap read at power-on (ground for UART, 4.7k pull-up or floating for I2C),
+6 = GND. 3.3 V +/-9%, 130 mA peak, I2C needs sensor firmware V1.4.6 or later. In ArduPilot
+4.7 the driver is `RNGFND1_TYPE` 46, I2C only; it probes every bus once at boot and reports
+`TFS20L: found fw version` or `TFS20L: No response from sensor`. `ardupilot.md`'s planned
+`RNGFND1_TYPE = 45` is LightWare-GRF and its UART fallback `8` is LightWareSerial -- both
+wrong, not yet fixed.
 
 **The spare FC is fitted (2026-11-23)**, wired through two protoboard breakout daughterboards with
 short whips from the pads; the PCB they become is `docs/rekon10/fc-breakout.md`. Its parameter store
@@ -103,8 +139,8 @@ and 4 (SE) reversing.
 - coordinator#674 (compass interference from flight current; test is a longer mast). The GPS mast tube
   broke at both ends in the crash.
 - **Compass on USB power** (first FC): not detected on one boot, dropping reads on the next. Candidate
-  (inference): the SH1106 on I2C1, unpowered on USB, loading the bus. The planned I2C split puts the
-  compass and SH1106 on the 4V5 side.
+  (inference): the SH1106 on I2C1, unpowered on USB, loading the bus. The I2C split, now
+  wired, puts the compass and SH1106 on the 4V5 side.
 - **PC1 read a fixed 9.9 V** on the first FC with the first ESC. Both are now out of the vehicle.
 - **Boards being designed:** `docs/rekon10/coordinator-hat.md` (DS3234 + 74LVC1G17 + 3x '541,
   24 PPS outputs for 14 consumers; SH1106 and one hub carried on it), the campod header board
@@ -250,6 +286,16 @@ for the same rebuild are one PR. A description restating a doc diff is read twic
 **Do not hand him a reason for his own choices.** The build log gave one reason for the cheese plate
 and I argued from it; he bought it for a different one. Telling him why he did something, or that
 he contradicts himself, is the tell.
+
+**A doc that does not list something is not evidence the wire is missing.** I read the FC
+current-sense line's absence from `fc-breakout.md` as a question about whether it was
+connected, and raised it three times; it runs on the FC-ESC ribbon, which does not pass
+through the breakout, and it worked on the old setup. Raise a gap once at most, and only
+with something observed behind it.
+
+**Name a value for what it is.** I called the BATT2 scales "uncalibrated" over and over, which
+read as a known error; they are the hwdef's stock values, and that is all the fragment
+should say.
 
 **Cross-session messages are unreliable.** Four messages to another session's socket expired
 undelivered with no prompt shown to him, and he was attached at the time. A finding that needs
