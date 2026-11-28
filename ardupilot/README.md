@@ -52,7 +52,8 @@ means "not yet applied." Run it by hand while reconciling: `python3 ardupilot/ve
 ## Changing a parameter
 
 1. Edit the value in the matching fragment, with a one-line rationale and
-   `provenance: <sha> <date>`.
+   `provenance: <sha> <date>`. A setting is a pinned line or absent: its comment says what
+   the value does now and why, and never mentions, suggests or hedges another setting.
 2. Apply that fragment to the FC, re-export, and replace `rekon10-methodi.param` (LF). Either
    Mission Planner / Methodic Configurator (load, then Save to File), or from the coordinator
    with its stack stopped, which does both and writes the export in Mission Planner's format:
