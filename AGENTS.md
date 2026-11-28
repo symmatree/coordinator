@@ -28,6 +28,28 @@ the record later analysis depends on.
 If a procedure does not fit what is needed, say so and propose changing it; do not route
 around it.
 
+## Touching the devices
+
+The vehicle is the only test article and the data-collection platform; an ad-hoc run on it
+pollutes the record, and concurrent access breaks work in both directions (a probe during a
+log download corrupts the download; a power pull during an unannounced test ends the test).
+
+- **Ask for the exact action first**, reads included: an ssh login, an `ls`, an scp of a
+  scratch script. Permission covers that task and ends with it. Say in the same message what
+  you put on the device and where, and remove it when done; `/tmp` on the coordinator is
+  tmpfs, so a file left there holds RAM.
+- **Use fleet-control wherever it covers the need.** Raw ssh is for the gap, with
+  permission: `ssh -i ~/.ssh/OnePKey -o IdentitiesOnly=yes pi@<host>`. Never take the fleet
+  key out of fleet-control's cluster secret.
+- **A running device is configure, power, collect.** The only live operation is stopping it
+  (`POST /nodes/<node>/stop`) and waiting, before any ssh read, `journalctl` included.
+  `GET /status` quiesces every node; `GET /pods` costs the devices nothing.
+- **Merged code reaches a device by a converge through fleet-control**, which is Seth's step.
+  Never apply an unmerged branch, drive `ansible-playbook` from a workspace clone, or
+  hand-edit a box.
+- **Say when a long operation starts** -- an offload, a transfer, a converge -- and what
+  would disrupt it, so it can be protected.
+
 ## Naming motors
 
 Name rekon10's motors by corner -- NE, NW, SE, SW, nose up -- and get every label from
