@@ -15,3 +15,17 @@ RNGFND1_ORIENT,25
 #   everything beyond 7 m out of range.  provenance: 2026-11-29
 RNGFND1_MIN,0.2
 RNGFND1_MAX,20
+#
+# --- What uses it ---
+# 1 = terrain-frame waypoints and Circle take the terrain height from this sensor, not the
+#   terrain database: a terrain-relative mission is the way to fly at a height above ground
+#   measured on the day, where a home-frame mission can carry only a fixed profile. With a
+#   terrain-frame mission, 5 s without a healthy reading is the terrain failsafe (RTL, or
+#   Land).  provenance: 2026-11-29
+WP_RFND_USE,1
+# The EKF takes its height from this sensor during takeoff and landing, when Copter marks
+#   the terrain height stable, below 0.7 x 30% of RNGFND1_MAX (4.2 m) and under 1 m/s, and
+#   hands back to the baro above 6 m or 2 m/s. Near the ground the baro reads high from
+#   propwash and ground effect (ardupilot.md, "Barometer propwash offset"); this sensor is
+#   +/-6 cm to 6 m.  provenance: 2026-11-29
+EK3_RNG_USE_HGT,30
