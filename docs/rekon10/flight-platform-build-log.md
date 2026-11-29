@@ -523,3 +523,11 @@ the far side, such as relocated radios, the daughterboards make harmless. Breaka
 the FC itself, or from hitting unrelated wires while doing something else, the whips are no
 better protected against than the old pigtails were, though they are better, softer and more
 flexible wire.
+
+### SERIAL7 receive leg open on the breakout (2026-11-28)
+
+Over the mLRS link, telemetry and STATUSTEXT reached the ground but nothing went the other way:
+Mission Planner's parameter download received no parameters, the accel calibration never
+prompted, and GPS corrections were not accepted. After disassembly and probing, the radio side
+was fine; the FC side lost continuity on that one pin, the FC's receive line for SERIAL7,
+somewhere between the pad and the pigtail.
