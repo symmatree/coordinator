@@ -1,4 +1,4 @@
 {
   "autoMemoryDirectory": "~/roles/flight-platform/memory",
-  "enabledMcpjsonServers": ["github", "grafana-tiles"]
+  "enabledMcpjsonServers": ["github", "grafana-tiles", "kubernetes-mcp-server"]
 }
