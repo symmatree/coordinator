@@ -15,6 +15,15 @@ RNGFND1_ORIENT,25
 #   everything beyond 7 m out of range.  provenance: 2026-11-29
 RNGFND1_MIN,0.2
 RNGFND1_MAX,20
+# Metres from the IMU, body frame (forward, right, down): on the centreline, 5 cm below the
+#   FC. Estimated before the mount was chosen.  provenance: 2026-11-29
+RNGFND1_POS_X,0
+RNGFND1_POS_Y,0
+RNGFND1_POS_Z,0.05
+# Metres the sensor reads with the vehicle on its legs, "a little under 6 inches".
+#   Estimated before the mount was chosen. Under RNGFND1_MIN, so on the ground the sensor
+#   reports out of range low.  provenance: 2026-11-29
+RNGFND1_GNDCLR,0.15
 #
 # --- What uses it ---
 # 1 = terrain-frame waypoints and Circle take the terrain height from this sensor, not the
