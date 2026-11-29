@@ -23,7 +23,7 @@ Wheelbase **455 mm**, 30.5 mm FC pattern, 19 mm motor pattern. TPU in the kit fi
 
 **TBS Lucid H7 Flight Controller - ICM42688** -- [TBS product page](https://www.team-blacksheep.com/products/prod:lucid_h7?srsltid=AfmBOoqm1P3rKUduaVLpS7PoSnZ1OvNZD1bLFvPFrDRYj9yclz82P66P), [ArduPilot hardware doc](https://ardupilot.org/copter/docs/common-tbs-lucidh7.html). Manual: [attachments/tbs-lucid-manual.pdf](https://github.com/symmatree/fables/blob/main/Drones/rekon10/attachments/tbs-lucid-manual.pdf). Gorilla pattern PDF: [attachments/tbs-gorilla-mounting-pattern.pdf](https://github.com/symmatree/fables/blob/main/Drones/rekon10/attachments/tbs-gorilla-mounting-pattern.pdf).
 
-**The current FC is fitted from 2026-11-23**, wired through breakout daughterboards beside it
+**The spare FC is fitted from 2026-11-23**, wired through breakout daughterboards beside it
 ([fc-breakout.md](fc-breakout.md)): short whips from the FC pads to the boards, and the pigtails below
 leave from there. The firmware line and the measurements in this section are from the first unit.
 

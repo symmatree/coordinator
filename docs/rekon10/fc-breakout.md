@@ -5,7 +5,7 @@
 A board beside the FC that every FC connection passes through. Short whips of very flexible
 wire run from the FC pads to the board, and the pigtails to the rest of the vehicle plug into
 board-mounted sockets on it. **Planned as a PCB (2026-11-23); on the vehicle now as two
-protoboard daughterboards** ([build log](flight-platform-build-log.md#fc-breakout-daughterboards-and-the-backup-fc-becomes-primary-2026-11-23)).
+protoboard daughterboards** ([build log](flight-platform-build-log.md#fc-breakout-daughterboards-and-the-spare-fc-2026-11-23)).
 
 ## What it is for
 
