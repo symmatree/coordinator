@@ -4,7 +4,7 @@ For whoever is the flight-software / flight-platform agent next. This is the sof
 runs **on the vehicle** -- `host/ansible` (how a device is converged and reimaged), the
 campod and coordinator payload containers in `containers/`, the stack definitions in
 `stacks/`, and the device-side CLIs in `device-sw/cli/`. Not the cluster-hosted control surface; that
-is [handoffs/ground-platform-handoff.md](handoffs/ground-platform-handoff.md).
+is [handoffs/ground-platform-handoff.md](../../docs/handoffs/ground-platform-handoff.md).
 
 The boundary is not the directory. `fleet-control` reaches devices over ssh, so when the
 thing being fixed is *what happens on the device*, the fix belongs here even if the line of
@@ -41,29 +41,29 @@ Two properties rank above features:
 
 ## What to read, in this order
 
-- **[analysis/pi-zero-unresponsiveness-experiments.md](../analysis/pi-zero-unresponsiveness-experiments.md)**
+- **[analysis/pi-zero-unresponsiveness-experiments.md](../../analysis/pi-zero-unresponsiveness-experiments.md)**
   -- the current investigation, in the house experiments format: theories with statuses, an
   evidence ledger with sample counts, and a methodology-confounds section that will save you
   a day. Read the confounds first.
-- **[docs/campod.md](campod.md)** -- what a campod is, the vibration and rolling-shutter
+- **[docs/campod.md](../../docs/campod.md)** -- what a campod is, the vibration and rolling-shutter
   reasoning, and the mount.
-- **[docs/deployment-model.md](deployment-model.md)** -- the three-tier appliance model:
+- **[docs/deployment-model.md](../../docs/deployment-model.md)** -- the three-tier appliance model:
   immutable image / persisted data / convergence. `git pull` is the deploy (#48), though
   #341 may replace that tier with a payload artifact.
 - **`host/ansible/site.yaml`** -- read the comments, not just the tasks. Most of the hard-won
   reasoning in this repo is in that file, and several comments record measurements you would
   otherwise repeat.
-- **[analysis/vio-quality-experiments.md](../analysis/vio-quality-experiments.md)** -- not
+- **[analysis/vio-quality-experiments.md](../../analysis/vio-quality-experiments.md)** -- not
   because VIO is live, but because it is the best example in the repo of how to hold a
   theory. Note the DISPROVEN labels: prior work is marked superseded, not wrong.
-- **[docs/time-base.md](time-base.md)** -- how the pods and the coordinator agree on when
+- **[docs/time-base.md](../../docs/time-base.md)** -- how the pods and the coordinator agree on when
   something happened. Read it before touching anything in that path: the arrangement is
   counter-intuitive on purpose (chrony's reference is the RTC, never UTC) and the failure mode
   of getting it wrong is silent.
-- **[docs/build-and-provenance.md](build-and-provenance.md)** -- which labels and tags are
+- **[docs/build-and-provenance.md](../../docs/build-and-provenance.md)** -- which labels and tags are
   load-bearing, and why `org.opencontainers.image.ref.name` is not one of them.
 
-- **[analysis/image-quality-experiments.md](../analysis/image-quality-experiments.md)** -- why
+- **[analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md)** -- why
   the stills are not usable, as open topics rather than conclusions. Newer than this file's
   other entries, and the imagery side is the deliverable.
 
@@ -224,7 +224,7 @@ chip generates both the seconds label and the 1 Hz edge, so they cannot disagree
 reference is a *different* clock from the pulse, and their difference drifts at the chip's
 2 ppm until it crosses chrony's 0.4 s `PPS_LOCK_LIMIT` and every pulse is discarded with
 nothing reporting a problem. It would work for two days. This was built the wrong way round
-once and corrected -- [time-base.md](time-base.md) has the reasoning, and
+once and corrected -- [time-base.md](../../docs/time-base.md) has the reasoning, and
 `should_set_chip` in `device-sw/cli/coord-rtc` is where the rest of the rule lives.
 
 **Do not write the chip's time registers while anything is using the tick.** The write resets

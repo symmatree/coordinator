@@ -40,7 +40,7 @@ somebody believed on a particular date.
 
 ## The boundary with flight-platform, and the honest overlap
 
-[flight-platform-handoff.md](flight-platform-handoff.md) covers the payload. The usual case
+[agents/flight-platform/handoff.md](../agents/flight-platform/handoff.md) covers the payload. The usual case
 is clean and worth stating first: **device-tree configuration comes from the image, module
 loading comes from ansible.** An overlay is read by the firmware before userspace exists, so
 nothing in a converge substitutes for it; a module is loaded by a running system, so nothing
@@ -109,7 +109,7 @@ that you can check every claim rather than inherit it.
 7. **Issues, comments included:** #434 (warm idle-ready), #11 and #370 (time distribution),
    #312 and #372 (reimage), #326 (the manifest vocabulary and the device-reports-a-map
    shape), #316 (closed, but its comments are the real CMA reasoning).
-8. **`flight-platform-handoff.md`** and **`handoffs/ground-platform-handoff.md`** -- for the
+8. **`../agents/flight-platform/handoff.md`** and **`handoffs/ground-platform-handoff.md`** -- for the
    boundaries, and to see how the other roles think.
 
 ## Where the fleet actually is (2026-10-20)
