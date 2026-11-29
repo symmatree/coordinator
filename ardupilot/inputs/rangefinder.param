@@ -14,12 +14,14 @@ RNGFND1_ORIENT,25
 #   everything beyond 7 m out of range.
 RNGFND1_MIN,0.2
 RNGFND1_MAX,20
-# Metres from the IMU, body frame (forward, right, down): centreline, 5 cm below the FC.
-RNGFND1_POS_X,0
-RNGFND1_POS_Y,0
-RNGFND1_POS_Z,0.05
-# Metres the sensor reads with the vehicle on its legs, "a little under 6 inches". Under
-#   RNGFND1_MIN, so on the ground the sensor reports out of range low.
+# Metres from the FC, body frame (forward, right, down): tied under the right-front arm,
+#   75 mm forward, 150 mm right and 30 mm below, as he measured it. The EKF uses this to
+#   correct each reading to the IMU's position at the current attitude.
+RNGFND1_POS_X,0.075
+RNGFND1_POS_Y,0.15
+RNGFND1_POS_Z,0.03
+# Metres the sensor reads with the vehicle on its legs and the raft fitted, 6 inches, his
+#   figure. Under RNGFND1_MIN, so on the ground the sensor reports out of range low.
 RNGFND1_GNDCLR,0.15
 #
 # --- What uses it ---
