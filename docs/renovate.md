@@ -13,9 +13,16 @@ which also covers running it locally and reading its logs.
   app's installation on this repository and the secret are Terraform in tiles
   `tf/bootstrap`.
 
-`group:allNonMajor` puts every minor, patch and digest update into one PR
-(`renovate/all-minor-patch`); each major update gets its own PR. The Dependency Dashboard
-issue lists pending and ignored updates.
+`group:allNonMajor`, plus a package rule for digests, puts every minor, patch, digest and
+digest-pin update into one PR (`renovate/all-minor-patch`); each major update and each
+vulnerability fix gets its own PR. The Dependency Dashboard issue lists pending and ignored
+updates.
+
+The workflow installs the tools Renovate runs to update lock files: Node and npm for
+`package-lock.json`, Go (from `containers/pod-link/go.mod`) for `go.sum`, and `hashin`
+(pinned in `.github/renovate-requirements.txt`) for `--hash` requirements. A tool missing
+from the runner is an artifact error, and while the newest release in a branch is under
+two hours old Renovate aborts the whole run on one; see tiles `docs/renovate.md`.
 
 ## What it updates
 

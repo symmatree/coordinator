@@ -15,6 +15,15 @@
     enabled: true,
   },
   postUpdateOptions: ["gomodTidy"],
+  packageRules: [
+    {
+      // group:allNonMajor groups minor and patch updates only; digest updates and
+      // digest pins go in the same PR.
+      matchUpdateTypes: ["digest", "pin", "pinDigest"],
+      groupName: "all non-major dependencies",
+      groupSlug: "all-minor-patch",
+    },
+  ],
   customManagers: [
     {
       // The Renovate CLI version pinned in .github/workflows/renovate.yaml.
