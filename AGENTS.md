@@ -22,6 +22,11 @@ the record later analysis depends on.
 - **Unpacking and analysing:** the flight-analysis runner in `tiles`
   (`tanka/environments/flight-analysis/runner.py`) owns extraction (`extract_bundles`) and
   the per-flight notebook set; layout is [docs/flight-data-layout.md](docs/flight-data-layout.md).
+- **A per-flight FC metric** -- GPS and RTK state, vibration, IMU clipping, EKF variances,
+  arm and mode events, battery, altitude -- comes from that flight's
+  `flight-analysis-<logstem>.ipynb`, from its agent-readable stats cell, not from a parse of
+  the `.bin` written for the question. The notebook carries assumption checks that an ad-hoc
+  script skips, such as marking a run's analysis unreliable when vibration or clipping is high.
 - **FC configuration** changes are a PR editing a fragment in `ardupilot/inputs/`, see
   [ardupilot/README.md](ardupilot/README.md).
 
