@@ -57,7 +57,7 @@ COMPASS_ORIENT2,6
 # Compass::configured() requires the stored DEV_ID to equal the detected one, so these
 # values loaded without that calibration leave the compass unconfigured. DEV_ID is
 # therefore not pinned. Only the first compass is in use, so only its values are here.
-#   provenance: the spare FC's calibration, export in coordinator#777
+#   provenance: the compass calibration, export in coordinator#777
 COMPASS_OFS_X,-18.61379
 COMPASS_OFS_Y,30.18548
 COMPASS_OFS_Z,-0.08348176
