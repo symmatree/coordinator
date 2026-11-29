@@ -150,7 +150,8 @@ different clock from the pulse, and their difference -- the chip's arbitrary pha
 the UTC second -- drifts at the chip's +/-2 ppm. From chrony's `refclock.c`, a locked PPS
 whose offset disagrees with its reference by more than `PPS_LOCK_LIMIT` (0.4 s) has every
 pulse discarded, and 0.4 s at 2 ppm is about 55 hours. It would work for two days and then
-stop, with chrony reporting nothing wrong.
+stop, with chrony reporting nothing wrong. A static chrony `offset` standing in for the pulse's phase fails the
+same way: the phase drifts, so the offset expires on the same timescale.
 
 A PPS refclock also cannot stand alone: with no lock it is discarded unless chrony is
 already synchronised with root distance under `0.5/rate`, and the offset is folded into
