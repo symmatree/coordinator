@@ -249,14 +249,11 @@ nothing; `log_request_list_send(sys, comp, 0, 0xffff)` and picking the entry out
 explained, recorded as observed.
 
 **`LOG_ENTRY.time_utc` is last-modified, not creation.** This decides which log is the flight
-and it is easy to get backwards. The check: `LOG_DISARMED` is 1 or 2, so a log MUST have been
-created at boot -- if no entry carries a boot-time stamp, the field is not creation time.
-**`LOG_FILE_DSRMROT` is inert on this vehicle.** It rotates only
-`if (file_disarm_rot && !log_replay)` (`AP_Logger_Backend::vehicle_was_disarmed`) and this
-vehicle flies `LOG_REPLAY=1`, so nothing rotates at disarm and **a log's boundaries are power
-cycles.** `time_utc` marks the power-off. It often lands seconds after a disarm because the
-vehicle gets powered down after landing, which is a coincidence of the workflow and not a
-mechanism to identify logs by.
+and it is easy to get backwards. **A log ends at a disarm:** `LOG_FILE_DSRMROT=1` closes it
+(`AP_Logger_Backend::vehicle_was_disarmed`, with `LOG_REPLAY` 0), so a flight's `time_utc` is
+about its disarm. A log that never saw an arm is deleted at the next boot (`LOG_DISARMED=3`).
+Logs from before 2026-11-29 ran from boot to power-off and their `time_utc` marks the power-off
+(`flight-data-interpretation.md`, "Log naming").
 
 Ask for the whole log in one request and repair afterwards, tracking receipt by 90-byte block
 -- `MAVProxy/modules/mavproxy_log.py` is the reference and pymavlink is already our dependency,
@@ -332,7 +329,7 @@ show it was being written *during the transfer*; `time_utc` is last-modified, wh
 minutes before the pull started. "The FC was writing 1.35 GB/hour while we downloaded" is an
 extrapolation from two numbers, not a measurement.
 
-**Whether it applies at all.** `LOG_DISARMED` is `2` -- per `AP_Logger.cpp`, "Disabled on USB
+**Whether it applied at all.** `LOG_DISARMED` was `2` -- per `AP_Logger.cpp`, "Disabled on USB
 connection" -- and the FC is on USB power. If the flag is doing what it says, the FC was not
 logging at all during the transfer and this entry is moot.
 
