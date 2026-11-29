@@ -51,9 +51,20 @@ COMPASS_ORIENT,6
 COMPASS_ORIENT2,6
 #
 # --- Compass calibration ---
-# Not pinned. A calibration writes offsets, diagonals, off-diagonals, scale and
-# (conditionally) orientation, and with them COMPASS_DEV_ID, the detected part
-# (AP_Compass.cpp set_and_save_offsets). Nothing else writes DEV_ID except a priority
-# reorder, and Compass::configured() requires the stored DEV_ID to equal the detected
-# one, so calibration values loaded without that calibration leave the compass
-# unconfigured. The values come from the calibration on the vehicle.
+# A calibration writes offsets, diagonals, off-diagonals, scale and (conditionally)
+# orientation, and with them COMPASS_DEV_ID, the detected part (AP_Compass.cpp
+# set_and_save_offsets). Nothing else writes DEV_ID except a priority reorder, and
+# Compass::configured() requires the stored DEV_ID to equal the detected one, so these
+# values loaded without that calibration leave the compass unconfigured. DEV_ID is
+# therefore not pinned. Only the first compass is in use, so only its values are here.
+#   provenance: the spare FC's calibration, export in coordinator#777
+COMPASS_OFS_X,-18.61379
+COMPASS_OFS_Y,30.18548
+COMPASS_OFS_Z,-0.08348176
+COMPASS_DIA_X,0.9884632
+COMPASS_DIA_Y,1.002932
+COMPASS_DIA_Z,1.045119
+COMPASS_ODI_X,0.0001387098
+COMPASS_ODI_Y,0.04046007
+COMPASS_ODI_Z,0.03375955
+COMPASS_SCALE,1.049449
