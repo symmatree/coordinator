@@ -64,10 +64,9 @@ ground-to-FC direction over mLRS works, corrections included (`docs/rtk-correcti
 the path as confirmed 2026-11-03/04).
 
 **Calibration on the spare FC:** the accel six-pose is done (2026-11-28, export #769; pinned by
-coordinator#770). **The compass calibration has not been done.** Its old values came out of
-`gps-compass.param` in coordinator#764 because they were going to be replaced; the new ones go
-in from the export after it runs. It was tried over mLRS on 2026-11-28 and MP's compass page came
-up empty because the parameter download never arrived, which is how the SERIAL7 fault was found.
+coordinator#770). The compass calibration is in export coordinator#777 and not yet pinned:
+its old values came out of `gps-compass.param` in coordinator#764 because they were going to be
+replaced, and these are the replacement.
 
 **The rangefinder is tied under the right-front arm** (2026-11-29), after working on the bench
 over UART. Its fragment is `ardupilot/inputs/rangefinder.param`; coordinator#779 sets its position
@@ -80,9 +79,8 @@ recorded; NW and SE are the CW pair (`ardupilot.md`, "Which motor is which").
 **Open PRs:** coordinator#771 (this file, and the facts it moved into docs), coordinator#779
 (rangefinder position).
 
-**Next, once SERIAL7 is repaired:** the compass calibration's export pins into
-`gps-compass.param`; that fragment's header line saying the calibration "is pinned below" is
-corrected in the same PR.
+**Next:** pin the compass calibration from coordinator#777 into `gps-compass.param`, and in
+the same PR correct that fragment's header line, which says the calibration "is pinned below".
 
 ## How to work here
 
