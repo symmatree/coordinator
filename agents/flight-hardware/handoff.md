@@ -57,30 +57,20 @@ Read these in order at the start of a session. The first three are loaded alread
 
 What is built and how it is wired is in the docs; this is what is in motion.
 
-**SERIAL7's receive leg is open** (found 2026-11-28; build log, "SERIAL7 receive leg open on the
-breakout"). Over mLRS, telemetry reaches the ground and nothing reaches the FC: no parameter
-download, no calibration prompts, no corrections. Until it is repaired, nothing that needs the
-ground-to-FC direction over mLRS works, corrections included (`docs/rtk-corrections-path.md` is
-the path as confirmed 2026-11-03/04).
-
 **Calibration on the spare FC:** the accel six-pose is done (2026-11-28, export #769; pinned by
-coordinator#770). The compass calibration is in export coordinator#777 and not yet pinned:
-its old values came out of `gps-compass.param` in coordinator#764 because they were going to be
-replaced, and these are the replacement.
+coordinator#770); the compass calibration, from export coordinator#777, is pinned by
+coordinator#783.
 
 **The rangefinder is tied under the right-front arm** (2026-11-29), after working on the bench
 over UART. Its fragment is `ardupilot/inputs/rangefinder.param`; coordinator#779 sets its position
-for this mount. Its first run on the vehicle, over I2C, is the check.
+for this mount (merged). Its first run on the vehicle, over I2C, is the check.
 
 **Motor direction:** last report (2026-11-25) was that configurator positions 2 and 3 had been
 reversed (SW, NW), so 2 needed undoing and 4 (SE) reversing. Whether that is done is not
 recorded; NW and SE are the CW pair (`ardupilot.md`, "Which motor is which").
 
-**Open PRs:** coordinator#771 (this file, and the facts it moved into docs), coordinator#779
-(rangefinder position).
-
-**Next:** pin the compass calibration from coordinator#777 into `gps-compass.param`, and in
-the same PR correct that fragment's header line, which says the calibration "is pinned below".
+**Open PRs:** coordinator#771 (this file, and the facts it moved into docs), coordinator#783
+(compass calibration).
 
 ## How to work here
 

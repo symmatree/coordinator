@@ -540,6 +540,7 @@ Over the mLRS link, telemetry and STATUSTEXT reached the ground but nothing went
 Mission Planner's parameter download received no parameters, the accel calibration never
 prompted, and GPS corrections were not accepted. After disassembly and probing, the radio side
 was fine; the FC side lost continuity on that one pin, the FC's receive line for SERIAL7,
+<<<<<<< HEAD
 somewhere between the pad and the pigtail.
 
 ### IMU and compass recalibrated, check flight, roll and pitch autotune (2026-11-29)
@@ -548,3 +549,6 @@ IMU and compass recalibrated, then a check flight: a hover, then AutoTune on rol
 (SC, `AUTOTUNE_AXES` 3). The motors are now slightly soft mounted; with the new motors, the
 replacement ESC and the spare FC, this is the first tune on the rebuilt airframe. The saved
 gains are coordinator#782; `ardupilot/inputs/tuning.param` carries them.
+=======
+somewhere between the pad and the pigtail. Repaired 2026-11-29; the link works both ways.
+>>>>>>> c42ff5f (handoff and build log: SERIAL7 repaired; compass pinned by #783)
