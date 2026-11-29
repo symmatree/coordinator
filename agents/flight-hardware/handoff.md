@@ -57,7 +57,7 @@ Read these in order at the start of a session. The first three are loaded alread
 
 What is built and how it is wired is in the docs; this is what is in motion.
 
-**Calibration on the spare FC:** the accel six-pose is done (2026-11-28, export #769; pinned by
+**Calibration:** the accel six-pose is done (2026-11-28, export #769; pinned by
 coordinator#770); the compass calibration, from export coordinator#777, is pinned by
 coordinator#783.
 
