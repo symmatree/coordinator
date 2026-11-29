@@ -1,0 +1,17 @@
+# Benewake TFS20-L, downward, I2C.
+#   datasheet  fables Drones/rekon10/attachments/TFS20-L Datasheet.pdf
+#   driver     libraries/AP_RangeFinder/AP_RangeFinder_Benewake_TFS20L.cpp (Copter-4.7.3)
+#
+# 46 = BenewakeTFS20L, I2C only. At boot it probes every I2C bus for the address and says
+#   "TFS20L: found fw version" or "TFS20L: No response from sensor".  provenance: 2026-11-29
+RNGFND1_TYPE,46
+# 0x10, the sensor's default address. The driver uses it when this is 0 as well.
+#   provenance: 2026-11-29
+RNGFND1_ADDR,16
+# 25 = pitch 270, facing down.  provenance: 2026-11-29
+RNGFND1_ORIENT,25
+# Metres. 0.2 is the datasheet's near limit. 20 is the datasheet's far limit at 90%
+#   reflectivity and the driver's own cap (MAX_DIST_CM 2000); the default, 7, would report
+#   everything beyond 7 m out of range.  provenance: 2026-11-29
+RNGFND1_MIN,0.2
+RNGFND1_MAX,20

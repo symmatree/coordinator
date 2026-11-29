@@ -227,19 +227,12 @@ Mission Planner **Initial Tune** (with **6S Li-ion** selected) set most **`BATT_
 
 **From the current export (Initial Tune thresholds):** **`BATT_ARM_VOLT = 19.2`**, **`BATT_LOW_VOLT = 18.6`**, **`BATT_CRT_VOLT = 18`** (about **3.18 / 3.10 / 3.00 V per cell** on **6S**). Those are a **reasonable first pass** for Li-ion; **`BATT_CRT_VOLT = 18`** is toward the **low** end for sustained load on some packs. If the FC hits **critical Land** earlier than you expect under sag, raise **`BATT_CRT_VOLT`** slightly (and re-export) rather than fighting it in the air.
 
-## Rangefinder (future)
+## Rangefinder
 
-**Not fitted.** Plan: **Benewake TFS20-L** on **I2C1**, address **0x10**:
-
-```
-RNGFND1_TYPE = 45
-RNGFND1_ADDR = 16
-RNGFND1_MIN_CM = 20
-RNGFND1_MAX_CM = 1500
-RNGFND1_ORIENT = 25
-```
-
-UART fallback if I2C fails: `RNGFND1_TYPE = 8` at 115200 on SERIAL4. [ArduPilot TFS20-L doc](https://ardupilot.org/copter/docs/common-benewake-tf02-lidar.html).
+**Benewake TFS20-L** on I2C, facing down. Values and their reasons:
+[`inputs/rangefinder.param`](../../ardupilot/inputs/rangefinder.param). The ArduPilot driver
+is `RNGFND1_TYPE` 46, I2C only, polled at 20 Hz; a reading with signal strength under 100 or
+outside 1-2000 cm counts as out of range.
 
 ## Mission Planner and other tools
 
