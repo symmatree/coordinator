@@ -1,31 +1,32 @@
 # Attitude / rate tuning
 #
-# These are AUTOTUNE RESULTS (not defaults), from the 2026-06-13..16 flights; see
-# the "Tuning" log in ardupilot.md for the per-axis before/after. A QuickTune pass
-# preceded autotune.
-#   provenance: d024d6a (roll), efc0901 (pitch), 2f39366 (yaw), aec02c2 (retune)
+# These are AUTOTUNE RESULTS (not defaults). Roll and pitch, with their accel limits, are
+# the 2026-11-29 retune on the rebuilt airframe (new ESC and motors, coordinator#782). Yaw
+# is from the 2026-06-13..16 flights; the "Tuning" log in ardupilot.md has the per-axis
+# before/after for those.
+#   provenance: 2f39366 (yaw); coordinator#782 (roll, pitch)
 #
 # Angle-P is well above the 4.5 floor on all axes (quality tracks ANG_P). Pitch
 #   gains < roll, attributed to fore/aft weight imbalance (persistent ~22% fore/aft
 #   RPM split, #169).  [ardupilot.md tuning notes; #169]
 #
 # --- Angle P ---
-ATC_ANG_RLL_P,16.54115
-ATC_ANG_PIT_P,20.05561
+ATC_ANG_RLL_P,13.94845
+ATC_ANG_PIT_P,13.2179
 ATC_ANG_YAW_P,13.60845
 #
 # --- Rate PID (roll) ---
-ATC_RAT_RLL_P,0.06502037
-ATC_RAT_RLL_I,0.06502037
-ATC_RAT_RLL_D,0.003350064
+ATC_RAT_RLL_P,0.0715095
+ATC_RAT_RLL_I,0.0715095
+ATC_RAT_RLL_D,0.00268452
 ATC_RAT_RLL_SMAX,50
 ATC_RAT_RLL_FLTD,21
 ATC_RAT_RLL_FLTT,21
 #
 # --- Rate PID (pitch) ---
-ATC_RAT_PIT_P,0.06176964
-ATC_RAT_PIT_I,0.06176964
-ATC_RAT_PIT_D,0.003932775
+ATC_RAT_PIT_P,0.0524349
+ATC_RAT_PIT_I,0.0524349
+ATC_RAT_PIT_D,0.002761619
 ATC_RAT_PIT_SMAX,50
 ATC_RAT_PIT_FLTD,21
 ATC_RAT_PIT_FLTT,21
@@ -40,8 +41,8 @@ ATC_RAT_YAW_FLTD,21
 ATC_RAT_YAW_FLTT,21
 #
 # --- Accel limits (from autotune) ---
-ATC_ACC_R_MAX,1131.606
-ATC_ACC_P_MAX,1469.394
+ATC_ACC_R_MAX,1736.61
+ATC_ACC_P_MAX,1674.367
 ATC_ACC_Y_MAX,763.7736
 #
 # --- Angle / mix / feel ---
