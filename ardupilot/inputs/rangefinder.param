@@ -24,8 +24,9 @@ RNGFND1_MAX,20
 #   Land).  provenance: 2026-11-29
 WP_RFND_USE,1
 # The EKF takes its height from this sensor during takeoff and landing, when Copter marks
-#   the terrain height stable, below 0.7 x 30% of RNGFND1_MAX (4.2 m) and under 1 m/s, and
-#   hands back to the baro above 6 m or 2 m/s. Near the ground the baro reads high from
-#   propwash and ground effect (ardupilot.md, "Barometer propwash offset"); this sensor is
-#   +/-6 cm to 6 m.  provenance: 2026-11-29
-EK3_RNG_USE_HGT,30
+#   the terrain height stable, below 0.7 x 70% of RNGFND1_MAX (9.8 m) and under 1 m/s, and
+#   hands back to the baro above 14 m or 2 m/s, or after 500 ms without a reading. 70 is
+#   the parameter's maximum. Near the ground the baro reads high from propwash and ground
+#   effect (ardupilot.md, "Barometer propwash offset"); this sensor is +/-6 cm to 6 m and
+#   1% beyond.  provenance: 2026-11-29
+EK3_RNG_USE_HGT,70
