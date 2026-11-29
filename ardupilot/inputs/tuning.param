@@ -2,7 +2,7 @@
 #
 # These are AUTOTUNE RESULTS (not defaults), from the 2026-06-13..16 flights; see
 # the "Tuning" log in ardupilot.md for the per-axis before/after. A QuickTune pass
-# preceded autotune. AUTOTUNE_AXES was cleared afterward so the mode is unbound.
+# preceded autotune.
 #   provenance: d024d6a (roll), efc0901 (pitch), 2f39366 (yaw), aec02c2 (retune)
 #
 # Angle-P is well above the 4.5 floor on all axes (quality tracks ANG_P). Pitch
@@ -48,8 +48,9 @@ ATC_ACC_Y_MAX,763.7736
 ATC_ANGLE_MAX,45
 # Throttle-vs-attitude priority raised to 0.9.  provenance: 2056f36 2026-06-16
 ATC_THR_MIX_MAX,0.9
-# Autotune disabled so it can't be engaged by accident.  provenance: dc198ce 2026-06-17
-AUTOTUNE_AXES,0
+# Roll and pitch, the axes of the 2026-06-16 retune (dc55491); yaw is 4, yaw D 8. Engaged
+#   from SC (rc-modes.param, RC10_OPTION).
+AUTOTUNE_AXES,3
 #
 # Vertical rate limits (m/s) for the "vertical bounce" climb test.
 #   provenance: d024d6a 2026-06-13
