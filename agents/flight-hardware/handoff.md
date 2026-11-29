@@ -58,8 +58,7 @@ Read these in order at the start of a session. The first three are loaded alread
 What is built and how it is wired is in the docs; this is what is in motion.
 
 **Calibration:** the accel six-pose is done (2026-11-28, export #769; pinned by
-coordinator#770); the compass calibration, from export coordinator#777, is pinned by
-coordinator#783.
+coordinator#770); the compass calibration, from export coordinator#777, by coordinator#783.
 
 **The rangefinder is tied under the right-front arm** (2026-11-29), after working on the bench
 over UART. Its fragment is `ardupilot/inputs/rangefinder.param`; coordinator#779 sets its position
@@ -69,8 +68,8 @@ for this mount (merged). Its first run on the vehicle, over I2C, is the check.
 reversed (SW, NW), so 2 needed undoing and 4 (SE) reversing. Whether that is done is not
 recorded; NW and SE are the CW pair (`ardupilot.md`, "Which motor is which").
 
-**Open PRs:** coordinator#771 (this file, and the facts it moved into docs), coordinator#783
-(compass calibration).
+**Open PRs:** coordinator#771 (this file, and the facts it moved into docs), held open and
+updated as the session goes.
 
 ## How to work here
 

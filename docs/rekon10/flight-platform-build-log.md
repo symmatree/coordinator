@@ -546,5 +546,5 @@ somewhere between the pad and the pigtail. Repaired 2026-11-29; the link works b
 
 IMU and compass recalibrated, then a check flight: a hover, then AutoTune on roll and pitch
 (SC, `AUTOTUNE_AXES` 3). The motors are now slightly soft mounted; with the new motors, the
-replacement ESC and the spare FC, this is the first tune on the rebuilt airframe. The saved
+replacement ESC and the current FC, this is the first tune on the rebuilt airframe. The saved
 gains are coordinator#782; `ardupilot/inputs/tuning.param` carries them.
