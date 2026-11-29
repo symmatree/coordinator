@@ -524,6 +524,16 @@ the FC itself, or from hitting unrelated wires while doing something else, the w
 better protected against than the old pigtails were, though they are better, softer and more
 flexible wire.
 
+**The I2C buses are rewired as two** (in place by 2026-11-28; [fc-breakout.md](fc-breakout.md),
+*I2C split*), largely to address the compass not reading on USB power, after earlier partial
+attempts had not worked.
+
+**The first FC and the first ESC, now out of the vehicle, carry an unresolved current-sense
+fault.** Together, the FC's current input (PC1, `BATT_CURR_PIN` 11) read a fixed ~9.9 V, above
+the ADC's ~3.6 V range, so it reported a constant false current; which board is at fault, the
+FC's input or the ESC's current-sense output feeding it, is not known. On that FC, `Cur2` (PA7)
+measured a stable 0.667 MOhm to GND while PC1 climbed.
+
 ### SERIAL7 receive leg open on the breakout (2026-11-28)
 
 Over the mLRS link, telemetry and STATUSTEXT reached the ground but nothing went the other way:
