@@ -12,7 +12,7 @@
 # (AP_InertialSensor.cpp, _accel_id_ok) -- so restoring offsets alone does not clear
 # "3D Accel calibration needed" after a parameter wipe. A six-pose saves the ids.
 #
-# These are the spare FC's IMUs (fitted 2026-11-23), calibrated over USB on 2026-11-28;
+# These are the spare FC's IMUs (fitted 2026-11-23), calibrated on 2026-11-28;
 # AHRS_TRIM is X -1.24 deg, Y -1.21 deg.
 #   provenance: export in #769 (2e9fd89)
 INS_ACCOFFS_X,0.0611524
