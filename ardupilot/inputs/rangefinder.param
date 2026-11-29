@@ -1,0 +1,39 @@
+# Benewake TFS20-L, downward, I2C.
+#   datasheet  fables Drones/rekon10/attachments/TFS20-L Datasheet.pdf
+#   driver     libraries/AP_RangeFinder/AP_RangeFinder_Benewake_TFS20L.cpp (Copter-4.7.3)
+#
+# 46 = BenewakeTFS20L, I2C only. At boot it probes every I2C bus for the address and says
+#   "TFS20L: found fw version" or "TFS20L: No response from sensor".
+RNGFND1_TYPE,46
+# 0x10, the sensor's default address. The driver uses it when this is 0 as well.
+RNGFND1_ADDR,16
+# 25 = pitch 270, facing down.
+RNGFND1_ORIENT,25
+# Metres. 0.2 is the datasheet's near limit. 20 is the datasheet's far limit at 90%
+#   reflectivity and the driver's own cap (MAX_DIST_CM 2000); the default, 7, would report
+#   everything beyond 7 m out of range.
+RNGFND1_MIN,0.2
+RNGFND1_MAX,20
+# Metres from the FC, body frame (forward, right, down): tied under the right-front arm,
+#   75 mm forward, 150 mm right and 30 mm below, as he measured it. The EKF uses this to
+#   correct each reading to the IMU's position at the current attitude.
+RNGFND1_POS_X,0.075
+RNGFND1_POS_Y,0.15
+RNGFND1_POS_Z,0.03
+# Metres the sensor reads with the vehicle on its legs and the raft fitted, 6 inches, his
+#   figure. Under RNGFND1_MIN, so on the ground the sensor reports out of range low.
+RNGFND1_GNDCLR,0.15
+#
+# --- What uses it ---
+# 1 = terrain-frame waypoints and Circle take the terrain height from this sensor, not the
+#   terrain database. A height from the database can be baked into a home-frame mission
+#   just as well; one measured in flight cannot. With a terrain-frame mission, 5 s without
+#   a healthy reading is the terrain failsafe (RTL, or Land).
+WP_RFND_USE,1
+# The EKF takes its height from this sensor during takeoff and landing, when Copter marks
+#   the terrain height stable, below 0.7 x 70% of RNGFND1_MAX (9.8 m) and under 1 m/s, and
+#   hands back to the baro above 14 m or 2 m/s, or after 500 ms without a reading. 70 is
+#   the parameter's maximum. Near the ground the baro reads high from propwash and ground
+#   effect (ardupilot.md, "Barometer propwash offset"); this sensor is +/-6 cm to 6 m and
+#   1% beyond.
+EK3_RNG_USE_HGT,70
