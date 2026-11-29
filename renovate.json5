@@ -1,0 +1,61 @@
+{
+  // Run by .github/workflows/renovate.yaml; see docs/renovate.md.
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", "group:allNonMajor", "docker:pinDigests"],
+  enabledManagers: [
+    "dockerfile",
+    "pip_requirements",
+    "npm",
+    "gomod",
+    "github-actions",
+    "pre-commit",
+    "custom.regex",
+  ],
+  "pre-commit": {
+    enabled: true,
+  },
+  postUpdateOptions: ["gomodTidy"],
+  customManagers: [
+    {
+      // The Renovate CLI version pinned in .github/workflows/renovate.yaml.
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/renovate\\.yaml$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+RENOVATE_VERSION: \"(?<currentValue>[^\"]+)\"",
+      ],
+    },
+    {
+      // A pin annotated with the line above it, in a Dockerfile or an upstream.lock:
+      //   # renovate: datasource=<datasource> depName=<depName>
+      //   NAME=<version>              (or ARG NAME=<version>)
+      //   NAME_SHA=<commit>           (optional: the commit the version resolves to)
+      customType: "regex",
+      managerFilePatterns: ["/(^|/)Dockerfile$/", "/(^|/)upstream\\.lock$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n(?:ARG )?[A-Z_]+=(?<currentValue>\\S+)(?:\\n(?:ARG )?[A-Z_]+_SHA=(?<currentDigest>[0-9a-f]{40}))?",
+      ],
+    },
+    {
+      // The Raspberry Pi archive keyring package, by its pool path.
+      customType: "regex",
+      managerFilePatterns: ["/(^|/)Dockerfile$/", "/(^|/)upstream\\.lock$/"],
+      matchStrings: [
+        "RPI_KEYRING_DEB=pool/main/r/raspberrypi-archive-keyring/raspberrypi-archive-keyring_(?<currentValue>[^_\\s]+)_all\\.deb",
+      ],
+      depNameTemplate: "raspberrypi-archive-keyring",
+      datasourceTemplate: "deb",
+      versioningTemplate: "deb",
+      registryUrlTemplate: "https://archive.raspberrypi.com/debian?suite=trixie&components=main&binaryArch=arm64",
+    },
+    {
+      // A base image passed to the build as a build-arg from upstream.lock.
+      customType: "regex",
+      managerFilePatterns: ["/(^|/)upstream\\.lock$/"],
+      matchStrings: [
+        "BASE_IMAGE=(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?",
+      ],
+      datasourceTemplate: "docker",
+      autoReplaceStringTemplate: "BASE_IMAGE={{depName}}:{{newValue}}{{#if newDigest}}@{{newDigest}}{{/if}}",
+    },
+  ],
+}

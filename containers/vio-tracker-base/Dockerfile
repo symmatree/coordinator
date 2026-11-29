@@ -8,7 +8,7 @@
 # of /opt/depthai stays a stable, already-present layer.
 #
 # arm64 only: depthai is used only by the tracker, which is a Pi 4B (arm64) payload -- no amd64.
-# Rebuilt only when this directory changes: a base-digest bump (containers/pin-base-digests.sh),
+# Rebuilt only when this directory changes: a base-digest bump (Renovate, renovate.json5),
 # the apt dep list, or the depthai pin in upstream.lock. Consumed by digest downstream, so a
 # rebuild is a deliberate, reviewed pin bump in vio-tracker -- never an implicit move.
 #
@@ -17,6 +17,7 @@
 FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818
 
 ARG DEBIAN_FRONTEND=noninteractive
+# renovate: datasource=github-tags depName=luxonis/depthai-core
 ARG DEPTHAI_CORE_TAG=v2.25.0
 ARG DEPTHAI_CORE_SHA
 

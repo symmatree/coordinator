@@ -8,7 +8,7 @@
 #
 # Multi-arch: arm64 (the Pi 4B flight payload) + amd64 (the estimator's offline replay on the
 # x86 notebook host). Rebuilt only when this directory changes: a base-digest bump
-# (containers/pin-base-digests.sh) or the shared dep list below. Consumed by digest downstream.
+# (Renovate, renovate.json5) or the shared dep list below. Consumed by digest downstream.
 FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818
 
 ARG DEBIAN_FRONTEND=noninteractive

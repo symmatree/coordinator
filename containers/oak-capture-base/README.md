@@ -6,7 +6,7 @@ OAK's colour camera, both mono cameras and its IMU. arm64, for the OAK on the co
 
 It carries:
 
-- `debian:trixie-slim` **pinned by digest** (refreshed by `containers/pin-base-digests.sh`),
+- `debian:trixie-slim` **pinned by digest** (refreshed by Renovate; see `renovate.json5`),
 - gcc 14, CMake and Ninja,
 - **depthai-core v3** built shared at `/opt/depthai`, pinned in `upstream.lock`.
 

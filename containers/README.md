@@ -32,11 +32,10 @@ The two big offenders were **depthai-core** (~built, then copied in) and the **O
 2. **Factor the heavy, stable content into pinned base images**, built on their own cadence and
    consumed **by digest**. Then an app-source change rebuilds only its small layer; the heavy
    layers keep their digests and are not re-pulled. Such bases exist per heavy dependency (below).
-3. **Keep the digests fresh with `pin-base-digests.sh`** (no third-party app). It auto-discovers
-   the base refs in `*/Dockerfile`, resolves each tag's current digest, and rewrites the pins;
-   `.github/workflows/update-base-digests.yaml` runs it monthly / on demand and opens a PR when a
-   base moved. So freshness (security updates) and reproducibility (stable digests) coexist: `apt`
-   re-runs when the **base pin bumps**, not on every build.
+3. **Keep the digests fresh with Renovate** ([`renovate.json5`](../renovate.json5)), which
+   opens a PR when a base's tag moves to a new digest -- and for new tags, `upstream.lock`
+   pins and the other dependencies. So freshness (security updates) and reproducibility
+   (stable digests) coexist: `apt` re-runs when the **base pin bumps**, not on every build.
 
 ## The base images
 
@@ -73,10 +72,10 @@ Both VIO images consume `vio-runtime-base` by digest as of [#145](https://github
 
 - **New heavy image sharing OpenCV/depthai?** `FROM` the relevant base by digest; keep only the
   image-specific layers in its own Dockerfile.
-- **New small image?** Just `FROM debian:trixie-slim@sha256:...`; `pin-base-digests.sh` will keep
-  the digest fresh once the line exists.
-- **Bumping a pinned upstream** (depthai, a base): edit the relevant `upstream.lock` / run the pin
-  script, let the base rebuild, then bump the consuming images' `FROM ...@sha256:` to the new
-  digest (the pin script does this for base images; do it in the same PR).
+- **New small image?** Just `FROM debian:trixie-slim`; Renovate pins the digest and keeps it
+  fresh.
+- **Bumping a pinned upstream** (depthai, a base): Renovate edits the relevant `upstream.lock`
+  or `FROM` line. Once the base rebuilds on `main`, Renovate bumps the consuming images'
+  `FROM ...@sha256:` to its new digest.
 - Every image builds via its own `.github/workflows/build-<name>.yaml` (path-triggered), pushing to
   `ghcr.io/symmatree/coordinator-<name>`.
