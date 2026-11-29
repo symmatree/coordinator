@@ -1,16 +1,21 @@
 # Logging, notify (display/LED/buzzer), telemetry streams, board misc
 #
 # --- Logging ---
-# Full EKF replay suite: log while disarmed (2), record replay data (1), rotate on
-#   disarm.  provenance: 871c15b 2026-07-11
-LOG_DISARMED,2
-LOG_REPLAY,1
+# 3 = log while disarmed, so a flight's log carries its pre-arm stretch (GPS/RTK
+#   acquisition, EKF alignment, PreArm failures); a log that never sees an arm is deleted at
+#   the next boot. The mark is set when a log opens (AP_Logger_File: LASTLOG.TXT "D") and
+#   cleared by arming, so keeping a disarmed session takes LOG_DISARMED 1 before the boot
+#   that opens its log.
+LOG_DISARMED,3
+# No EKF replay data. Replay was for the VIO counterfactuals, and with it on the logger
+#   never rotates on disarm (AP_Logger_Backend::vehicle_was_disarmed).
+LOG_REPLAY,0
+# Close the log at disarm, so one log is one flight.
 LOG_FILE_DSRMROT,1
 # Raw IMU logging enabled: ArduPilot's recommended bitmask (65535) + bit 19 /
 #   IMU_RAW (524288) = 589823. Bit 19 is the gate for the raw-gyro logging that
 #   replaced the IMU batch sampler on 4.5+ H7 boards; it feeds the Filter Review
-#   tool and any FFT of the FC's own gyro. Produces large logs -- note LOG_DISARMED=2
-#   above, so a long bench session writes a lot.
+#   tool and any FFT of the FC's own gyro. Produces large logs.
 #   provenance: 2026-09-05
 LOG_BITMASK,589823
 # Raw-IMU logging options, paired with LOG_BITMASK bit 19 -- neither does anything
