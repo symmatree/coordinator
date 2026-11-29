@@ -20,7 +20,7 @@ mkdir -p "$FLIGHT_DIR"/{coordinator,captures,ground,cluster,fc}
 ```
 
 Device access is ssh as `pi`. The capture tree and container inits are root-owned, so every
-read of them needs `sudo` -- see [flight-platform-handoff.md](flight-platform-handoff.md).
+read of them needs `sudo` -- see [agents/flight-platform/handoff.md](../agents/flight-platform/handoff.md).
 
 ## Order matters in one place
 
