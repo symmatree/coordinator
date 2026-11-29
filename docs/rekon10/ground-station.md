@@ -156,7 +156,7 @@ differently on the radio body.
 The switch mixes in the REKON10 model ([`config/MODELS/model01.yml`](config/MODELS/model01.yml))
 are `weight: 100` with no output reversal, so the channel follows the raw switch:
 **toward = high, away = low**. An ArduPilot aux option acts on high, so on SD (Land)
-and SC (AUTO) toward the pilot engages and away is normal flight.
+and SC (AutoTune) toward the pilot engages and away is normal flight.
 
 **Switch layout (shared by both models):**
 
@@ -169,7 +169,7 @@ Rekon10 **FC** parameters that must match this layout (`FLTMODE*`, `RCx_OPTION`,
 | SD (2-pos) | Airmode off / **Land** on **CH7** | Airmode on / normal | 100 | CH7 |
 | SE (2-pos shoulder) | Disarmed (used by arm gate) | Armed (used by arm gate) | -- | via L1-L3 |
 | SF (momentary shoulder) | Released | Held (gate + buzzer) | 100 | CH8 |
-| SC (3-pos) | **AUTO** (the stored mission), as SD engages Land | Off: SB's mode (middle is off too) | 100 | CH10 (`RC10_OPTION=16`) |
+| SC (3-pos) | **AutoTune**, as SD engages Land | Off: SB's mode (middle is off too) | 100 | CH10 (`RC10_OPTION=17`) |
 | P3 (6-pos) | Unmapped (reserved) | -- | -- | -- |
 
 **SD and RTL:** **CH7** is **Land** for tight / canopy flying where **RTL** would be unsafe; see [ardupilot.md](ardupilot.md) (**Why Land on SD, not RTL**).
