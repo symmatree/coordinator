@@ -27,7 +27,8 @@ in Fusion in the "Admin" project.
 ## Basic Design: 1/4-20 Forest
 
 The cheese plate is suspended from the frame with 4 rubber
-isolators. The camera mounts attach directly (corner mounts for the campod
+isolators. The battery rides on the raft: on top of the frame it was upsetting the compass
+when the motors ran. The camera mounts attach directly (corner mounts for the campod
 modules, and the centerline truncated-wedge mount for the blackfly when it
 is in use). Several 6" 1/4-20 bolts screw into the cheeseplate with a nut
 jammed down against the surface to lock them; I'm still iterating on the
