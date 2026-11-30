@@ -25,7 +25,7 @@ on this pin" and "what can I move", not "tell me about timing".
 | How **blackfly** (the FLIR on a Radxa Zero 3W) is wired, powered, networked and run | [blackfly.md](../blackfly.md) |
 | **Why** a part or value was chosen, and what was tried before it | [flight-platform-build-log.md](flight-platform-build-log.md) |
 | Which **propeller set** is which, and what each one is | [props.md](props.md) |
-| How something is **mechanically mounted** -- the OAK-D, the arm pods, the raft pods | [oak-d-mount.md](oak-d-mount.md), [campod.md](../campod.md), [sensor-raft.md](sensor-raft.md) |
+| How something is **mechanically mounted** -- the OAK-D, the campods, the raft | [oak-d-mount.md](oak-d-mount.md), [campod.md](../campod.md), [sensor-raft.md](sensor-raft.md) |
 | What a **blink pattern** means with no link up | [led-cheatsheet.md](led-cheatsheet.md) |
 | Who owns a hardware question, and what is open on the vehicle | [`agents/flight-hardware/handoff.md`](../../agents/flight-hardware/handoff.md) |
 
@@ -56,7 +56,7 @@ this directory: [`docs/time-base.md`](../time-base.md), [`docs/campod-software.m
 | System overview, mission, mapping payload | [rekon-design.md](rekon-design.md) |
 | Canopy ops doctrine (ice-hole pattern, gap detection, map building, VIO risks) | [canopy-ops.md](canopy-ops.md) |
 | OAK-D forehead mount | [oak-d-mount.md](oak-d-mount.md) |
-| Arm pods (Pi Zero + cameras; multicamera sync, DS3234 PPS, chrony, upward gap-detect pair) | [campod.md](../campod.md) |
+| Campods (Pi Zero + camera at each raft corner; multicamera sync, DS3234 PPS, chrony, upward gap-detect pair) | [campod.md](../campod.md) |
 | Mapping pipeline (PPK interpolation, ODM, rolling-shutter correction) | [mapping.md](mapping.md) |
 | Central hub, power, pod harness | [central-hub.md](central-hub.md) |
 | Coordinator HAT (design in progress: on-board DS3234, PPS fan-out, header breakouts) | [coordinator-hat.md](coordinator-hat.md) |

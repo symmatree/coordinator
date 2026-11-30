@@ -2,17 +2,18 @@
 
 ## Overview
 
-Each of the four arms carries some amount of sensing. Currently this is a campod: a pi zero 2 w driving a camera module, collecting from a pair of accelerometers, and
-talking to the coordinator over a gadget network on USB.
+Each of the four corners of the sensor raft carries a campod: a Pi Zero 2 W driving an Arducam B0310 camera, reading a
+pair of ADXL345 accelerometers on pigtails (where those are mounted changes between tests), and talking to the coordinator
+over a gadget network on USB.
 
 On the Zero 2 W's behaviour under load -- it becomes barely able to make progress when
 the capture stack starts and when it stops, sometimes for minutes -- see
 [analysis/pi-zero-unresponsiveness-experiments.md](../analysis/pi-zero-unresponsiveness-experiments.md).
 
-Campods are mounted at the **arm-frame junction** (where the arm meets the central frame plates -- the structurally stiffest point of the arm). The mount is a clamshell clamping the arm,
-with the pi zero mounted on the top side and the camera in the lower half, with a gap between the clamshell faces so the arm-faces are compression loaded for friction, as well as
-a certain amount of geometric constraint (the arms are not quite parallel sections in that region). Currently held on with two zipties around the outside, in grooves at each end of the
-mount unit.
+**Mounting.** The camera sits on a wedge at a raft corner, and the Zero hangs on a landing-gear
+bolt below the raft on its own mount; the mechanical spec for both is
+[sensor-raft.md](rekon10/sensor-raft.md), and the aim geometry the wedges produce is under *Aim
+geometry* below.
 
 Future iteration adds a **vertical ring** of cameras to complement this horizontal (downward-looking) ring. The idea would be to provide **360-degree side-scan**
 in a plane approximately perpendicular to the direction of travel, covering the full azimuthal circle. Combined with the horizontal ring, the vertical ring extends coverage upward from the upper limit of the downward facing camera and provide a full "tunnel" as it travels; target use case for this vertical ring is collection missions in the understory where there are features of interest (trees) as well as lots of

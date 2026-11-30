@@ -1,6 +1,6 @@
 ## Overview
 
-Campod is a pi zero 2w with an attached camera (currently a Camera Module 3 Wide, depends on the optical configuration).
+Campod is a pi zero 2w with an attached camera (currently an Arducam B0310; it depends on the optical configuration).
 
 ### Power
 
