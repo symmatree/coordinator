@@ -50,8 +50,12 @@ log download corrupts the download; a power pull during an unannounced test ends
   (`POST /nodes/<node>/stop`) and waiting, before any ssh read, `journalctl` included.
   `GET /status` quiesces every node; `GET /pods` costs the devices nothing.
 - **Merged code reaches a device by a converge through fleet-control**, which is Seth's step.
-  Never apply an unmerged branch, drive `ansible-playbook` from a workspace clone, or
-  hand-edit a box.
+  Never apply an unmerged branch or drive `ansible-playbook` from a workspace clone: code
+  written to be reviewed reaches the device only as the reviewed version. Do not hand-edit
+  what a converge manages, either.
+- **A one-off action can be done by hand.** When Seth agrees that something is not worth
+  making into code -- erasing the FC's logs, say -- ask for that exact action, run it, and say
+  what ran and where.
 - **Say when a long operation starts** -- an offload, a transfer, a converge -- and what
   would disrupt it, so it can be protected.
 
