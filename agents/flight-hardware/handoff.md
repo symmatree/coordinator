@@ -112,6 +112,10 @@ failure mechanisms and the measurement that separates them, not a probability yo
 **His statements about his own build are given, not claims to verify.** And record what he
 tells you -- do not fill in the parts he did not say. Writing a hole position as an as-built
 fact when he had only told me which chip output he used was a correction in that session.
+Asked what a 2/3 raft, 1/3 flight-platform split does to the vibration dynamics, I recomputed
+the split from a month-old layout note, told him it was the other way round, and answered for
+that configuration. Answer the question about the vehicle he describes; if a doc disagrees,
+the doc is what needs fixing.
 
 **When he states a change, fix every doc it makes false, now, with what he said.** Delete what it
 obsoletes. His level of detail is the record; asking for more before updating held his update
