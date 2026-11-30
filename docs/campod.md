@@ -294,132 +294,33 @@ cable and the 5 V pigtail as well, neither of which is protected that way. The P
 not special and the part bought nothing.
 
 
-## Vibration and camera mounting rationale
+## Vibration
 
-This section documents the analysis and design alternatives so future reviewers don't re-litigate the vibration question from scratch. See also [oak-d-mount.md](rekon10/oak-d-mount.md) for the OAK-D's current vibration isolation approach (bobbins).
+The raft the cameras sit on hangs from the frame on rubber isolators
+([sensor-raft.md](rekon10/sensor-raft.md); the isolator choices are in the build log, "Sensor raft
+material (2026-10-27)"). What reaches the cameras is measured, not estimated: the method, the
+sensors' properties and the modes found so far are in
+[vibration-testing.md](rekon10/vibration-testing.md), and the measured band RMS at the camera
+mountings against image quality is in
+[image-quality-experiments.md](../analysis/image-quality-experiments.md).
 
-### Spectrum of isolation approaches
+The B0310 has a fixed M12 lens, so there is no autofocus voice coil to move inside the module; what
+matters is the whole module's motion during the exposure and readout. A fixed lens still has a
+focus setting, and the B0310's factory one is not known (image-quality-experiments.md, *The two
+cameras*).
 
-**Extreme isolation (gondola/pendulum):** Hang the cameras on a suspended platform below the drone, decoupled from frame vibration by compliant tethers. Cameras stay rigid to each other. Not the preferred path.
+## Rolling shutter
 
-**Moderate isolation (bobbins, like the OAK-D mount):** Elastomeric isolators absorb high-frequency vibration while maintaining macro-scale pose rigidity. This empirically worked to make stills from the OAK-D legible
-but it still has bands of vibration. Equivalent isolation for the pi camera modules would need to account for the much lighter mass of the cameras.
+The B0310's IMX708 is an **electronic rolling shutter** sensor: it reads out line by line, 68.1 ms
+over 2592 rows ([image-quality-experiments.md](../analysis/image-quality-experiments.md), *The two
+cameras*). Motion of the camera during readout writes itself into the frame two ways:
 
-**Rigid mounting:** Clamshell around the carbon arm + bolted to frame mounting holes at the arm-frame junction. Cameras become part of the frame's rigid body. This maximizes the available mass to couple to, but
-only if it doesn't decompose into nodes and modes. Empirically this was unusable for the OAK-D; no conclusive cause established due to the "howling nightmare" imagery being hard to decompose into causes.
-
-### First-principles displacement analysis: Probably wrong
-
-This is an interesting argument but expected to be wrong in practice. We have 2- and 3-blade props and hover at way under 50% throttle, at present. We will evaluate this logic with a series of instrumented
-flights once the accelerometers are working, but the unusable images from the OAK-D (prior to isolation) and the fact that every single drone I can find details on does SOME kind of soft mounting for its
-cameras makes me think this is an attractive but low-odds analysis. Note that versions of this analysis have tried to defend "why the oak-d is different" but ignore that the key evidence from the oak-d was
-specifically on its usability for still imagery not VIO.
-
-The dominant vibration source is the 2-blade props. At hover (~50% throttle), the motors spin at roughly 900 KV * 22 V * 0.5 = ~9900 RPM, giving a 2-per-rev fundamental of ~330 Hz. At this frequency, vibration amplitude on a stiff carbon fiber structure at the arm-frame junction (not the motor end) is expected to be in the tens-of-microns range.
-
-*Measured 2026-10-25 (fc-log-22, hover, three-blade set B):* throttle output 0.18; motors 4964 to
-6899 rpm, so once-per-rev lines at 83 to 115 Hz and blade-pass at 250 to 345 Hz. The per-motor
-figures and the camera-mount accelerations are in
-[`analysis/image-quality-experiments.md`](../analysis/image-quality-experiments.md), *Measured baseline*.
-
-At ~1 cm GSD, one pixel corresponds to ~7.5 mm of camera displacement. Even 0.1 mm (100 microns) of vibration amplitude at the camera = ~0.013 pixels. Millimeter-scale displacement would be needed for visible effects in imagery, and at 330 Hz that would be catastrophically violent -- audible, tactile, and likely destructive.
-
-The harmonic notch filter (fed by bidirectional DShot RPM telemetry from the AM32 ESCs) removes motor vibration from the FC's control loop, preventing the FC from amplifying vibration through feedback. This doesn't physically reduce frame vibration, but it prevents the control system from making it worse.
-
-**Cantilever mode shape (first bending):** A carbon arm is roughly a **cantilever**: the **motor end** is an **antinode** for the lowest bending mode (large transverse motion); the **bolted root** is near a **displacement node** for that same mode. Pods at the **arm-frame junction** therefore see **less** of that mode's tip flapping than pods at mid-arm or at the motor would. This is **not** isolation from **all** motion: the root is not a perfect clamp, **higher-order** bending modes and **torsion** still move the junction, and **whole-body** attitude motion moves the hub and arms together.
-
-**Control-loop coupling (separate from prop-line resonance):** Vibration can appear on **gyros**; the attitude loop can then **command torque** at frequencies where **phase margin** is thin, adding energy into the airframe. That is a real failure mode in FPV tuning lore, but blaming **D alone** at a fixed **30-80 Hz** is oversimplified -- **P, I, D, filters, and delays** set the limit-cycle frequency together. **Harmonic notch** (above) targets **blade-pass** from **RPM**; **gyro low-pass**, **D-term filtering**, **gain discipline**, and the **FC soft mount** are the other usual mitigations. For sinusoidal motion, **peak acceleration ~ amplitude * (2*pi*f)^2** -- **1 mm** at **50 Hz** is **~10 g** peak (the formula Gemini used is correct). Whether the **hub** ever reaches **1 mm** at those frequencies in your build is an empirical question; it would be **obvious** in flight and in logs long before "mythical" extremes. **Whole-hub** motion at **smaller** amplitude or **lower** frequency can still matter for stills before anything that dramatic.
-
-### Autofocus voice coil (VCM) vs whole-body vibration
-
-The campods' current B0310s have a fixed M12 lens and no VCM, so this section does not apply to
-them; it applies to the Camera Module 3 and to the OAK-D's colour camera. A fixed lens still has a
-focus setting -- the B0310's factory one is not known
-([image-quality-experiments.md](../analysis/image-quality-experiments.md), *The two cameras*).
-
-The body of this section is pre-flight analysis, and should be viewed with caution. And the distinctions between "lens glued in place", "lens held in place by VCM", and "auto-focus algo actively running" must be
-kept sharper than presented here. Autofocus in flight is likely to be massively compromised by vibration reading as defocus.
-
----
-
-Camera Module 3 autofocus uses a **voice coil motor (VCM)**: the focusing lens group is suspended and translated axially relative to the sensor package. It is not a rigidly locked cine lens. That adds an **internal** mechanical degree of freedom in addition to rigid-body motion of the pod.
-
-This is a **different failure mode** from rolling shutter geometry:
-
-- **Rolling shutter shear / line-time jello** come from **rigid-body** motion (and readout order) during exposure. The first-principles argument above is about **whole-camera** displacement at the arm-frame junction; it does not bound motion **inside** the lens stack.
-- **VCM-related blur** would come from **axial** (focus) drift or small **relative** motion of the lens group **with respect to the sensor** during integration. That widens the point spread (defocus-like or generalized blur). **Micron-scale** axial error can hurt sharpness before millimeter-scale whole-body motion dominates the RS discussion.
-
-**Why this is expected to be benign at operating RPM:** Phone-class VCM actuators (the CM3 uses the same construction) have a mechanical resonance set by the lens mass and leaf-spring stiffness, typically in the **80-200 Hz** range. The prop fundamental at hover (~330 Hz for 2-blade, higher for 3-blade) sits **above** that resonance by roughly 2-4x. Above resonance, transmissibility **rolls off** -- the lens group is too heavy to follow the housing, so the VCM suspension acts as a **passive lowpass filter** at operating RPM. The lens stays relatively still while the housing vibrates around it. During motor spinup the RPM sweeps **through** resonance transiently, but mapping captures do not happen during spinup.
-
-*Measured 2026-10-25:* the once-per-rev lines sit at 83 to 115 Hz, inside the 80-200 Hz range given
-above for the VCM resonance. From 2026-10-26 the campods carry Arducam B0310 modules (IMX708 behind a
-fixed M12 lens, no VCM); the paragraphs in this section apply to the Camera Module 3 and to the OAK-D
-colour camera.
-
-**Survivability:** The VCM will not be physically damaged by frame vibration at these amplitudes. Phone cameras with the same actuator architecture survive walking, pocket vibration, car rides, and drop impacts -- environments with far more energy at far more problematic (low) frequencies than a carbon fiber frame at ~330 Hz and tens-of-microns amplitude. Tens of microns of axial lens shift also produce no detectable defocus at mapping altitudes (depth of field at 25 m AGL is meters deep). "Destroy the VCM" or "overwhelm its ability to hold focus" would require energy orders of magnitude beyond what the arm-frame junction delivers.
-
-Whether prop-band vibration actually excites the VCM suspension enough to cause **subtle** image softness on this mount remains an **empirical** question. The **Pod-integrated vibration logging** plan ties mechanical spectra **at the camera load path** to image quality (sharpness, AF behavior) so this is testable rather than hand-waved.
-
-**Mitigations if tests show a problem:** Prefer **fixed-focus** mapping captures -- lock lens position after one AF cycle, or use a constant-focus / manual mode in software so the VCM is not hunting while the shutter is open; avoid AF moves immediately before each shot on a vibrating airframe.
-
-### What we don't know
-
-- **Actual vibration amplitudes.** The first-principles estimate above is reasonable but unverified. The FC has floating-hole isolator mounts, but its accelerometer and gyro data will still be useful for characterizing frame vibration when the motors first spin up. *Measured 2026-10-25* at the camera mounting on each campod: band RMS 0.5 to 0.8 m/s^2 at the once-per-rev lines and up to 4.0 m/s^2 at blade-pass, against a bench floor of 0.02 to 0.03 m/s^2 in the same bands (`analysis/image-quality-experiments.md`, *Measured baseline*).
-- **2-blade vs 3-blade props.** 3-blade props shift the fundamental to 3x RPM (potentially different amplitude and frequency). Comparing FC vibration data between 2-blade and 3-blade configurations would be informative.
-- **VCM suspension at prop-band frequencies (Camera Module 3 and OAK-D).** Whether the floating lens group picks up enough relative motion during a still exposure to soften imagery is unknown without correlation between **pod-path accel** logs and sharpness / AF state.
-
----
-
-## Rolling shutter considerations
-
-The campods' B0310s, like the Camera Module 3 before them, use the Sony IMX708, which is an **electronic rolling shutter** sensor, so everything in this section applies to them. It reads out line-by-line from top to bottom, not all at once: 68.1 ms over 2592 rows ([image-quality-experiments.md](../analysis/image-quality-experiments.md), *The two cameras*, which also has the band arithmetic). This section distinguishes between "has a rolling shutter sensor" (a hardware fact) and "exhibits rolling shutter problems" (an empirical question that depends on speed, vibration, and processing).
-
-### "Has RS" vs "has RS problems"
-
-The DJI Mini 3 Pro also has a rolling shutter sensor. It was flown at 5.6 m/s (20 km/h) at 25 m AGL for house-mapping experiments documented in [experiments-house-model.md](https://github.com/symmatree/fables/blob/main/Datasets/experiments-house-model.md). The best result (house-2) reconstructed 400/446 shots with 0.86 px reprojection error, **without rolling shutter correction enabled in ODM**. The problems identified exhaustively in that document -- autofocus locking on treetops, nearfield parallax, turnaround gimbal instability, boundary tuning -- are not rolling shutter artifacts. RS correction was never enabled because there was no evidence it was needed.
-
-The Rekon array at 3-5 m/s with similar or shorter readout times should have less forward-flight RS displacement than the DJI at 5.6 m/s.
-
-### Forward-flight displacement
-
-At 3-5 m/s with the 68.1 ms readout: 20-34 cm of physical camera displacement during readout. At ~1 cm GSD this is 20-34 pixels of systematic affine shear (parallelogram distortion). This is predictable, not random, and is exactly what ODM's rolling shutter correction models.
-
-### Look-angle geometry
-
-The simple "v * t_readout" is the naive worst case. Actual RS displacement per pixel depends on the angle between the velocity vector and each camera's line of sight.
-
-With all 8 cameras at -70 degrees depression, the depression is steep enough that the geometry is still nadir-like: the cos^2 correction factor ranges from 0.88 (near-along-track cameras like NNE) to ~0.94 (cross-track cameras like ENE). The cross-track cameras (ENE, ESE, WSW, WNW) see the most RS because forward velocity is nearly perpendicular to their line of sight. The along-track cameras (NNE, SSE, SSW, NNW) see ~6% less RS because some velocity is along their line of sight.
-
-The DJI comparison is slightly conservative: the DJI at -70 forward-facing had its velocity partially along the LOS, giving it ~12% less RS than pure nadir. The Rekon's cross-track cameras are modestly worse off. Net: the DJI at 5.6 m/s forward-facing likely saw comparable or slightly less RS distortion per pixel than the Rekon's worst-case cross-track cameras at 3-5 m/s. The DJI produced usable photogrammetry without RS correction. The Rekon should too -- but enabling RS correction in ODM is free accuracy, especially for the cross-track cameras.
-
-### Vibration-induced jello vs forward-flight shear
-
-Two distinct RS artifacts with different signatures:
-
-- **Forward-flight shear:** Systematic parallelogram distortion from camera translation during readout. Predictable, correctable given readout time. Signature: consistent lean of vertical lines in the direction of flight.
-- **Vibration jello:** Periodic waviness from camera oscillation during readout. Signature: sinusoidal waviness in lines that should be straight.
-- **Internal lens motion (VCM), Camera Module 3 and OAK-D only:** Camera Module 3 autofocus suspends the lens on a voice coil. Relative axial or lateral motion of the lens group during integration causes **defocus-like or generalized blur**, which is **not** the same artifact as RS shear or line-time jello. See **Autofocus voice coil (VCM) vs whole-body vibration** under *Vibration and camera mounting rationale*.
-
-### Processing: ODM rolling shutter correction
-
-ODM supports `--rolling-shutter` with a readout time parameter. The IMX708 readout is 68.1 ms over 2592 rows (above). Enabling RS correction is a free accuracy improvement -- it models the affine shear and removes it from the bundle adjustment.
-
-### Multi-camera spatial advantage
-
-8 cameras with inter-camera overlap provide the dense feature matching that RS correction models rely on. This is coverage a single-camera platform cannot match.
-
-### Multi-camera temporal advantage
-
-This is arguably the most important advantage of the synchronized array.
-
-With PPS-synchronized capture (microsecond alignment via chrony), all 8 cameras freeze the scene at the same instant. A single camera (like the DJI) doing two crosshatch passes captures the same area minutes apart -- shadows shift, leaves move, twigs change position between passes.
-
-The matching problems identified in the DJI experiments (nearfield parallax, "parallax soup," wind-induced twig movement, inconsistent features across captures) are fundamentally **single-camera sequential problems**. With synchronized multi-camera capture:
-
-- **Twig features are frozen** at one physical position across all 8 images. Within a single synchronized capture, even transient nearfield objects are perfectly stable features.
-- **Intra-pod stereo baseline** (~4-5 inches between cameras in the same pod) produces small, manageable parallax even for nearfield objects, vs meters of baseline between sequential single-camera captures.
-- **Forward-and-back cameras** capture opposite sides of a tree within seconds of passing overhead, vs a lawnmower grid where front and back come from different passes (a full track-width of lateral displacement, minutes apart).
-- **Feature tracks** may not extend across captures taken seconds later (wind moves things), but within each synchronized burst the stitching web should be far more robust than sequential grids.
+- **Shear from translation:** systematic parallelogram distortion from forward flight, predictable
+  and correctable given the readout time. What it means for mapping, and ODM's correction for it,
+  is in [mapping.md](rekon10/mapping.md), *Rolling shutter*.
+- **Bands from vibration:** a periodic disturbance during readout shows as horizontal bands, at a
+  pitch set by its frequency; the arithmetic is in image-quality-experiments.md, *Rolling shutter
+  arithmetic*.
 
 ## Simulated flight on the bench: end-to-end procedure
 
