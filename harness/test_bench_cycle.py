@@ -104,6 +104,16 @@ check("a missing ready field is not ready",
 # pod's verdict for.
 check("a ready camera on a pod that is not ready is not ready",
       not bc.pods_ready(_ALL_BUT_ONE + [_pod(ready=False, camera_ready=True)]))
+_NOTHING = {"raw": {"camera": {"camera": "absent", "ready": False}}}
+check("a pod that detected nothing is not waited on",
+      bc.pods_ready(_ALL_BUT_ONE + [_NOTHING]))
+check("a pod with no camera section yet is still waited on",
+      not bc.pods_ready(_ALL_BUT_ONE + [{"raw": {"accel": {"devices": []}}}]))
+check("an absent camera on a pod whose accelerometers make it ready is waited on",
+      not bc.pods_ready(_ALL_BUT_ONE + [{"raw": {"ready": False,
+                                                 "camera": {"camera": "absent"}}}]))
+check("a fleet where every pod detected nothing is not ready",
+      not bc.pods_ready([_NOTHING for _ in bc.READY_NODES]))
 
 # ---- every stage actually runs ---------------------------------------------------------
 # The first real workflow submission died on `NameError: name 'stage_deploy' is not defined`.

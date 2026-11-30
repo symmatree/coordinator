@@ -27,7 +27,9 @@ The waits that matter, and what each is for:
     is pod-link's verdict: every sensor the pod detected ready, the camera warm, synced and
     settled, and chrony on the 1 Hz, because a window that opens early spends its head
     discarding or misaligning frames. The coordinator is not waited on: no OAK is attached
-    for this flight (READY_NODES)
+    for this flight (READY_NODES). Nor is a campod that detected nothing -- camera
+    `absent` and no accelerometer -- since pod-link publishes no `ready` for it to wait on;
+    the cycle names it and runs without it
   only the FC talker stopped to arm -- it owns the arm file, so it has to stop or it
     overwrites what we write, but oak-capture reads that same file and has to keep running
     or the coordinator's session has nothing in it
@@ -156,8 +158,19 @@ def pods_ready(pods: list[dict], expected: int = len(READY_NODES)) -> bool:
     early, 38 frames on each pod recorded `sync_wait` and were discarded, and that run kept
     232 frames where its neighbours kept 248 and 250.
     """
-    return len(pods) == expected and all((p.get("raw") or {}).get("ready") is True
-                                         for p in pods)
+    waited = [p for p in pods if not detected_nothing(p)]
+    return len(pods) == expected and bool(waited) and all(
+        (p.get("raw") or {}).get("ready") is True for p in waited)
+
+
+def detected_nothing(pod: dict) -> bool:
+    """The pod's camera reported `absent` and pod-link published no `ready`.
+
+    pod-link leaves `ready` out only when no sensor was detected (podReady). A document
+    with no `ready` and no camera section yet is a pod still starting, which is waited on.
+    """
+    raw = pod.get("raw") or {}
+    return "ready" not in raw and (raw.get("camera") or {}).get("camera") == "absent"
 
 
 # ---- fleet interaction -----------------------------------------------------------------
@@ -297,6 +310,9 @@ def stage_deploy() -> None:
     wait_for("every campod ready (detected sensors ready, chrony on the 1 Hz)",
              lambda: pods_ready([p for p in fleet_pods() if p["node"] in READY_NODES]),
              900)
+    for p in fleet_pods():
+        if p["node"] in READY_NODES and detected_nothing(p):
+            log(f"  {p['node']}: detected no sensor, not waited on")
     for p in fleet_pods():
         cam = (p.get("raw") or {}).get("camera") or {}
         log(f"  {p['node']}: camera ready at mono {cam.get('ready_at_mono_s')}s")
