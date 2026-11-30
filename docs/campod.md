@@ -112,7 +112,7 @@ The Zeros run with no heatsinks, in open air. Observed SoC temperature (collectd
 | regime | sessions | median | peak |
 |---|---|---|---|
 | bench and long ground sessions, powered for an hour or more | `bench-20261107-simflight-1`; the long sessions in `2026-10-30-boots`, `2026-10-30-afternoon-boots` and `2026-11-07-crash` | 38-41 C | 45-53.7 C |
-| booted cold at the field, through a flight | the short sessions in `2026-11-07-crash` that span the flight, and in `2026-10-30-boots` | 22-27 C | 26-32 C |
+| booted cold at the field on a flight day | the short sessions in `2026-11-07-crash`, which span that flight, and in `2026-10-30-boots` | 22-27 C | 26-32 C |
 
 The flight sessions are short and start cold, so they show no steady state. In the one flight
 whose armed window lines up with the samples (2026-11-07, 45 s armed) the reading is flat. Every
