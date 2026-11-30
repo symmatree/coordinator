@@ -157,8 +157,9 @@ since per-sample cost is fixed per transaction rather than per drain.
 Writes happen on their own goroutines behind a preallocated batch pool, and the handoff is
 non-blocking: if the writer falls behind, a batch is dropped and counted rather than stalling
 the capture loop. Blocking the drain would cost the hardware FIFO -- samples gone before any of
-our code runs -- to protect samples already in hand. `fsync` happens once, at shutdown;
-`sync_file_range(WRITE)` keeps dirty pages moving without waiting.
+our code runs -- to protect samples already in hand. The writer goroutine fsyncs every 10 s
+while writing, at disarm, and at close; the capture loop keeps draining into the pool while
+it waits.
 
 ### Why spidev and not the IIO driver
 
@@ -208,9 +209,9 @@ range, scale, self-test result, separation), then one record per FIFO batch:
 {"t":"b","i":320,"boot_ns":...,"mono_ns":...,"n":32,"ovr":false,"x":[...],"y":[...],"z":[...]}
 ```
 
-Append-only and flushed per record, `fsync` at 1 Hz -- the `.feat` lesson from #89: a
-power cut costs one record, not the file. At 3200 Hz with two sensors that is roughly
-120 kB/s, about 7 MB per flight minute.
+Append-only, through a 256 KiB buffer per file, fsynced every 10 s while writing and at
+disarm: a power cut costs up to the last 10 s, not the file. At 3200 Hz each file grows at
+about 250 kB/s (measured 2026-11-30, bench-20261130-two-cameras).
 
 ## Runtime
 

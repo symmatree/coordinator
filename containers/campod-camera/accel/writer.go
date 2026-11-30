@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"syscall"
+	"time"
 )
 
 // SYNC_FILE_RANGE_WRITE: start writeback on the range, do not wait for it.
@@ -33,15 +34,24 @@ const syncEveryBytes = 128 * 1024
 // loop: fsync() forces data out AND WAITS, while sync_file_range(WRITE) only
 // starts writeback and returns.
 //
-// This program never fsyncs. It buffers, and optionally kicks writeback so
-// dirty pages keep moving without the sample loop waiting on I/O.
+// It buffers, optionally kicks writeback so dirty pages keep moving, and fsyncs
+// at the points durable() is called from: every durableInterval while writing,
+// at disarm, and at Close. The fsync runs on the writer goroutine; the capture
+// goroutine keeps draining into the batch pool meanwhile.
 type writer struct {
 	f         *os.File
 	bw        *bufio.Writer
 	enc       *json.Encoder
 	synced    int64 // bytes we have asked it to start writing back
 	syncEvery int64
+	durables  int // fsyncs completed, for tests
 }
+
+// How long written data may sit in the process buffer and the page cache before
+// it is forced to the card. Without a forced sync, the kernel's 30 s dirty
+// expiry and btrfs's 30 s commit set the exposure: the 2026-11-07 flight armed,
+// captured and crashed inside that and both accel files came back 0 bytes.
+const durableInterval = 10 * time.Second
 
 func newWriter(path string, header any, syncEvery int64) (*writer, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
@@ -89,11 +99,21 @@ func (w *writer) maybeStartWriteback() error {
 	return nil
 }
 
-// Close hands the buffer to the kernel and closes the file. No fsync: the pod
-// dies by power pull, which never reaches Close, so an fsync here would only
-// add a wait while something is trying to stop the container.
-func (w *writer) Close() error {
+// durable hands the buffer to the kernel and waits for it to reach the card.
+func (w *writer) durable() error {
 	if err := w.bw.Flush(); err != nil {
+		return err
+	}
+	if err := w.f.Sync(); err != nil {
+		return err
+	}
+	w.durables++
+	return nil
+}
+
+// Close makes the file durable and closes it.
+func (w *writer) Close() error {
+	if err := w.durable(); err != nil {
 		w.f.Close()
 		return err
 	}
