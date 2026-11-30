@@ -36,11 +36,13 @@ At 3-5 m/s with the 68.1 ms readout: 20-34 cm of physical camera displacement du
 
 ### Look-angle geometry
 
-The simple "v * t_readout" is the naive worst case. Actual RS displacement per pixel depends on the angle between the velocity vector and each camera's line of sight.
-
-With all 8 cameras at -70 degrees depression, the depression is steep enough that the geometry is still nadir-like: the cos^2 correction factor ranges from 0.88 (near-along-track cameras like NNE) to ~0.94 (cross-track cameras like ENE). The cross-track cameras (ENE, ESE, WSW, WNW) see the most RS because forward velocity is nearly perpendicular to their line of sight. The along-track cameras (NNE, SSE, SSW, NNW) see ~6% less RS because some velocity is along their line of sight.
-
-The DJI comparison is slightly conservative: the DJI at -70 forward-facing had its velocity partially along the LOS, giving it ~12% less RS than pure nadir. The Rekon's cross-track cameras are modestly worse off. Net: the geometry alone puts the Rekon's cross-track cameras within about 12% of the DJI; the readout times decide the rest. Enabling RS correction in ODM is free accuracy, especially for the cross-track cameras.
+The simple "v * t_readout" is the naive worst case. Actual RS displacement per pixel depends on the
+angle between the velocity vector and each camera's line of sight. The four campod cameras face
+out at 45 degrees from the nose, with the optical axis 69.5 degrees below horizontal
+([campod.md](../campod.md), *Aim geometry*), so in forward flight every camera sees the velocity at
+the same 45 degrees off its azimuth, the front pair ahead of it and the rear pair behind. At that
+steep a depression the view is close to nadir, and the shear is close to the naive case for all
+four.
 
 ### Processing: ODM rolling shutter correction
 
