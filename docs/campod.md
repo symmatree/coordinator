@@ -267,124 +267,17 @@ the real capture-intent path runs, and the run ends with an actual collect-and-r
 point is to exercise the whole chain -- intent -> capture -> session -> package -> transfer --
 rather than any one component, and to find out what breaks when all of it runs at once.
 
-Every step is a fleet-control call except the one marked imperative. Nothing here needs a
-shell on a pod.
+### Running it
 
-### The procedure
-
-1. **Converge the coordinator**, then the campods if they are not already at head.
-   `POST /nodes/<node>/converge`. A converge leaves the stack stopped, so this is not the
-   state anything gets tested in.
-2. **Reboot the coordinator** -- `POST /nodes/coordinator/reboot`. The reboot is what starts
-   the stack; this is also what puts the broker and the bus link back up after the converge
-   stopped collection.
-3. **Reboot both campods.** Same call per node.
-4. **Wait about 2 minutes** for all three to settle: chrony to lock, the camera to negotiate
-   libcamera sync, pod-link to connect and publish.
-5. **Stop the FC talker, and only it** -- `systemctl stop coordinator-mavlink` on the
-   coordinator, which is the process that owns the arm file. With it stopped, a value written
-   by hand stays written instead of being overwritten at the router's next MAVLink frame.
-   Not `POST /nodes/coordinator/stop-capture`: since #609 that quiesce stops `oak-capture`
-   as well, and oak-capture is what reads the arm file to record the OAK during the window.
-   fleet-control has no per-unit verb, so the script does this over the same ssh as step 6.
-6. **Imperative step: arm by hand.** Write `1` to `/var/lib/coordinator/ipc/fc_armed` on the
-   coordinator. That host path is the router's `/tmp/fc_armed` and pod-link's `/ipc/fc_armed`
-   (read-only); the format is one line, `1` or `0`. pod-link's publisher role reads it every
-   2 s and publishes `rekon/capture/intent`, each campod's pod-link writes
-   `/tmp/campod_capture`, and the camera capture and the accel reader both gate their writes on
-   that file. This is the only step that touches a device directly.
-7. **Let it collect for about 4 minutes.**
-8. **Write `0` to the arm file, then wait 20 seconds** so the intent propagates and the
-   writers close out. Note that the router's disarm-time `sync()` does not happen here,
-   because the router is the process that was stopped in step 5 -- the clean reboot in the
-   next step is what makes the data durable instead.
-9. **Reboot all three.**
-10. **Wait about 2 minutes.**
-11. **`GET /status`.** This reports what every node is running and pays a quiesce per node to
-    do it, so it collects the versions and stops collection everywhere in one call.
-12. **Collect.** `GET /nodes/<node>/sessions` to list, then one
-    `POST /flights/<name>/collect` with `{"targets": [{"node", "kind": "session", "id"}, ...]}`
-    naming every node's session. It submits a collect workflow with a step per node, so the
-    transfers run at once and each writes its own record into the flight's `collected/`.
-    The session is deleted from the device after a verified transfer.
-
-### Running it: the chain, and what each wait is for
-
-**`harness/bench_cycle.py` is this chain, and running it is how the cycle gets run.** The
-commands below are what it does and why -- worth reading once, not a second copy to keep in
-step, and not the thing to retype into a shell. Running the cycle by hand makes each wait
-optional, and the waits are what the results depend on.
-
-    harness/bench_cycle.py --flight bench-20261017-simflight-11
-    harness/bench_cycle.py --flight ... --stage deploy|window|collect
-
-#### What it does, step by step
-
-`FC=https://fleet.tiles.symmatree.com`. Everything below is a fleet-control call except the
-two arm-file writes, which have no API verb.
-
-**Getting the code onto the pods.** Only needed when something changed; skip to the cycle
-otherwise.
-
-```sh
-# 1. the image for THIS commit must exist. A green run is not enough on its own:
-#    check the component's own job, because a skipped job counts as success (docs/ci.md).
-gh run list --workflow build-containers.yaml --limit 12 --json headSha,databaseId,conclusion
-gh run view <id> --json jobs --jq '.jobs[] | "\(.conclusion)\t\(.name)"'
-
-# 2. if host/ansible/** or containers/fleet-control/** changed, the service rebuilt too --
-#    wait until it is SERVING this revision. Converging through a pod mid-roll kills the run.
-curl -sS "$FC/build" | python3 -c 'import json,sys; print(json.load(sys.stdin)["revision"])'
-
-# 3. converge ONE NODE AT A TIME. The API refuses a second: each run is an ansible
-#    interpreter in that pod's memory, so it caps at one playbook in flight.
-curl -sS -X POST "$FC/nodes/campod-se/converge"   # wait for it, then:
-curl -sS -X POST "$FC/nodes/campod-sw/converge"
-
-# 4. reboot. A converge installs and pulls but deliberately starts nothing, so the reboot is
-#    the apply step -- and it is what reactivates an NM profile too, if one changed.
-curl -sS -X POST "$FC/nodes/campod-se/reboot"
-curl -sS -X POST "$FC/nodes/campod-sw/reboot"
-
-# 5. wait for all three to publish on the bus. GET /pods is a subscribe to retained
-#    documents, so polling it costs the devices nothing -- unlike GET /status.
-curl -sS "$FC/pods"
-```
-
-**The cycle.**
-
-```sh
-# 6. stop the FC talker: on the coordinator the bus quiesce stops coordinator-mavlink,
-#    which is the process that owns the arm file. Without this it overwrites the value.
-curl -sS -X POST "$FC/nodes/coordinator/stop-capture"
-
-# 7. arm -- THE ONLY STEP THAT TOUCHES A DEVICE.
-ssh pi@<coordinator> "echo 1 | sudo tee /var/lib/coordinator/ipc/fc_armed"
-
-# 8. wait the window out and TOUCH NOTHING. No ssh, no GET /status, no log tailing: every
-#    command on a 417 MB board evicts the camera's working set, and the thing under test is
-#    timing. See the notes below -- a contaminated run is worse than no run.
-sleep 240
-
-# 9. disarm, then let the writers close out.
-ssh pi@<coordinator> "echo 0 | sudo tee /var/lib/coordinator/ipc/fc_armed"
-sleep 20
-
-# 10. reboot all three, wait for the bus, let them settle a further minute.
-#     The router's disarm-time sync() cannot run here -- it is the process stopped in step 6
-#     -- so this reboot is what makes the data durable.
-
-# 11. GET /status: versions for every node, and it pays a quiesce per node to ask, which is
-#     what stops collection before the collect. Right after a run, wrong during one.
-curl -sS "$FC/status"
-
-# 12. choose each node's session by last_activity_utc, then collect them all in one call.
-#     NOT by file count and NOT by first/last_utc -- see below.
-curl -sS "$FC/nodes/<node>/sessions"
-curl -sS -X POST "$FC/flights/<name>/collect" -H 'Content-Type: application/json' \
-  -d '{"targets":[{"node":"<node>","kind":"session","id":"<id>"}, ...]}'
-curl -sS "$FC/workflows/<workflow>"   # follow it to Succeeded
-```
+The cycle is the `bench-simflight` workflow in tiles
+(`tanka/environments/fleet-control/main.jsonnet`), whose stages are
+[`harness/bench_cycle.py`](../harness/bench_cycle.py): converge every node together, reboot,
+wait for each campod's `ready`, stop the FC talker and write the arm file, a measured window
+with nothing touched, disarm, reboot, collect. What each stage does and why each wait is
+there is in that file's docstring; the fleet-control routes it calls, and what each costs
+the devices, are [containers/fleet-control/README.md](../containers/fleet-control/README.md).
+There is no argo CLI on the notebook: submit a `Workflow` with a `workflowTemplateRef` via
+`kubectl create`.
 
 **Then read the bundle off the NAS** (`/mnt/flights` in-cluster, `~/datasets/flights` from a
 workstation), in this order:
@@ -401,11 +294,9 @@ workstation), in this order:
   most junk in it, and `first_utc`/`last_utc` come from sidecar contents -- null when a
   session has no frames, and the image's build epoch when the frames predate chrony's lock.
   Three cycles were analysed from the wrong session before this field existed.
-- **Read the image revision before anything else.** See above.
+- **Read the image revision before anything else.** See the bundle order above.
 - **A green build run does not mean the component built.** Check the job.
-- **Converges are serial, and the API says so.** Fire two and the second gets a 409 naming
-  the first.
-- **The cycle cannot produce a tlog.** `coordinator-mavlink` writes it and step 6 stops it,
+- **The cycle cannot produce a tlog.** `coordinator-mavlink` writes it and the cycle stops it,
   so its absence is the procedure working, not a fault. FC dataflash logs likewise.
 - **`sync_ready` does not reach the bus while a pod is disarmed**, because the metadata read
   sits after the paused-path `continue`. Pod status says nothing about sync until capture is
@@ -458,7 +349,7 @@ diagnosed by logging into a pod.
 - **The coordinator was running two units that had been deleted from the stack definition.**
   `vio-estimator` and `vio-tracker` started at boot from quadlet files left in
   `/etc/containers/systemd`, because the stack role copies units and never prunes. They are
-  not in `POD_LINK_COLLECTION_UNITS`, so the quiesce in step 5 did not stop them, and the
+  not in `POD_LINK_COLLECTION_UNITS`, so the quiesce before arming did not stop them, and the
   OAK-D wrote 54 12 MP stills into the coordinator's session during a window that was
   believed to be quiesced. Removed by hand; the mechanism that leaves them behind is
   unchanged.
@@ -475,5 +366,5 @@ diagnosed by logging into a pod.
 
 Two procedure notes for next time. The arm file has to be written over ssh because no
 fleet-control verb writes it, and that remains the only imperative step. And `GET /status` is
-the right call for step 11 but is not free -- it probes each node and pays a quiesce to do it,
+the right call after the run but is not free -- it probes each node and pays a quiesce to do it,
 which is exactly what you want after a run and exactly what you must not do during one.
