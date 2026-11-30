@@ -19,13 +19,13 @@ on this pin" and "what can I move", not "tell me about timing".
 | What **ArduPilot parameter** makes a pin behave that way | [ardupilot.md](ardupilot.md) |
 | What is on the **hub board** -- the buffer tree, the 5 V rails, the pod harness, the PPS signal | [central-hub.md](central-hub.md) |
 | What goes on the **Coordinator HAT** that will replace the hub board's PPS distribution | [coordinator-hat.md](coordinator-hat.md) |
-| What is on a **campod** -- the Zero, the camera, the accelerometers, their wiring | [campod.md](../campod.md), [campod-electrical.md](../campod-electrical.md) |
+| What is on a **campod** -- the Zero, the camera, the accelerometers, their wiring, their mounts | [campod.md](../campod.md) |
 | What the **ESC, motors, battery, radio or VTX** are and how they are wired | [flight-platform.md](flight-platform.md) |
 | What the **FLIR Blackfly S** is -- its GPIO pins, power inputs, trigger, mounting holes | [flir-blackfly-s.md](flir-blackfly-s.md) |
 | How **blackfly** (the FLIR on a Radxa Zero 3W) is wired, powered, networked and run | [blackfly.md](../blackfly.md) |
 | **Why** a part or value was chosen, and what was tried before it | [flight-platform-build-log.md](flight-platform-build-log.md) |
 | Which **propeller set** is which, and what each one is | [props.md](props.md) |
-| How something is **mechanically mounted** -- the OAK-D, the arm pods, the raft pods | [oak-d-mount.md](oak-d-mount.md), [campod.md](../campod.md), [sensor-raft.md](sensor-raft.md) |
+| How something is **mechanically mounted** -- the OAK-D, the campods, the raft | [oak-d-mount.md](oak-d-mount.md), [campod.md](../campod.md), [sensor-raft.md](sensor-raft.md) |
 | What a **blink pattern** means with no link up | [led-cheatsheet.md](led-cheatsheet.md) |
 | Who owns a hardware question, and what is open on the vehicle | [`agents/flight-hardware/handoff.md`](../../agents/flight-hardware/handoff.md) |
 
@@ -56,7 +56,7 @@ this directory: [`docs/time-base.md`](../time-base.md), [`docs/campod-software.m
 | System overview, mission, mapping payload | [rekon-design.md](rekon-design.md) |
 | Canopy ops doctrine (ice-hole pattern, gap detection, map building, VIO risks) | [canopy-ops.md](canopy-ops.md) |
 | OAK-D forehead mount | [oak-d-mount.md](oak-d-mount.md) |
-| Arm pods (Pi Zero + cameras; multicamera sync, DS3234 PPS, chrony, upward gap-detect pair) | [campod.md](../campod.md) |
+| Campods (Pi Zero + camera at each raft corner; their mounts; multicamera sync, DS3234 PPS, chrony, upward gap-detect pair) | [campod.md](../campod.md) |
 | Mapping pipeline (PPK interpolation, ODM, rolling-shutter correction) | [mapping.md](mapping.md) |
 | Central hub, power, pod harness | [central-hub.md](central-hub.md) |
 | Coordinator HAT (design in progress: on-board DS3234, PPS fan-out, header breakouts) | [coordinator-hat.md](coordinator-hat.md) |
@@ -68,7 +68,7 @@ this directory: [`docs/time-base.md`](../time-base.md), [`docs/campod-software.m
 | Vibration and structural testing (chain validation, bump-test method) | [vibration-testing.md](vibration-testing.md) |
 | Propellers, by label (which sets exist and what they are) | [props.md](props.md) |
 | Masses, as weighed (parts and subassemblies) | [masses.md](masses.md) |
-| Sensor raft pod mounts (corner boss spacing, the wedge spec, Pi tie-down) | [sensor-raft.md](sensor-raft.md) |
+| Sensor raft (what it carries, how it hangs, the coordinator mount) | [sensor-raft.md](sensor-raft.md) |
 | ArduPilot configuration (params, serial, RC, tools) | [ardupilot.md](ardupilot.md) ; [`ardupilot/rekon10-methodi.param`](../../ardupilot/rekon10-methodi.param) |
 | EdgeTX REKON10 model | [`config/MODELS/model01.yml`](config/MODELS/model01.yml) |
 | EdgeTX FIREFLY16 model | [`config/MODELS/model02.yml`](config/MODELS/model02.yml) |

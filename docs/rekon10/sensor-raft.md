@@ -41,21 +41,11 @@ the positional stability of the raft base itself, and maybe it helps stop
 the legs from ringing too much on their own. Also it's better than loose or
 zip-tied.
 
-What goes on the raft and how each camera pod attaches to it. The raft itself (the 10 mm
-aluminum cheese plate, the rubber isolators it hangs on, the gimbal dampers held in
-reserve) is in [flight-platform-build-log.md](flight-platform-build-log.md), "Sensor raft
-material (2026-10-27)". The camera geometry the mounts have to produce (aim angles, pod
-assignment, field of view) is in [campod.md](../campod.md). This file is the mechanical
-spec for the parts that sit between the two, as stated by Seth on 2026-10-28.
-
-## Campod compute mounts
-
-Essentially a Y with a bolthole in the center and each arm reaching to the the two end holes
-in the pi zero footprint. `zero-quarter-mount` in Fusion.
-
-* Original version in service on campods. Didn't fit the radxa zero due to lack of clearance
-  for parts around the mounting holes - the "real" zeros have lower neighbors.
-* v2 adds a little step to give more clearance; untested as of 2026-11-25.
+The raft is where the payload comes together: what it carries and how it hangs. The raft
+itself (the 10 mm aluminum cheese plate, the rubber isolators it hangs on, the gimbal dampers
+held in reserve) is in [flight-platform-build-log.md](flight-platform-build-log.md), "Sensor
+raft material (2026-10-27)". Each pod's own mounts -- the camera wedges at the corners and the
+Zero mounts on the landing-gear bolts -- are in [campod.md](../campod.md), *Mounting*.
 
 ## Coordinator compute mounts
 
@@ -79,20 +69,3 @@ in the pi zero footprint. `zero-quarter-mount` in Fusion.
 * v5: Changed to a slot for the coordinator instead of a single hole, see if that makes
   it adjustable enough. Trying to avoid needing explicit top and bottom mounts to
   offset in opposite directions.
-
-## Camera module corner mounts
-
-Modeled in fusion as `cp200-picam`. The same basic model can be used with different
-mounting hole layouts if needed. `cp200-arducam-b0310` is an assembly showing the
-camera module mounted.
-
-- **Body:** a truncated wedge. The angled face is the camera support, rotated and tilted
-  to the pod's facing.
-- **Facing:** pointed out at 45 degrees, and down so that nadir sits at the bottom edge of
-  the frame. The down angle follows from the module's vertical field of view: the Camera
-  Module 3 standard lens is 66 x 41 degrees ([campod.md](../campod.md)), so with the module
-  landscape the optical axis is 69.5 degrees below horizontal (`90 - 41/2`). campod.md
-  works with -70. What the B0310s see from this facing, and how overlap and GSD change with
-  the tilt, is in [campod.md](../campod.md), "4-camera, B0310".
-- **Position:** the camera support plane is centred over the outer hole of the pair, so
-  the bolt is behind the camera.

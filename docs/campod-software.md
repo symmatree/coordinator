@@ -2,8 +2,8 @@
 
 # setup and maintenance
 
-The **campod** is an arm-mounted Pi Zero 2 W + Camera Module 3 (IMX708) + ADXL345
-vibration sensors. This is the operator doc: how to bring a node up from a blank card, and
+The **campod** is a Pi Zero 2 W + Arducam B0310 (IMX708 behind a fixed M12 lens) + ADXL345
+vibration sensors, at a corner of the sensor raft ([campod.md](campod.md)). This is the operator doc: how to bring a node up from a blank card, and
 what to run on every update afterwards. It is deliberately command-oriented; the reasoning
 lives in the docs it points at.
 

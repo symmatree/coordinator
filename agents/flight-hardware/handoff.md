@@ -55,7 +55,7 @@ Read these in order at the start of a session. The first three are loaded alread
    passes through, and the I2C split.
 6. **`docs/rekon10/central-hub.md`** and **`docs/rekon10/pps-board/README.md`** -- the PPS
    board and its generator.
-7. **`docs/campod-electrical.md`** -- the campod accelerometer harness.
+7. **`docs/campod.md`**, *Hardware* -- the campods' mounts, electrical and accelerometer harness.
 8. **`ardupilot/README.md`**, then the fragments in `ardupilot/inputs/` -- what the FC is
    configured to do and why; `docs/rekon10/ardupilot.md` for the longer notes, including
    "Which motor is which".

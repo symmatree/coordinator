@@ -99,7 +99,7 @@ The real flight-safety threat is not gradual drift but **sudden VIO jumps** -- a
 
 The photogrammetric map does not care that VIO drifted 30 cm during a leg. ODM's bundle adjustment distributes error across the entire image set after the fact. What matters for map quality:
 
-- **Enough image overlap** within and between bursts. The 8-camera array provides massive intra-burst overlap; forward travel at 1-2 m/s with 1-2 Hz capture provides inter-burst overlap.
+- **Enough image overlap** within and between bursts. The four-camera array provides intra-burst overlap; forward travel at 1-2 m/s with 1-2 Hz capture provides inter-burst overlap.
 - **GPS-anchored endpoints** to constrain the solution. Each ice-hole breakout provides one. PPK interpolation fills in the legs between them.
 - **Stable features** (trunks, ground, rocks) for cross-burst feature matching. Twigs and leaves move between bursts; the DJI-era filtering strategies ([campod.md](../campod.md), *Multi-camera temporal advantage*) apply to the cross-burst problem.
 
@@ -107,7 +107,7 @@ A safety breakout also counts as a GPS endpoint for PPK -- the "safety" maneuver
 
 ### Multi-camera geometry is unusually forgiving of drift
 
-A single-camera platform that drifts 50 cm has 50 cm of positional error in every image from that leg. The 8-camera array captures the same scene from 8 angles simultaneously. Within each synchronized burst, the inter-camera geometry is rigid (one frame, bolted to the same airframe). Bundle adjustment can solve the rig's pose from the image content alone, even if the reported GPS/VIO position is off. The GPS endpoints constrain the trajectory; the multi-camera overlap provides massive redundancy for the SfM solver.
+A single-camera platform that drifts 50 cm has 50 cm of positional error in every image from that leg. The four-camera array captures the same scene from four angles simultaneously. Within each synchronized burst, the inter-camera geometry is rigid (one frame, bolted to the same airframe). Bundle adjustment can solve the rig's pose from the image content alone, even if the reported GPS/VIO position is off. The GPS endpoints constrain the trajectory; the multi-camera overlap provides massive redundancy for the SfM solver.
 
 Forward-and-backward cameras (NNE/SSW, NNW/SSE) see the same trees from opposite directions on outbound and return passes, creating natural **image-based loop closure** even when GPS does not provide one.
 
@@ -129,7 +129,7 @@ Each mission's GPS endpoints tie into prior data. ODM (or any SfM pipeline) gets
 
 - **Overlap with prior flights.** Each new flight's GPS-anchored segments must overlap with previously reconstructed areas. The edges of the existing map are the launch points for new coverage.
 - **Stable ground-truth features.** Tree trunks, rocks, terrain, and built structures do not move between flights. Canopy features (leaf positions) do. The SfM solver needs the stable features to tie flights together; the synchronized array's intra-burst stability handles the transient features within each flight.
-- **Consistent camera geometry.** The rig definition (8 cameras at known offsets and angles) is the same every flight. ODM can jointly optimize all cameras from all flights if the rig is stable.
+- **Consistent camera geometry.** The rig definition (four cameras at known offsets and angles) is the same every flight. ODM can jointly optimize all cameras from all flights if the rig is stable.
 
 ### What does NOT need to happen on day one
 
