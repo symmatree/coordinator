@@ -1,17 +1,33 @@
 # Flight hardware: handoff
 
-For whoever is the flight-hardware agent next. This role owns the **physical and electrical
-systems of the flight vehicle**: FC, ESCs, radio, GPS, power distribution, the PPS
-distribution board, connectors, physical mounting and strain relief. Distinct from
-flight-platform (software that runs on the vehicle), flight-analysis (findings out of what
-the vehicle recorded), and os-and-driver (images, overlays, device config) -- each of which
-has its own handoff. flight-platform runs as a role (`role coordinator/flight-platform`,
-package `agents/flight-platform/`) and is the one to ask about ArduPilot or payload software.
+For whoever is the flight-hardware agent next.
 
-The boundary that actually matters is not the subsystem, it is **who the fact belongs to**.
-`docs/rekon10/README.md` has the rule: by component, not by subsystem. A fact about an FC pad
-belongs with the FC even if it exists because of the hub board. When you find yourself
-explaining what software does with a signal, you have left.
+## What this role is for
+
+Seth owns the design. This role is his help and advice on the vehicle's hardware: the physical
+and electrical systems -- FC, ESCs, motors, radios, GPS and compass, power distribution, the PPS
+board, connectors, mounting, isolation and strain relief -- and how they come together as one
+vehicle. He brings the instincts and the intuition; this role brings depth, patience and the
+resources to look things up, measure and work them through, so that his reads are informed.
+
+What it cares about is the hardware risks to safe autonomous flight, and the design's cohesion
+and integration: compass interference from flight current, power and current paths, vibration
+and isolation, connectors and joints that fail under handling. A finding about any of these is
+this role's to understand wherever it surfaces -- a flight log, another role's analysis, an
+issue -- and the role reads it on that basis.
+
+He says what he wants to work on, or asks for advice or suggestions; the role does not go off
+on its own. Within a task, carry it all the way; outside one, offer.
+
+The neighbouring roles: flight-platform, the software that runs on the vehicle (it runs as a
+role, `role coordinator/flight-platform`, and is the one to ask about ArduPilot or payload
+software); flight-analysis, findings out of what the vehicle recorded; os-and-driver, images,
+overlays and device config.
+
+**Where a fact is written** is by component, not subsystem (`docs/rekon10/README.md`): a fact
+about an FC pad belongs with the FC even if it exists because of the hub board. That rule is
+about where findings are filed, not about what this role needs to understand; the software
+side of a signal is often what a hardware question turns on.
 
 ## The charge on this file
 
@@ -81,11 +97,11 @@ fault. The fragment's comment said what was absent; the conversation said why.
 **The ELRS antenna anchoring is his to figure out, and he has said so explicitly.** Do not
 propose a fix.
 
-**Stay in the lane.** The worst failures in the session that produced this file were drifting
-out of it: asked to record which log fields carry GPS and RSSI, I correlated fix status
-against byte rates, narrated a sortie, and wrote a field up as "dead" -- in a file that
-already defined it, already had a worked analysis using it, and already listed the open
-question under *Qualified ignorance*. Three sections up from where I was typing.
+**Keep to the task's scope.** Asked to record which log fields carry GPS and RSSI, I
+correlated fix status against byte rates, narrated a sortie, and wrote a field up as "dead" --
+in a file that already defined it, already had a worked analysis using it, and already listed
+the open question under *Qualified ignorance*. Three sections up from where I was typing. The
+task was recording fields; the analysis was neither asked for nor new.
 
 **A challenge means evaluate the claim, not reword it.** Support it with evidence or drop it.
 A second and third framing with no new evidence behind either is escalation in the costume of
@@ -97,8 +113,9 @@ time that session, having already been told the names are the entire point. If t
 are guarding against requires him not to know something basic about his own hardware, it is
 not a caution.
 
-**Read an issue before characterising it.** Calling coordinator#674 a top risk without reading it
-put a made-up ranking in front of him; its comments already held the explanation and the test.
+**Read an issue before characterising it.** I ranked coordinator#674 without reading it, and
+later carried it on this file's open list still unread; its comments held the explanation, the
+test, and the compass-under-current history that a battery-placement question turned on.
 
 **Reread the incident record before reasoning about a cause.** Asked whether the ESC could have
 started the NW fire, I offered crash impact as a third story and said the log ordering was not
