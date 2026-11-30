@@ -108,8 +108,8 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
 ## Open
 
 - Where the PPS output headers go. That depends on the payload layout.
-- Per-output protection: proposed, a resettable fuse on each 5 V output sized to its consumer,
-  the same for the Coordinator and every pod, so a fault in one cable trips only that output.
+- Fusing on the 5 V outputs: one joint fuse for the bus, or one per output; either is fine. It is
+  the same for the Coordinator and every pod.
 - Whether the power section fits on this board or goes on a second one: edge space for the
   connectors decides it.
 - Which other loads come off the bus -- the OAK-D, the second hub that powers the blackfly.

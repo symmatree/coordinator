@@ -56,12 +56,10 @@ and brown out when capture began.
 power, so the Coordinator's 1.2 A would have to cover the camera and every Zero together.
 Without power on the pigtails the payload does not run.
 
-A powered hub would also carry the load -- its own supply is 5 V at 2.5 A, enough for four
-Zeros. It is not that the hub concentrates current where the pigtails do not: the UBEC and
-its Wago rail are a shared bus as well, and every pigtail hangs off it. The difference is
-that the hub would be a **second** shared element in series behind the UBEC, a consumer
-part whose internal distribution is built to USB's 500 mA per port, and one whose failure
-takes out power *and* data for everything on it. A pigtail failure costs one device.
+**So power goes to each device on its own pigtail from the UBEC's Wago bus, not through a
+hub.** Some consumers need their own power input (the OAK-D), and every one can take it; a hub
+that takes 5 V in, rather than 12 V, and still handles this much current was hard to find; and
+the Pi does not want to source or carry the power. A Wago bus was simpler than a hub.
 
 **The hubs, dehoused, sit below the Coordinator** (the [Coordinator HAT](coordinator-hat.md)
 with its display is the top of that stack), apart from the one with screw holes, which the
