@@ -394,10 +394,9 @@ ground segment.
 ## Log naming, and what a 1980 date does and does not tell you
 
 The FC has no RTC battery, so a log file is named from wall-clock time **at the moment the file is
-created**. With `LOG_DISARMED=2` (**"Disabled on USB connection"** per `AP_Logger.cpp` -- so it logs
-from boot *except* while USB is connected; `LOG_REPLAY` accepts 1 or 2), a file is created at each
-boot -- and only there, since `LOG_FILE_DSRMROT` is inert under `LOG_REPLAY=1` (see below). The
-corpus splits cleanly at the point from-boot logging went on:
+created**. With `LOG_DISARMED=3` it logs from boot, and `LOG_FILE_DSRMROT=1` closes the log at
+each disarm and opens the next, so a file is created at boot and after every disarm (see below).
+The corpus splits cleanly at the point from-boot logging went on:
 
 ```
 real dates    every flight through 2026-06-29
@@ -408,20 +407,16 @@ real dates    every flight through 2026-06-29
 hand) and `1980-01-11 08-00-07.bin` (the flight, created at the field after a reboot, before lock).
 
 **`LOG_ENTRY.time_utc` over MAVLink is last-modified, not creation.** This is the field a log
-download shows you, and it decides which log is the flight. The check: `LOG_DISARMED` is 1 or
-2, so a log MUST have been created at boot -- if no entry carries a boot-time stamp, the field
-is not creation time.
+download shows you, and it decides which log is the flight.
 
-**And `LOG_FILE_DSRMROT` is inert on this vehicle, so do not reason from it.**
-`AP_Logger_Backend::vehicle_was_disarmed()` rotates only
-`if (file_disarm_rot && !log_replay)`, and this vehicle flies `LOG_REPLAY=1`. So nothing
-rotates at disarm: **a log's boundaries are power cycles.** Its `time_utc` marks the power-off,
-not a disarm.
+**A log runs from boot, or from the previous disarm, to a disarm.** `LOG_FILE_DSRMROT=1` closes
+the log at disarm (`AP_Logger_Backend::vehicle_was_disarmed()`, which rotates
+`if (file_disarm_rot && !log_replay)`; `LOG_REPLAY` is 0). So a flight's log ends at its disarm and
+its `time_utc` is about the disarm. A log that never sees an arm is deleted at the next boot
+(`LOG_DISARMED=3`), so the logs on the card are the ones with flights in them.
 
-On 260923 the disarm was 12:11:50.8Z and the flight log's `time_utc` was 12:12:00Z, which looks
-like disarm rotation and is not -- the vehicle was powered down shortly after landing, so the
-two coincide. An earlier version of this section drew the rotation conclusion from exactly that
-coincidence.
+**Logs from before 2026-11-29 are different:** the vehicle flew `LOG_REPLAY=1`, nothing rotated
+at disarm, a log's boundaries were power cycles, and its `time_utc` marks the power-off.
 
 **A 1980 name means "no GPS time when this file was created" and nothing else.** It does not mean the
 log lacks GPS time -- 260814's flight log reaches a 3D fix at t=7.4 s. And **the filename is not the
