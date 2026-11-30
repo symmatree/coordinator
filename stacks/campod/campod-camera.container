@@ -68,9 +68,9 @@ Environment=CAMPOD_CAMERA_MAKE=Arducam
 Environment=CAMPOD_LENS_FOCAL_MM=2.87
 Environment=CAMPOD_LENS_FOCAL_35MM=16
 # off | server | client. Multi-campod sync is #24.
-# libcamera software sync: one pod paces, the rest follow. ON, with campod-sw named as
-# the pacesetter -- it is the pod with the accelerometers, so its frames are the ones worth
-# having a hard reference for.
+# libcamera software sync: one pod paces, the rest follow. ON, with campod-se named as
+# the pacesetter. The pacesetter has to be a pod whose camera is detected: with none, every
+# other pod waits on sync for the whole session.
 #
 # ONE VALUE FOR EVERY POD, which is all this file can express: it is copied identically to
 # each pod and a converge passes only device_role, so there is no per-pod env to hold
@@ -95,7 +95,7 @@ Environment=CAMPOD_FRAME_DURATION_US=1000000
 # so this sets how many sensor frames one sync correction is applied across. At one, that
 # was 2 to 4 frames and the client never converged.
 Environment=CAMPOD_BUFFER_COUNT=2
-Environment=CAMPOD_SYNC_LEADER=campod-sw
+Environment=CAMPOD_SYNC_LEADER=campod-se
 # WHAT THE SYNC ALGORITHM COMPUTES, which is the one thing the data cannot show.
 #
 # Measured on 2026-10-16: both pods report sync_ready true on every frame and their
