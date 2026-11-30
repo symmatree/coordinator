@@ -5,7 +5,7 @@ vehicle recorded** -- flight dataflash, campod accel and stills, coordinator tlo
 captures -- and turns them into numbers someone can act on. Distinct from flight-platform
 (software that runs on the vehicle) and ground-platform (the cluster-hosted control surface),
 both of which have their own handoffs --
-[`docs/handoffs/ground-platform-handoff.md`](ground-platform-handoff.md) here, and
+[`docs/handoffs/ground-platform-handoff.md`](../../docs/handoffs/ground-platform-handoff.md) here, and
 [`agents/flight-platform/handoff.md`](../../agents/flight-platform/handoff.md)
 
 The boundary is not the directory. When a measurement turns out to be impossible because a
