@@ -19,7 +19,7 @@ on this pin" and "what can I move", not "tell me about timing".
 | What **ArduPilot parameter** makes a pin behave that way | [ardupilot.md](ardupilot.md) |
 | What is on the **hub board** -- the buffer tree, the 5 V rails, the pod harness, the PPS signal | [central-hub.md](central-hub.md) |
 | What goes on the **Coordinator HAT** that will replace the hub board's PPS distribution | [coordinator-hat.md](coordinator-hat.md) |
-| What is on a **campod** -- the Zero, the camera, the accelerometers, their wiring | [campod.md](../campod.md), [campod-electrical.md](../campod-electrical.md) |
+| What is on a **campod** -- the Zero, the camera, the accelerometers, their wiring, their mounts | [campod.md](../campod.md) |
 | What the **ESC, motors, battery, radio or VTX** are and how they are wired | [flight-platform.md](flight-platform.md) |
 | What the **FLIR Blackfly S** is -- its GPIO pins, power inputs, trigger, mounting holes | [flir-blackfly-s.md](flir-blackfly-s.md) |
 | How **blackfly** (the FLIR on a Radxa Zero 3W) is wired, powered, networked and run | [blackfly.md](../blackfly.md) |

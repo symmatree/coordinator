@@ -10,8 +10,8 @@ or a place found to answer a hardware question gets a line here in the same PR.
 - **`docs/rekon10/README.md`** -- the per-component docs (FC pads, breakout, hub board, HAT,
   campods, FLIR, props, masses, mounts, LEDs) as a question-keyed table. Start there for any
   "what is on this pin / board" question; this index does not repeat it.
-- **`docs/campod.md`, `docs/campod-electrical.md`** -- the arm pods and their accelerometer
-  harness. `docs/blackfly.md` -- the FLIR pod on the Radxa.
+- **`docs/campod.md`** -- the campods: what they are, their mounts, wiring and accelerometer
+  harness, thermal, the PPS leg. `docs/blackfly.md` -- the FLIR pod on the Radxa.
 - **`docs/rekon10/pps-board/`** -- the generator for the PPS board's netlist, layout and
   drawing; `README.md` there says what is generated and what is not.
 - **`docs/pod-bus.md`, `docs/time-base.md`, `docs/rtk-corrections-path.md`** -- what software
