@@ -507,9 +507,9 @@ are soldered to the new ESC's motor pads, male on the ESC side.
 pigtail correctly. The test letters came out as `ardupilot.md`, "Which motor is which", has
 them: A = NE, B = SE, C = SW, D = NW.
 
-### FC breakout daughterboards, and the spare FC (2026-11-23)
+### FC breakout daughterboards, and the backup FC goes in (2026-11-23)
 
-**The spare FC goes in**, not because anything was suspected on the first one, but to do the
+**The backup FC goes in**, not because anything was suspected on the first one, but to do the
 wiring fresh through daughterboards.
 
 **Two protoboard daughterboards beside the FC.** Power and ground daisy-chain along them and
@@ -536,5 +536,5 @@ somewhere between the pad and the pigtail.
 
 IMU and compass recalibrated, then a check flight: a hover, then AutoTune on roll and pitch
 (SC, `AUTOTUNE_AXES` 3). The motors are now slightly soft mounted; with the new motors, the
-replacement ESC and the spare FC, this is the first tune on the rebuilt airframe. The saved
+replacement ESC and the former backup FC, this is the first tune on the rebuilt airframe. The saved
 gains are coordinator#782; `ardupilot/inputs/tuning.param` carries them.
