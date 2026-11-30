@@ -122,7 +122,7 @@ temperature limit, no undervoltage.
   directories under `flights/rekon10/` on the NAS (`nodes.<pod>/<session>.collectd.temperature_c`
   and `.throttle`)
 
-- **Hardware sources:** Pi Zero 2 W, Camera Module 3 (standard), ribbon cables, and heatsinks from PiShop.
+- **Hardware sources:** Pi Zero 2 W, ribbon cables and heatsinks from PiShop; the cameras are Arducam B0310s.
 
 ### PPS leg (the pod end)
 
