@@ -144,3 +144,39 @@ func TestClockPairsAreGatedWithTheBatches(t *testing.T) {
 			batches, clks)
 	}
 }
+
+// Disarm makes the window durable: the records written while armed are in the file, past
+// the process buffer, before anything closes it.
+func TestDisarmMakesTheWindowDurable(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "accel-test.jsonl")
+	w, err := newWriter(path, map[string]any{"t": "hdr"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newPool(64)
+	st := &stats{}
+	in := &intent{}
+	in.writing.Store(true)
+
+	done := make(chan struct{})
+	go func() { writeLoop(p, w, st, in); close(done) }()
+	feed(t, p, 3)
+	waitBatches(t, st, 3)
+	in.writing.Store(false)
+	feed(t, p, 1)
+	waitBatches(t, st, 4)
+	close(p.filled)
+	<-done
+
+	if w.durables != 1 {
+		t.Fatalf("durables = %d, want 1: the disarm edge, and nothing else this soon", w.durables)
+	}
+	if batches, _ := countRecords(t, path); batches != 3 {
+		t.Fatalf("file holds %d batch records before Close, want the 3 written while armed",
+			batches)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

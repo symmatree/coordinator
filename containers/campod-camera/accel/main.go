@@ -279,6 +279,8 @@ type live struct {
 // the package.
 func writeLoop(p *pool, w *writer, st *stats, in *intent) {
 	nextClock := time.Now()
+	nextDurable := time.Now().Add(durableInterval)
+	wasWriting := false
 	for b := range p.filled {
 		// A clock-pair record, on this goroutine rather than the capture
 		// loop, which must do nothing but drain.
@@ -331,6 +333,17 @@ func writeLoop(p *pool, w *writer, st *stats, in *intent) {
 			}
 		}
 		p.recycle(b)
+		// Durable every durableInterval while writing, and once at disarm so what
+		// the window wrote is on the card before anyone pulls power.
+		writing := in.writing.Load()
+		now := time.Now()
+		if (writing && !now.Before(nextDurable)) || (wasWriting && !writing) {
+			nextDurable = now.Add(durableInterval)
+			if err := w.durable(); err != nil {
+				fmt.Fprintf(os.Stderr, "accel: fsync: %v\n", err)
+			}
+		}
+		wasWriting = writing
 	}
 }
 
