@@ -78,6 +78,25 @@ Taken from the current wiring ([central-hub.md](central-hub.md#coordinator-spi-b
 | 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, mounted on the HAT |
 | 6, 8, 10 | GND, TXD (GPIO14), RXD (GPIO15) | FC serial connector |
 | 26 | SPI0 CE1 | accelerometer connector (just in case one is ever fed to the Coordinator) |
+| 2, 4 | 5V | the Coordinator's power, from the board's 5 V bus (*Power*, below) |
+
+## Power
+
+The payload's 5 V distribution, today the UBEC's Wago bus ([central-hub.md, *5V supply and
+distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board.
+
+- **Input:** the existing XT30 from the Castle UBEC, soldered through-hole to the board's power
+  section, with a TVS diode (5 V standoff) and a bulk capacitor at the input for transients. The
+  bus copper is sized for the UBEC's 9 A continuous.
+- **Campods:** one 3-circuit Molex Micro-Fit 3.0 per pod carrying 5 V, GND and PPS -- a 43650
+  header on the board; a 43645 housing and 43030 crimp terminals on the cable. Molex rates the
+  43030 terminal at 8.5 A per contact and the 43650 header at 5 A or 8 A depending on the agency
+  ([datasheet 987650-5984](https://www.molex.com/content/dam/molex/molex-dot-com/en_us/pdf/datasheets/987650-5984.pdf)).
+  At the pod, the header board takes 5 V to pins 2 and 4, GND to a ground pin and PPS to pin 37
+  (GPIO26). The USB data for the gadget network runs separately, on the Adafruit DIY USB ribbon
+  parts.
+- **Coordinator:** powered the same way, on its header's 5 V pins from the bus, not through its
+  USB-C input.
 
 ## Connectors
 
@@ -89,3 +108,8 @@ Taken from the current wiring ([central-hub.md](central-hub.md#coordinator-spi-b
 ## Open
 
 - Where the PPS output headers go. That depends on the payload layout.
+- Per-output protection: proposed, a resettable fuse on each 5 V output sized to its consumer,
+  the same for the Coordinator and every pod, so a fault in one cable trips only that output.
+- Whether the power section fits on this board or goes on a second one: edge space for the
+  connectors decides it.
+- Which other loads come off the bus -- the OAK-D, the second hub that powers the blackfly.
