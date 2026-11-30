@@ -19,7 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # PlatformIO in a venv (the system pip is externally-managed). PIO self-fetches the
 # esp8266 platform + toolchain on first build, so the compile is hermetic.
-RUN python3 -m venv /opt/pio && /opt/pio/bin/pip install --no-cache-dir -q platformio
+COPY requirements.txt /tmp/requirements.txt
+RUN python3 -m venv /opt/pio && /opt/pio/bin/pip install --no-cache-dir -q -r /tmp/requirements.txt
 ENV PATH="/opt/pio/bin:${PATH}"
 
 WORKDIR /work

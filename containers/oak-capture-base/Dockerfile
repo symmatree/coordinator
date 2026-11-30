@@ -5,7 +5,7 @@
 # stage copies /opt/depthai, the same split as vio-tracker-base (containers/README.md).
 #
 # arm64 only: the OAK hosts are the coordinator (Pi 4B) and possibly a Radxa board, both arm64.
-# Rebuilt only when this directory changes: a base-digest bump (containers/pin-base-digests.sh),
+# Rebuilt only when this directory changes: a base-digest bump (Renovate, renovate.json5),
 # the apt list, or the depthai pin in upstream.lock.
 #
 # Local build (arm64 box, or QEMU):
@@ -13,6 +13,7 @@
 FROM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
 
 ARG DEBIAN_FRONTEND=noninteractive
+# renovate: datasource=github-tags depName=luxonis/depthai-core
 ARG DEPTHAI_CORE_TAG=v3.11.0
 ARG DEPTHAI_CORE_SHA
 

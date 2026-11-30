@@ -1,0 +1,3 @@
+# Tools the Renovate workflow installs for its lock file updates.
+# hashin rewrites the hashes in a requirements file that pins with --hash.
+hashin==1.0.5

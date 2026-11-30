@@ -23,11 +23,12 @@ WORKDIR /app
 
 # ansible-core and ansible-runner, plus the ssh client ansible shells out to. pipx-less venv
 # because Debian marks the system python externally-managed.
+COPY containers/fleet-control/requirements.txt /tmp/ansible-requirements.txt
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-venv openssh-client curl ca-certificates unzip \
  && python3 -m venv /opt/ansible \
- && /opt/ansible/bin/pip install --no-cache-dir ansible-core==2.18.6 ansible-runner==2.4.3 \
- && rm -rf /var/lib/apt/lists/*
+ && /opt/ansible/bin/pip install --no-cache-dir -r /tmp/ansible-requirements.txt \
+ && rm -rf /var/lib/apt/lists/* /tmp/ansible-requirements.txt
 ENV PATH="/opt/ansible/bin:${PATH}"
 
 # kubectl, for the ground-side artifacts that live in the cluster rather than on a vehicle
@@ -35,6 +36,7 @@ ENV PATH="/opt/ansible/bin:${PATH}"
 # credential path, and the automated steps are the documented manual ones. In-cluster it picks up
 # the pod's ServiceAccount, which can read pods and exec in `mavproxy` and `ntrip` and nothing
 # else (tiles#793). Pinned and checksummed -- it is fetched from the network at build time.
+# renovate: datasource=github-releases depName=kubernetes/kubernetes
 ARG KUBECTL_VERSION=v1.32.9
 RUN set -eux; \
       arch="$(dpkg --print-architecture)"; \

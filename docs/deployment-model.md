@@ -310,9 +310,8 @@ baking / [#96](https://github.com/symmatree/coordinator/issues/96) image build):
    digest or an immutable dated tag. The idiom that keeps human visibility is
    `FROM debian:trixie-slim@sha256:...` (readable tag **and** immutable digest) in every
    stage of every Dockerfile, so a base bump is a **deliberate, reviewable** commit, not an
-   implicit move. The pins are kept fresh in bulk by **`containers/pin-base-digests.sh`** (run
-   by hand, or on a schedule via `.github/workflows/update-base-digests.yaml`, which opens a
-   PR when a base moved) -- a self-hosted "shared pin" with no third-party app. This also
+   implicit move. The pins are kept fresh by **Renovate** ([`renovate.json5`](../renovate.json5)),
+   which opens a PR when a base moved. This also
    resolves the freshness tension: instead of a daily cache-bust to force `apt-get` to re-run,
    apt re-runs when the **base pin bumps** -- fresh *and* reproducible, on a cadence you control.
 2. **Factor the heavy stable content into pinned base images**, built on their own cadence and
