@@ -9,7 +9,7 @@ type Batch struct {
 	BootNS  int64 // CLOCK_BOOTTIME, stamped BEFORE the drain
 	MonoNS  int64
 	DrainNS int64 // how long the drain itself took
-	GapNS   int64 // since this device's previous drain
+	GapNS   int64 // since this device's previous drain that got a pool slot, so it spans any discarded drains
 	N       int
 	Ovr     bool
 	// Counters as of this drain, so a hole in the stream can be attributed by
@@ -25,13 +25,14 @@ type Batch struct {
 // writer drains -> free.
 //
 // Depth is the only thing standing between a slow card and lost samples, and it
-// is cheap: a batch is 32 samples x 3 axes x 2 bytes plus a header, so 256
-// batches is well under a megabyte. Absorption is depth/drain-rate, and the
-// drain rate is set by how fast the FIFO refills, not by a schedule: 260923
-// measured 1463 drains/second on camera and 1261 on arm, so 256 batches buys
-// 175 ms and 203 ms respectively. The SD stalls measured on that flight reach
-// 361 ms, which is longer than that -- when the pool loses, `dropped_samples` on
-// the next emitted batch is what says so.
+// is cheap: a batch is 32 samples x 3 axes x 2 bytes plus a header, about 300
+// bytes, so 4096 batches is a little over a megabyte per device. Absorption is
+// depth/drain-rate, and the drain rate is set by how fast the FIFO refills, not
+// by a schedule: 260923 measured 1463 drains/second on camera and 1261 on arm, so
+// 4096 batches buys about 2.8 s and 3.2 s. What it has to cover is the writer's
+// fsync (writer.go, durableInterval): on bench-20261130-accel-fsync, with 256
+// batches, the pool ran out at every 10 s fsync and the longest hole was 1.1 s.
+// When the pool loses, `dropped_samples` on the next emitted batch says so.
 type pool struct {
 	free   chan *Batch
 	filled chan *Batch

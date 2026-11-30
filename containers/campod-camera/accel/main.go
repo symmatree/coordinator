@@ -134,7 +134,7 @@ func loadConfig() config {
 		odrHz:       envInt("CAMPOD_ACCEL_ODR_HZ", 3200),
 		rangeG:      envInt("CAMPOD_ACCEL_RANGE_G", 16),
 		spiHz:       uint32(envInt("CAMPOD_ACCEL_SPI_HZ", defaultSPIHz)),
-		poolDepth:   envInt("CAMPOD_ACCEL_POOL", 256),
+		poolDepth:   envInt("CAMPOD_ACCEL_POOL", 4096),
 		syncKiB:     envInt("CAMPOD_ACCEL_SYNC_KIB", syncEveryBytes/1024),
 	}
 	if c.dir == "" {
