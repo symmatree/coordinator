@@ -548,3 +548,9 @@ IMU and compass recalibrated, then a check flight: a hover, then AutoTune on rol
 (SC, `AUTOTUNE_AXES` 3). The motors are now slightly soft mounted; with the new motors, the
 replacement ESC and the spare FC, this is the first tune on the rebuilt airframe. The saved
 gains are coordinator#782; `ardupilot/inputs/tuning.param` carries them.
+
+### Reassembled (2026-11-30)
+
+All up, with battery and all wiring, 3014 g ([masses.md](masses.md)), the first all-up weight.
+The lower module is at capacity: the area between the landing gear is basically solid with
+electronics and wiring.

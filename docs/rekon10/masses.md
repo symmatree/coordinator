@@ -3,6 +3,12 @@
 Ground truth for the mass budget, weighed on a scale that reads to 0.5 g. Each row is what was
 on the scale; where an item includes others, the row says so.
 
+## 2026-11-30, reassembled
+
+| item | mass (g) | what is included |
+|---|---|---|
+| All up | 3014 | the whole vehicle as it flies: battery, all wiring and everything |
+
 ## 2026-11-21, rebuilding the flight platform with the replacement ESC
 
 | item | mass (g) | what is included |
