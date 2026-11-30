@@ -106,12 +106,23 @@ These are intended as mount-design primitives for the downward pods, vertical ri
 
 ### Thermal
 
-These are all unproven claims about load and thermals.
+The Zeros run with no heatsinks, in open air. Observed SoC temperature (collectd
+`thermal_zone0`, 7 s samples) and throttle state:
 
-- **Camera Module 3:** Not a thermal concern. Pulling still frames at 1-2 Hz for photogrammetry is very low duty cycle.
-- **Pi Zero 2 W:** The real thermal bottleneck. The quad-core CPU runs very hot under load (chrony, network, USB gadget, SD writes). Will hit 80 degrees C throttling if it can't breathe.
-- **Solution:** Full-length aluminum heatsinks on the Zeros, with the pod design leaving the center channel open for prop-wash cooling.
-- **Hardware sources:** Pi Zero 2 W, Camera Module 3 (standard), ribbon cables, and heatsinks from PiShop.
+| regime | sessions | median | peak |
+|---|---|---|---|
+| bench and long ground sessions, powered for an hour or more | `bench-20261107-simflight-1`; the long sessions in `2026-10-30-boots`, `2026-10-30-afternoon-boots` and `2026-11-07-crash` | 38-41 C | 45-53.7 C |
+| booted cold at the field on a flight day | the short sessions in `2026-11-07-crash`, which span that flight, and in `2026-10-30-boots` | 22-27 C | 26-32 C |
+
+The flight sessions are short and start cold, so they show no steady state. In the one flight
+whose armed window lines up with the samples (2026-11-07, 45 s armed) the reading is flat. Every
+`coord-throttle-log` record across the campod journals reads `0x0`: no throttling, no soft
+temperature limit, no undervoltage.
+  provenance: the vehicle-health notebook's `derived/vehicle-health.json` in each of those flight
+  directories under `flights/rekon10/` on the NAS (`nodes.<pod>/<session>.collectd.temperature_c`
+  and `.throttle`)
+
+- **Hardware sources:** Pi Zero 2 W, ribbon cables and heatsinks from PiShop; the cameras are Arducam B0310s.
 
 ### PPS leg (the pod end)
 
