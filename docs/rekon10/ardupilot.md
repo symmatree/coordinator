@@ -15,6 +15,9 @@ Firmware: **Copter 4.7.2** (`fb773567`) `arducopter_with_bl.hex` for **TBS_LUCID
 * `FRAME_CLASS = 1` (Quad)
 * `FRAME_TYPE = 1` (X)
 
+`FRAME_CLASS = 0` means no motors module, so no DShot: a powered FC with all four ESCs beeping
+was a wiped parameter store, which `STAT_BOOTCNT` showed.
+
 ## Serial ports
 
 Values: [`ardupilot/inputs/`](../../ardupilot/inputs) -- `SERIAL*` params sit with the subsystem that owns the port (GPS in `gps-compass.param`, VIO in `ekf-vio.param`, ESC telemetry in `esc-motors-notch.param`, VTX in `vtx-osd.param`). Wiring: [flight-platform.md](flight-platform.md). The table below is the wiring map for context; the fragment is authoritative for `PROTOCOL` / `BAUD`.

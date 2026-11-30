@@ -51,7 +51,9 @@ input, so of the eight they are the least likely to be wanted for something else
 **`S12` is in use:** the PPS leg from the hub board's buffer tree, as a camera feedback
 input -- [time-base.md](../time-base.md) for what it is for, [ardupilot.md](ardupilot.md)
 for the parameters. The leg's 1k series resistor is on the hub board, not at this end; the FC end of
-the cable is bare wire to the pad.
+the cable is bare wire to the pad. Against it, the FC's clock counts about 999,696 us per RTC second
+(~304 ppm, on the FC side; 2026-11-07, 422 contiguous pulses); whether that is the FC's
+oscillator is not established.
 
 `FT` is 5 V tolerant, read per pin from the STM32H743xI pin table rather than generalised:
 `PA2`/`PA3` are ADC-capable, and analog-capable H7 pins are often `TTa` (3.6 V) instead, so
@@ -285,7 +287,32 @@ RTCM messages set in [tiles](https://github.com/symmatree/tiles/pull/516) to `10
 
 ## Rangefinder
 
-**Benewake TFS20-L** not yet installed. ArduPilot params: [ardupilot.md](ardupilot.md).
+**Benewake TFS20-L, not installed.** When it was connected it was not detected and, as he
+recalls, took the I2C bus down with it. On the bench on 2026-11-29, wired as the table below with
+pins 5 and 6 to ground, it ranged over UART into Benewake's test app, and its firmware is at or
+above the version I2C needs. It is tied under the right-front arm, 75 mm forward, 150 mm right and 30 mm below the FC.
+ArduPilot params: [ardupilot.md](ardupilot.md).
+
+**Pins**, from the [Benewake datasheet](https://en.benewake.com/uploadfiles/2025/01/20250102154229309.pdf)
+(REV 01/09/2024, section 2.1) and, for pin 2, a second Benewake document, on a 0.8 mm 6-pin
+WF08006-01207:
+
+| pin | function |
+|---|---|
+| 1 | 3V3 laser supply |
+| 2 | 3V3 |
+| 3 | UART TX / I2C SDA |
+| 4 | UART RX / I2C SCL |
+| 5 | mode strap, read at power-on: grounded is UART; a 4.7k pull-up or floating is I2C |
+| 6 | GND |
+
+Supply 3.3 V +/-9%, 130 mA peak; logic LVTTL 3.3 V. UART defaults to 115200 8N1, sending 9-byte
+frames (`59 59`, distance cm, strength, temperature, checksum) at 100 Hz. I2C is up to 400 kHz at
+default address 0x10 and needs sensor firmware V1.4.6 or later. A powered unit shows a faint red
+light in the transmitting lens.
+
+The breakout on the connection path below ties pin 5 to pin 1 through a resistor and jumpers pin 6
+to pin 2.
 
 Connection path (to deal with tricky, small-pitch surface-mount interface):
 

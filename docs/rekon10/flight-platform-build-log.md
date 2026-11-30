@@ -524,13 +524,23 @@ the FC itself, or from hitting unrelated wires while doing something else, the w
 better protected against than the old pigtails were, though they are better, softer and more
 flexible wire.
 
+**The I2C buses are rewired as two** (in place by 2026-11-28; [fc-breakout.md](fc-breakout.md),
+*I2C split*), largely to address the compass not reading on USB power, after earlier partial
+attempts had not worked.
+
+**The first FC and the first ESC, now out of the vehicle, carry an unresolved current-sense
+fault.** Together, the FC's current input (PC1, `BATT_CURR_PIN` 11) read a fixed ~9.9 V, above
+the ADC's ~3.6 V range, so it reported a constant false current; which board is at fault, the
+FC's input or the ESC's current-sense output feeding it, is not known. On that FC, `Cur2` (PA7)
+measured a stable 0.667 MOhm to GND while PC1 climbed.
+
 ### SERIAL7 receive leg open on the breakout (2026-11-28)
 
 Over the mLRS link, telemetry and STATUSTEXT reached the ground but nothing went the other way:
 Mission Planner's parameter download received no parameters, the accel calibration never
 prompted, and GPS corrections were not accepted. After disassembly and probing, the radio side
 was fine; the FC side lost continuity on that one pin, the FC's receive line for SERIAL7,
-somewhere between the pad and the pigtail.
+somewhere between the pad and the pigtail. Repaired 2026-11-29; the link works both ways.
 
 ### IMU and compass recalibrated, check flight, roll and pitch autotune (2026-11-29)
 
@@ -538,3 +548,9 @@ IMU and compass recalibrated, then a check flight: a hover, then AutoTune on rol
 (SC, `AUTOTUNE_AXES` 3). The motors are now slightly soft mounted; with the new motors, the
 replacement ESC and the former backup FC, this is the first tune on the rebuilt airframe. The saved
 gains are coordinator#782; `ardupilot/inputs/tuning.param` carries them.
+
+### Reassembled (2026-11-30)
+
+All up, with battery and all wiring, 3014 g ([masses.md](masses.md)), the first all-up weight.
+The lower module is at capacity: the area between the landing gear is basically solid with
+electronics and wiring.
