@@ -22,26 +22,12 @@ Intent, not built: Each Zero is responsible for triggering its camera and record
 
 ### Aim geometry
 
-This discussion was for 8 cameras and "normal" camera modules; the current prototype is using Wide camera modules and only 4 units. So the principles below hold, but the actual tilt angles and
-coverage will be different. The key constraints are that the cameras should capture nadir just above the bottom of the frame (assuming say a 3m flight altitude at a minimum) and should cover a
+The key constraints are that the cameras should capture nadir just above the bottom of the frame (assuming say a 3m flight altitude at a minimum) and should cover a
 complete "bowl" below the device, with enough overlap between cameras that a single "frame" can (generally) be aligned based on shared features. (The alternative is acceptable but worse: having
 insufficient overlap means we can only reconstruct over time, not from a single position. This means we have to trust our extrinsics to be correct and stable, and that we couldn't do any kind of
 point-in-time partial panorama.
 
-#### 8-camera
-
-All 8 cameras are aimed at **-70 degrees depression** (20 degrees from nadir), distributed azimuthally at 45-degree increments offset 22.5 degrees from the flight line. Using compass-point naming (forward = N): **NNE, ENE, ESE, SSE, SSW, WSW, WNW, NNW**.
-
-No camera points straight down. The array captures sides of vertical structures (walls, tree trunks, terrain relief) that a nadir camera cannot see. This is the fundamental design intent -- heightfields and dense point clouds require viewing geometry from many angles, not just overhead.
-
-**Why -70 degrees:** The Camera Module 3 standard has 66 degrees horizontal / 41 degrees vertical FOV (75 degrees diagonal). At -70 degrees depression with 20.5-degree vertical half-FOV:
-
-- **Bottom edge:** -70 - 20.5 = -90.5 degrees. Just past nadir -- by design, the bottom edge kisses straight down. No nadir gap exists in the array.
-- **Top edge:** -70 + 20.5 = -49.5 degrees. Well below horizon; every pixel looks at least 49.5 degrees below horizontal.
-
-The oblique projection at the top edge widens the effective azimuthal footprint: the 66-degree horizontal FOV sweeps approximately 86 degrees of azimuth at the -49.5-degree top edge. With 8 cameras at 45-degree spacing, adjacent cameras overlap by ~41 degrees in the far field -- nearly complete double coverage everywhere. Cameras mirrored through a plane perpendicular to the axis of travel (e.g. ENE and WSW) see opposite sides of the same objects (at different points in time).
-
-#### 4-camera, B0310
+#### The four B0310s
 
 Four Arducam B0310s, one per raft corner, facing out at 45 degrees from the nose, landscape, on
 wedges that hold the module plane 20.5 degrees from horizontal: the optical axis is 69.5 degrees
@@ -74,20 +60,8 @@ The notebook models no occlusion, blur or rolling shutter.
 
 ### Pod camera assignment
 
-For the 4 camera design, the initial assumption is "outward" facing from each NE / SE / SW / NW pointing direction. The "cross-eyed" alternatives could be considered to either give better nadir coverage, or
+The cameras face "outward" from each NE / SE / SW / NW pointing direction. The "cross-eyed" alternatives could be considered to either give better nadir coverage, or
 to work around landing gear or other interferenece.
-
-#### 8-camera version
-
-Again, I put a lot of thought into this but i want to get a 4-node version working first (and if it's sufficient, that would be nice!)
-
-Two design constraints govern which cameras share a pod. These are choices imposed for specific benefits, not inherent requirements of the system.
-
-**Constraint 1 -- no angularly-adjacent cameras in the same pod (for baseline):** Adjacent cameras in the azimuthal ring are less than an inch apart if co-located on the same arm. Requiring non-adjacent cameras in each pod guarantees that each adjacent pair has ~4-5 inches of baseline in overlap regions. This baseline is not useful for stereo at 25 m altitude, but could be valuable for nearfield depth (twigs, obstacles).
-
-**Constraint 2 -- each pod holds cameras exactly 90 degrees apart (for mounting simplicity):** This is stricter than constraint 1 and implies it. Each pod holds one "forward/back-ish" and one "side-ish" camera (e.g. NNE + ESE). Benefits: landing/ground-protection feet can stay in camera blind spots and be roughly identical (rotated) across all 4 legs; 90-degree pairs are easier to validate visually and mechanically; more common parts across pods despite arm geometry requiring at least mirroring.
-
-Final angle-to-node assignment is TBD and iterable; these constraints define the feasible set.
 
 ## Hardware
 
@@ -102,11 +76,10 @@ camera module mounted.
 - **Body:** a truncated wedge. The angled face is the camera support, rotated and tilted
   to the pod's facing.
 - **Facing:** pointed out at 45 degrees, and down so that nadir sits at the bottom edge of
-  the frame. The down angle follows from the module's vertical field of view: the Camera
-  Module 3 standard lens is 66 x 41 degrees (*Aim geometry*, above), so with the module
-  landscape the optical axis is 69.5 degrees below horizontal (`90 - 41/2`). *Aim geometry*
-  works with -70. What the B0310s see from this facing, and how overlap and GSD change with
-  the tilt, is under "4-camera, B0310" above.
+  the frame. The down angle was set from the Camera Module 3 standard lens's 41-degree vertical
+  field of view: with the module landscape the optical axis is 69.5 degrees below horizontal
+  (`90 - 41/2`). What the B0310s see from this facing, and how overlap and GSD change with the
+  tilt, is under "The four B0310s" above.
 - **Position:** the camera support plane is centred over the outer hole of the pair, so
   the bolt is behind the camera.
 
