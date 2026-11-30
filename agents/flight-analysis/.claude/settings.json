@@ -1,0 +1,4 @@
+{
+  "autoMemoryDirectory": "~/roles/flight-analysis/memory",
+  "enabledMcpjsonServers": ["github", "grafana-tiles", "kubernetes-mcp-server"]
+}

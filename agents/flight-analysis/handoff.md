@@ -5,7 +5,7 @@ vehicle recorded** -- flight dataflash, campod accel and stills, coordinator tlo
 captures -- and turns them into numbers someone can act on. Distinct from flight-platform
 (software that runs on the vehicle) and ground-platform (the cluster-hosted control surface),
 both of which have their own handoffs --
-[`docs/handoffs/ground-platform-handoff.md`](ground-platform-handoff.md) here, and
+[`docs/handoffs/ground-platform-handoff.md`](../../docs/handoffs/ground-platform-handoff.md) here, and
 [`agents/flight-platform/handoff.md`](../../agents/flight-platform/handoff.md)
 
 The boundary is not the directory. When a measurement turns out to be impossible because a
@@ -67,6 +67,17 @@ where are that island's edges" terminates.
 6. **`analysis/README.md`** -- index of what each module and notebook does.
 
 ## Where things stand (2026-11-16)
+
+**The vehicle changed after 2026-11-16** (flight-platform's handoff has the detail):
+- **Rebuilt:** new motors, slightly soft mounted; a replacement ESC on stock AM32 v2.22; the
+  flight FC is the former backup, on Copter 4.7.3. Taller GPS mast (`GPS1_POS_Z` -0.225).
+- **Recalibrated** IMU and compass on 2026-11-29 (coordinator#777), then a hover and a roll and
+  pitch autotune: flight `2026-11-29-autotune`, FC log 34, no payload aboard (coordinator#782).
+- **A TFS20-L rangefinder** is configured (`ardupilot/inputs/rangefinder.param`): `RFND` rows,
+  and the EKF takes height from it below 9.8 m during takeoff and landing.
+- **Log boundaries change with coordinator#785:** until it is applied a log runs boot to
+  power-off; after, it closes at disarm and a never-armed log is deleted at the next boot.
+  `docs/flight-data-interpretation.md`, "Log naming".
 
 **Nothing of this role's is open except draft coordinator#644** (`feature-matching.ipynb`,
 SIFT + RANSAC between consecutive campod stills against the FC's motion). It answered the
@@ -215,7 +226,3 @@ say which part is established versus inferred.
 
 **Do not argue in docs or code comments.** He only finds it in review, days later, and it
 reads as trying to have the last word. Say it in conversation.
-
-**Work in a fresh worktree off `origin/main`, with a distinctive name.** Writing this file, a
-generic worktree path collided with another agent's tree and a file got dropped into their
-working directory. Check `git worktree list` and stop on anyone else's uncommitted work.
