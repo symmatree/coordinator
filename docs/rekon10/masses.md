@@ -7,7 +7,7 @@ on the scale; where an item includes others, the row says so.
 
 | item | mass (g) | what is included |
 |---|---|---|
-| All up | 3014 | the whole vehicle as it flies: battery, all wiring and everything |
+| All up | 3014 | the whole vehicle as it flies: the Gaoneng 8 Ah pack, all wiring and everything |
 
 ## 2026-11-21, rebuilding the flight platform with the replacement ESC
 
