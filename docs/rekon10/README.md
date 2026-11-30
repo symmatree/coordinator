@@ -56,7 +56,7 @@ this directory: [`docs/time-base.md`](../time-base.md), [`docs/campod-software.m
 | System overview, mission, mapping payload | [rekon-design.md](rekon-design.md) |
 | Canopy ops doctrine (ice-hole pattern, gap detection, map building, VIO risks) | [canopy-ops.md](canopy-ops.md) |
 | OAK-D forehead mount | [oak-d-mount.md](oak-d-mount.md) |
-| Campods (Pi Zero + camera at each raft corner; multicamera sync, DS3234 PPS, chrony, upward gap-detect pair) | [campod.md](../campod.md) |
+| Campods (Pi Zero + camera at each raft corner; their mounts; multicamera sync, DS3234 PPS, chrony, upward gap-detect pair) | [campod.md](../campod.md) |
 | Mapping pipeline (PPK interpolation, ODM, rolling-shutter correction) | [mapping.md](mapping.md) |
 | Central hub, power, pod harness | [central-hub.md](central-hub.md) |
 | Coordinator HAT (design in progress: on-board DS3234, PPS fan-out, header breakouts) | [coordinator-hat.md](coordinator-hat.md) |
@@ -68,7 +68,7 @@ this directory: [`docs/time-base.md`](../time-base.md), [`docs/campod-software.m
 | Vibration and structural testing (chain validation, bump-test method) | [vibration-testing.md](vibration-testing.md) |
 | Propellers, by label (which sets exist and what they are) | [props.md](props.md) |
 | Masses, as weighed (parts and subassemblies) | [masses.md](masses.md) |
-| Sensor raft pod mounts (corner boss spacing, the wedge spec, Pi tie-down) | [sensor-raft.md](sensor-raft.md) |
+| Sensor raft (what it carries, how it hangs, the coordinator mount) | [sensor-raft.md](sensor-raft.md) |
 | ArduPilot configuration (params, serial, RC, tools) | [ardupilot.md](ardupilot.md) ; [`ardupilot/rekon10-methodi.param`](../../ardupilot/rekon10-methodi.param) |
 | EdgeTX REKON10 model | [`config/MODELS/model01.yml`](config/MODELS/model01.yml) |
 | EdgeTX FIREFLY16 model | [`config/MODELS/model02.yml`](config/MODELS/model02.yml) |

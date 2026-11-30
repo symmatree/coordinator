@@ -11,9 +11,8 @@ the capture stack starts and when it stops, sometimes for minutes -- see
 [analysis/pi-zero-unresponsiveness-experiments.md](../analysis/pi-zero-unresponsiveness-experiments.md).
 
 **Mounting.** The camera sits on a wedge at a raft corner, and the Zero hangs on a landing-gear
-bolt below the raft on its own mount; the mechanical spec for both is
-[sensor-raft.md](rekon10/sensor-raft.md), and the aim geometry the wedges produce is under *Aim
-geometry* below.
+bolt below the raft on its own mount; both are under *Hardware*, *Mounting*. The raft they hang
+from is [sensor-raft.md](rekon10/sensor-raft.md).
 
 Future iteration adds a **vertical ring** of cameras to complement this horizontal (downward-looking) ring. The idea would be to provide **360-degree side-scan**
 in a plane approximately perpendicular to the direction of travel, covering the full azimuthal circle. Combined with the horizontal ring, the vertical ring extends coverage upward from the upper limit of the downward facing camera and provide a full "tunnel" as it travels; target use case for this vertical ring is collection missions in the understory where there are features of interest (trees) as well as lots of
@@ -46,7 +45,7 @@ The oblique projection at the top edge widens the effective azimuthal footprint:
 
 Four Arducam B0310s, one per raft corner, facing out at 45 degrees from the nose, landscape, on
 wedges that hold the module plane 20.5 degrees from horizontal: the optical axis is 69.5 degrees
-below horizontal ([sensor-raft.md](rekon10/sensor-raft.md)). The lens is a fisheye, so a frustum
+below horizontal (*Mounting*, below). The lens is a fisheye, so a frustum
 is a poor stand-in for its view: the image edges bow outward and the corners reach about 75 degrees
 off axis, against 62 for a frustum matched at the edge midpoints.
 
@@ -91,6 +90,34 @@ Two design constraints govern which cameras share a pod. These are choices impos
 Final angle-to-node assignment is TBD and iterable; these constraints define the feasible set.
 
 ## Hardware
+
+### Mounting
+
+#### Camera corner mounts
+
+Modeled in fusion as `cp200-picam`. The same basic model can be used with different
+mounting hole layouts if needed. `cp200-arducam-b0310` is an assembly showing the
+camera module mounted.
+
+- **Body:** a truncated wedge. The angled face is the camera support, rotated and tilted
+  to the pod's facing.
+- **Facing:** pointed out at 45 degrees, and down so that nadir sits at the bottom edge of
+  the frame. The down angle follows from the module's vertical field of view: the Camera
+  Module 3 standard lens is 66 x 41 degrees (*Aim geometry*, above), so with the module
+  landscape the optical axis is 69.5 degrees below horizontal (`90 - 41/2`). *Aim geometry*
+  works with -70. What the B0310s see from this facing, and how overlap and GSD change with
+  the tilt, is under "4-camera, B0310" above.
+- **Position:** the camera support plane is centred over the outer hole of the pair, so
+  the bolt is behind the camera.
+
+#### Zero mounts
+
+Essentially a Y with a bolthole in the center and each arm reaching to the the two end holes
+in the pi zero footprint. `zero-quarter-mount` in Fusion.
+
+* Original version in service on campods. Didn't fit the radxa zero due to lack of clearance
+  for parts around the mounting holes - the "real" zeros have lower neighbors.
+* v2 adds a little step to give more clearance; untested as of 2026-11-25.
 
 ### CAD starter library
 
