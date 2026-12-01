@@ -5,7 +5,8 @@
 A board that sits on the Coordinator's 40-pin header and replaces the hub board's
 [PPS distribution](central-hub.md#pps) and its pigtails. It carries the DS3234 directly
 rather than the SparkFun breakout, and brings everything the Coordinator's header feeds out
-to board-mounted connectors. **Design in progress (2026-11-22); not built.**
+to board-mounted connectors. **Design in progress (2026-11-22); not built.** The KiCad project
+is [coordinator-hat/](coordinator-hat/README.md).
 
 The signal reasoning that carries over unchanged -- which edge is the second, why the
 timestamped edge is driven by the output buffer, the per-leg 1k, what the LED's three states
@@ -13,17 +14,23 @@ mean -- is in [central-hub.md, *PPS*](central-hub.md#pps) and is not repeated he
 
 ## Mechanical
 
-- Sits on the Pi 4B's 40-pin header through a **female header** on the HAT, soldered through
-  from the underside. The campods get a simpler board soldered straight onto their headers
+- **Attaches to the Pi's own male 40-pin header** one of two ways: through a female header
+  soldered to the board, for development, or with the board's through-holes slid onto the Pi's
+  pins and soldered partway up them, which sits it lower than the standard HAT spacing while
+  keeping an air gap above the Pi. The campods get a simpler board soldered straight onto their headers
   ([campod.md, *Header board*](../campod.md#header-board-planned-2026-11-22)).
 - Holes line up with the Pi's four M2.5 mounting holes (58 x 49 mm centres), so the HAT
-  stands off on the same posts.
-- **The SH1106 module mounts directly on the HAT**, on its own 4-pin header, display facing
-  up. The HAT is therefore the top of the Coordinator stack, and the rest of that stack goes
-  below the Coordinator: the dehoused USB hubs ([central-hub.md, *USB 2.0
-  hub*](central-hub.md#usb-20-hub)).
+  stands off on the same posts. The HAT outline is the first choice; overhanging it is the
+  fallback if the parts do not fit.
+- **Parts on both sides.** Some go on the underside, where they have to clear the Pi's own
+  parts at whatever height the board ends up. The Coordinator runs with no cooling and no
+  thermal problems; the board should not make that worse, so underside parts stay clear of the
+  SoC and the air gap stays open.
+- **The SH1106 display is off the board**, on a 4-pin JST GH cable, so it can go wherever it
+  can be seen. The rest of the Coordinator stack goes below the Coordinator: the dehoused USB
+  hubs ([central-hub.md, *USB 2.0 hub*](central-hub.md#usb-20-hub)).
 - **The HAT carries one hub mechanically**, as a daughter board on that hub's own screw
-  holes, placed clear of the SH1106. No electrical connection between the two.
+  holes. No electrical connection between the two.
 
 ## PPS consumers
 
@@ -65,7 +72,8 @@ The 1G17's push-pull output drives the tied inputs of all three '541s: 24 inputs
 | `SN74AHC541DW` x 3 | SOIC-20 wide | 1.27 mm | octal buffer, flow-through pinout (inputs one side, outputs the other); inputs tied, OEs grounded |
 
 Per package: 0.1 uF from VCC to GND at the pins. The DS3234 also needs its backup-cell
-holder on the board, since that comes off the breakout. The per-leg 1k stays on every output
+holder on the board, since that comes off the breakout: a 12 mm coin-cell holder, for the same
+cells the breakout takes, on an edge so the cell can be changed with the board soldered down. The per-leg 1k stays on every output
 leg except the Coordinator's.
 
 ## Pi header, carried through
@@ -75,17 +83,54 @@ Taken from the current wiring ([central-hub.md](central-hub.md#coordinator-spi-b
 | header pins | function | on the HAT |
 |---|---|---|
 | 17-24 | 3V3, PPS in (GPIO24, 18), SPI0 MOSI/MISO/SCLK, CE0 (24), GND | DS3234 on SPI0 CE0; a buffer output to header 18 |
-| 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, mounted on the HAT |
+| 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, on a 4-pin JST GH |
 | 6, 8, 10 | GND, TXD (GPIO14), RXD (GPIO15) | FC serial connector |
-| 26 | SPI0 CE1 | accelerometer connector (just in case one is ever fed to the Coordinator) |
+| 35, 38, 40, 12, 11 | SPI1 MISO, MOSI, SCLK, CE0, CE1 (`spi1-2cs` overlay) | two accelerometer connectors, one per chip select; SPI0 is left to the DS3234 |
+| 2, 4 | 5V | the Coordinator's power, from the board's 5 V bus (*Power*, below) |
+
+## Power
+
+The payload's 5 V distribution, today the UBEC's Wago bus ([central-hub.md, *5V supply and
+distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board.
+
+- **Input:** the existing XT30 from the Castle UBEC, soldered through-hole to the board's power
+  section, with a TVS diode (5 V standoff) and a bulk capacitor at the input for transients. The
+  bus copper is sized for the UBEC's 9 A continuous.
+- **Fuse:** one for the whole bus, 10-12 A, soldered to the board with no clip or holder, so
+  vibration cannot unseat it.
+- **Soft start:** after the fuse, a load switch or eFuse with a controlled turn-on slew, so the
+  bus comes up over a few milliseconds whatever it is plugged into. Power is handled safely at
+  the board's own boundary, since the same board is planned for the rover, whose power setup may
+  differ; on the bench here it is a barrel jack into a mains adapter that is already live. It
+  carries the whole bus current.
+- **Outputs:** every off-board PPS leg is a 3-circuit Molex Micro-Fit 3.0 carrying 5 V, GND and
+  PPS, so each also has power available: 12, one per PPS consumer in the table above other than
+  the LED and the Coordinator's own input. A 43650
+  header on the board; a 43645 housing and 43030 crimp terminals on the cable. Molex rates the
+  43030 terminal at 8.5 A per contact and the 43650 header at 5 A or 8 A depending on the agency
+  ([datasheet 987650-5984](https://www.molex.com/content/dam/molex/molex-dot-com/en_us/pdf/datasheets/987650-5984.pdf)).
+  At a campod, the header board takes 5 V to pins 2 and 4, GND to a ground pin and PPS to pin 37
+  (GPIO26). The USB data for the gadget network runs separately, on the Adafruit DIY USB ribbon
+  parts.
+- **Coordinator:** powered the same way, on its header's 5 V pins from the bus, not through its
+  USB-C input, through an ideal diode so a supply plugged into its USB-C cannot drive current
+  back into the bus. Each campod has its own at the Zero end, on its header board.
+- **Power monitor:** voltage and current on the input feed, read by the Coordinator.
+- **Other pigtails:** a few solder pads on the bus for 5 V and GND pigtails to whatever else
+  needs power.
 
 ## Connectors
 
 - Board-mounted connectors throughout, in place of pigtails.
-- PPS legs: a JST with a retention tab on the board. The no-retention JST stays inline in
-  the cable as a breakaway.
+- PPS legs ride the Micro-Fit outputs (*Power*). The no-retention JST stays inline in the
+  cable as a breakaway.
+- Where the connectors sit on the board is Seth's layout.
+- FC serial: any 3- or 4-pin connector with retention on the board, with the breakaway JST
+  inline in the middle of the wire, where a tug is more likely to separate it cleanly.
 - The campod accelerometer pigtail is an 8-pin JST GH ([campod.md](../campod.md), *Electrical*).
 
 ## Open
 
-- Where the PPS output headers go. That depends on the payload layout.
+- Whether the power section fits on this board or goes on a second one: edge space for the
+  connectors decides it.
+- Which other loads come off the bus -- the OAK-D, the second hub that powers the blackfly.

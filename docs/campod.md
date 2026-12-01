@@ -154,7 +154,10 @@ not connected.
 #### Header board (planned, 2026-11-22)
 
 A small board over the Zero's 40-pin, connecting header pins to ports: serial console, the two
-accelerometers (CE0 and CE1 each to its own socket) and PPS, with room for anything else. It
+accelerometers (CE0 and CE1 each to its own socket), and the 3-pin Micro-Fit from the
+[Coordinator HAT](rekon10/coordinator-hat.md) carrying 5 V, GND and PPS, with room for anything
+else. The 5 V goes to pins 2 and 4 through an ideal diode, so a supply plugged into the Zero's own
+micro-USB cannot drive current back up the cable. It
 covers the 40-pin and a little area beside it, not the whole Zero, and its ports face sideways,
 over the body of the Zero.
 
