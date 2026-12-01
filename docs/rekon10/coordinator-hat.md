@@ -5,7 +5,8 @@
 A board that sits on the Coordinator's 40-pin header and replaces the hub board's
 [PPS distribution](central-hub.md#pps) and its pigtails. It carries the DS3234 directly
 rather than the SparkFun breakout, and brings everything the Coordinator's header feeds out
-to board-mounted connectors. **Design in progress (2026-11-22); not built.**
+to board-mounted connectors. **Design in progress (2026-11-22); not built.** The KiCad project
+is [coordinator-hat/](coordinator-hat/README.md).
 
 The signal reasoning that carries over unchanged -- which edge is the second, why the
 timestamped edge is driven by the output buffer, the per-leg 1k, what the LED's three states
