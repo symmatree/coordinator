@@ -108,6 +108,7 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
 - **Coordinator:** powered the same way, on its header's 5 V pins from the bus, not through its
   USB-C input, through an ideal diode so a supply plugged into its USB-C cannot drive current
   back into the bus. Each campod has its own at the Zero end, on its header board.
+- **Power monitor:** voltage and current on the input feed, read by the Coordinator.
 - **Other pigtails:** a few solder pads on the bus for 5 V and GND pigtails to whatever else
   needs power.
 
