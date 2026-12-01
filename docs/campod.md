@@ -107,6 +107,23 @@ comms currently go through the 40-pin.
 
 It has a serial console available for bring-up monitoring.
 
+#### Camera connector
+
+The Zero 2 W's camera connector is a 22-pin, 0.5 mm-pitch FPC connector with a slide-out
+actuator. Raspberry Pi does not publish a BOM, and the
+[reduced schematic](https://pip-assets.raspberrypi.com/categories/584-raspberry-pi-zero-2-w/documents/RP-008360-DS-1-raspberry-pi-zero-2-w-reduced-schematics.pdf)
+gives no part number for it. What is on record:
+
+- Raspberry Pi's camera documentation says the 22-pin CSI connector on the Zero series "is
+  compatible with Amphenol F32Q-1A7H1-11022"
+  ([pinouts.adoc](https://github.com/raspberrypi/documentation/blob/develop/documentation/asciidoc/accessories/camera/pinouts.adoc)).
+  That is a compatibility statement, not the fitted part.
+- A claim Seth found names Molex 54548-2271 as the fitted part, probably for the original Zero;
+  unverified. Digi-Key lists 54548-2271 as retired, with 54548-2272 as its replacement.
+
+The use: a spare actuator for a Zero whose retainer has broken, taken from a new connector rather
+than a donor Zero.
+
 #### Accelerometers
 
 Each campod reads (up to) a pair of ADXL345 accelerometers on pigtails, logged as `camera` (CE0)
