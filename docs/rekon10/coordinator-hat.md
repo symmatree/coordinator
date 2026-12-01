@@ -14,16 +14,19 @@ mean -- is in [central-hub.md, *PPS*](central-hub.md#pps) and is not repeated he
 ## Mechanical
 
 - Sits on the Pi 4B's 40-pin header through a **female header** on the HAT, soldered through
-  from the underside. The campods get a simpler board soldered straight onto their headers
+  from the underside -- possibly partway up the header, so the board sits lower than the
+  standard HAT spacing while keeping an air gap above the Pi. The campods get a simpler board soldered straight onto their headers
   ([campod.md, *Header board*](../campod.md#header-board-planned-2026-11-22)).
 - Holes line up with the Pi's four M2.5 mounting holes (58 x 49 mm centres), so the HAT
-  stands off on the same posts.
-- **The SH1106 module mounts directly on the HAT**, on its own 4-pin header, display facing
-  up. The HAT is therefore the top of the Coordinator stack, and the rest of that stack goes
-  below the Coordinator: the dehoused USB hubs ([central-hub.md, *USB 2.0
-  hub*](central-hub.md#usb-20-hub)).
+  stands off on the same posts. The HAT outline is the first choice; overhanging it is the
+  fallback if the parts do not fit.
+- **Parts on both sides.** Some go on the underside, where they have to clear the Pi's own
+  parts at whatever height the board ends up.
+- **The SH1106 display is off the board**, on a 4-pin JST GH cable, so it can go wherever it
+  can be seen. The rest of the Coordinator stack goes below the Coordinator: the dehoused USB
+  hubs ([central-hub.md, *USB 2.0 hub*](central-hub.md#usb-20-hub)).
 - **The HAT carries one hub mechanically**, as a daughter board on that hub's own screw
-  holes, placed clear of the SH1106. No electrical connection between the two.
+  holes. No electrical connection between the two.
 
 ## PPS consumers
 
@@ -76,7 +79,7 @@ Taken from the current wiring ([central-hub.md](central-hub.md#coordinator-spi-b
 | header pins | function | on the HAT |
 |---|---|---|
 | 17-24 | 3V3, PPS in (GPIO24, 18), SPI0 MOSI/MISO/SCLK, CE0 (24), GND | DS3234 on SPI0 CE0; a buffer output to header 18 |
-| 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, mounted on the HAT |
+| 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, on a 4-pin JST GH |
 | 6, 8, 10 | GND, TXD (GPIO14), RXD (GPIO15) | FC serial connector |
 | 35, 38, 40, 12, 11 | SPI1 MISO, MOSI, SCLK, CE0, CE1 (`spi1-2cs` overlay) | two accelerometer connectors, one per chip select; SPI0 is left to the DS3234 |
 | 2, 4 | 5V | the Coordinator's power, from the board's 5 V bus (*Power*, below) |
