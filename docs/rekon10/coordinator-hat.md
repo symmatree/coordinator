@@ -73,7 +73,7 @@ The 1G17's push-pull output drives the tied inputs of all three '541s: 24 inputs
 
 Per package: 0.1 uF from VCC to GND at the pins. The DS3234 also needs its backup-cell
 holder on the board, since that comes off the breakout: a 12 mm coin-cell holder, for the same
-cells the breakout takes. The per-leg 1k stays on every output
+cells the breakout takes, on an edge so the cell can be changed with the board soldered down. The per-leg 1k stays on every output
 leg except the Coordinator's.
 
 ## Pi header, carried through
