@@ -66,6 +66,20 @@ Worth knowing if you ever drive the play by hand: a public key contains a space,
 `-e key=value` form stops at the first one -- it silently yields the string `ssh-ed25519`. Pass it
 as JSON. This service writes `env/extravars` as JSON and is unaffected.
 
+### A node reached through another
+
+A roster entry with `via` names the node whose sshd forwards to it, and its `host` is the
+address that node sees -- a campod's gadget address, `10.55.0.x`, via the coordinator. Every
+ssh this service makes, and the converge's ansible connection, then goes through the hop
+(`src/ssh.ts`), so a pod is reachable with its own WiFi closed and its bulk transfers ride the
+coordinator's link. The route itself, and why it is a `ProxyCommand` and not `-J`, is
+[docs/coordinator-network.md](../../docs/coordinator-network.md#reaching-a-campod-through-the-coordinator).
+
+A converge still needs the pod's own internet -- the play `git pull`s and pulls images, and
+the coordinator does not route for the pods -- so for a `via` node it first sets
+`desired/radio` open and waits up to 100 s for the pod to report it. The radio stays open
+until something closes it: `POST /nodes/:name/radio?desired=closed`.
+
 ### Host keys are not checked
 
 `StrictHostKeyChecking=no`, with both `known_hosts` files at `/dev/null`, for ssh and for
@@ -114,7 +128,9 @@ is gone; measured on campod-se, the camera exited 19.0 s after the old command h
 returned. pod-link polls systemd until each unit is inactive and then publishes, so a caller
 that reads the device straight afterwards is no longer racing a shutdown in flight.
 
-**Reboot** is one command over ssh, `sudo systemctl --no-block reboot`, **gated on nothing**.
+**Reboot** is one message on the bus (`rekon/pod/<node>/reboot`, unretained), falling back to
+one command over ssh, `sudo systemctl --no-block reboot`, when the publish fails. **Gated on
+nothing.**
 It does not stop the stack first: a reboot is the way out of a stuck box -- the thing that was
 otherwise done by hand over ssh or by pulling power -- so it must not depend on anything else
 working. The containers get systemd's shutdown signal on the way down; press **Stop** first if
@@ -460,6 +476,7 @@ curl -sN     "https://fleet.tiles.symmatree.com/workflows/<workflow>/log"
 | `GET /nodes` | the roster |
 | `GET /pods` | what the devices say they are doing, off the bus. Costs them nothing |
 | `POST /nodes/:name/stack?desired=` | `running` or `stopped`, published retained to the bus |
+| `POST /nodes/:name/radio?desired=` | `open` or `closed`, published retained to the bus |
 | `POST /nodes/:name/converge` | config, stacks and images -- submits the playbook workflow -> `202 {workflow,url,playbook,revision}` |
 | `POST /nodes/:name/provision` | a fresh card, end to end -- same shape |
 | `POST /nodes/:name/stop` | ask the device to stop its units and wait until it says they are out -> `200 {stopped}` |

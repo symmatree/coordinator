@@ -14,7 +14,7 @@ import { promisify } from 'node:util';
 import { quiesce } from './quiesce.js';
 import { hostOf, type FleetNode } from './inventory.js';
 import { parseProbe, type Probe } from './manifest.js';
-import { SSH_NO_HOST_KEY_ARGS } from './ssh.js';
+import { hopOf, sshTo } from './ssh.js';
 import type { ActionContext } from './actions.js';
 
 const run = promisify(execFile);
@@ -121,10 +121,14 @@ export async function probeNode(node: FleetNode, ctx: ActionContext): Promise<No
   // Machines here are switched off, rebooted and worked on as a matter of course. Finding
   // that out in four seconds rather than two minutes is the difference between a refresh
   // that is usable with half the fleet down and one that is not.
-  if (!(await canConnect(host))) {
+  // A node reached through another is checked at the hop: its own address is a gadget
+  // address, which only the hop can route to.
+  const hop = hopOf(node, ctx.inventory);
+  const reachable = hop === undefined ? host : hostOf(hop);
+  if (!(await canConnect(reachable))) {
     return {
       ...base,
-      error: `nothing listening on ${host}:22 within ${REACH_TIMEOUT_MS / 1000}s`,
+      error: `nothing listening on ${reachable}:22 within ${REACH_TIMEOUT_MS / 1000}s`,
     };
   }
 
@@ -135,14 +139,7 @@ export async function probeNode(node: FleetNode, ctx: ActionContext): Promise<No
     await quiesce(node.name, ctx, 'probe');
     const { stdout } = await run(
       'ssh',
-      [
-        '-i', ctx.privateKeyPath,
-        '-o', 'BatchMode=yes',
-        ...SSH_NO_HOST_KEY_ARGS,
-        '-o', `ConnectTimeout=${ctx.sshTimeoutSec}`,
-        `${ctx.inventory.user}@${host}`,
-        PROBE_COMMAND,
-      ],
+      [...sshTo(node, ctx), PROBE_COMMAND],
       // A probe is small. This bounds a device that connects and then says nothing, which is
       // a shape we have actually seen -- the cap is on output, the timeout below on the wait.
       { maxBuffer: 4 * 1024 * 1024, timeout: timeoutMs },

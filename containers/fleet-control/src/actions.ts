@@ -21,8 +21,8 @@
 // own state comes off the pod bus, not from anything this file believes about the play.
 
 import { hostOf, type FleetNode, type Inventory } from './inventory.js';
-import { configured as busConfigured, requestReboot, type BusConfig } from './bus.js';
-import { SSH_NO_HOST_KEY_ARGS } from './ssh.js';
+import { configured as busConfigured, readPods, requestReboot, setDesired, type BusConfig } from './bus.js';
+import { proxyCommand, sshTo } from './ssh.js';
 import { latestPlaybook } from './playbookartifact.js';
 import { submitPlaybook, workflowUrl, type WorkflowConfig } from './workflows.js';
 import type { GithubOptions } from './github.js';
@@ -96,6 +96,8 @@ export async function converge(
 ): Promise<Submitted> {
   const playbook = PLAYBOOK[kind];
   const artifact = await latestPlaybook(ctx.github);
+  await openRadio(node, ctx);
+  const proxy = proxyCommand(node, ctx);
   const workflow = await submitPlaybook(ctx.workflows, {
     node: node.name,
     action: kind,
@@ -104,6 +106,8 @@ export async function converge(
     deviceRole: node.role,
     artifactUrl: artifact.url,
     revision: artifact.revision,
+    // The step pod mounts the key at the same path as this one, so the hop's `-i` holds there.
+    extraVars: proxy === undefined ? undefined : { ansible_ssh_common_args: `-o ProxyCommand="${proxy}"` },
   });
   const url = workflowUrl(ctx.workflows, workflow);
   // The pod's own log is where a submit is recorded; the workflow is the record of the run.
@@ -111,6 +115,39 @@ export async function converge(
     `[fleet-control] ${kind} ${node.name}: ${playbook} from ${artifact.revision.slice(0, 10)} -> ${url}\n`,
   );
   return { workflow, url, playbook, revision: artifact.revision };
+}
+
+/** How long a pod gets to report its radio open. pod-link applies a desire on its status pass. */
+const RADIO_OPEN_TIMEOUT_MS = 100_000;
+const RADIO_POLL_MS = 5_000;
+
+/**
+ * Open the WiFi of a node reached through another, and wait until it says it is open.
+ *
+ * WHY A CONVERGE NEEDS IT. Such a node's radio may be closed, and a converge needs the
+ * device's own internet: the play `git pull`s the checkout (#48) and pulls images from GHCR,
+ * and the coordinator neither routes nor NATs for the pods. The desire is retained, so the
+ * radio stays open until something sets it closed.
+ *
+ * Done for `via` nodes only: a node reached directly is reached over its own WiFi, so its
+ * radio is open already. "Open" is NetworkManager's WirelessEnabled; association and DHCP
+ * follow on their own, and the play's first network step is where a slow one shows.
+ */
+export async function openRadio(node: FleetNode, ctx: ActionContext): Promise<void> {
+  if (node.via === undefined) return;
+  if (!busConfigured(ctx.bus)) {
+    throw new ActionError(`${node.name}: reached via ${node.via}, and there is no pod bus to open its radio`);
+  }
+  await setDesired(ctx.bus, node.name, 'radio', 'open');
+  const deadline = Date.now() + RADIO_OPEN_TIMEOUT_MS;
+  for (;;) {
+    const read = await readPods(ctx.bus);
+    if (read.pods.find((p) => p.node === node.name)?.radio === 'open') return;
+    if (Date.now() >= deadline) {
+      throw new ActionError(`${node.name}: radio not reported open within ${RADIO_OPEN_TIMEOUT_MS / 1000}s`);
+    }
+    await new Promise((r) => setTimeout(r, RADIO_POLL_MS));
+  }
 }
 
 /**
@@ -173,7 +210,6 @@ export interface Rebooted {
  * starting.
  */
 export async function reboot(node: FleetNode, ctx: ActionContext): Promise<Rebooted> {
-  const host = hostOf(node);
   let busFailed: string | undefined;
 
   if (busConfigured(ctx.bus)) {
@@ -191,14 +227,7 @@ export async function reboot(node: FleetNode, ctx: ActionContext): Promise<Reboo
   try {
     await run(
       'ssh',
-      [
-        '-i', ctx.privateKeyPath,
-        '-o', 'BatchMode=yes',
-        ...SSH_NO_HOST_KEY_ARGS,
-        '-o', `ConnectTimeout=${ctx.sshTimeoutSec}`,
-        `${ctx.inventory.user}@${host}`,
-        'sudo systemctl --no-block reboot',
-      ],
+      [...sshTo(node, ctx), 'sudo systemctl --no-block reboot'],
       { maxBuffer: 1024 * 1024, timeout: 60_000 },
     );
   } catch (err) {

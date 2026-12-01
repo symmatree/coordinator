@@ -12,13 +12,30 @@ export const FleetNode = z.object({
   /** Hostname or IP to connect to. Defaults to `name`. */
   host: z.string().min(1).optional(),
   role: z.enum(['coordinator', 'campod', 'blackfly']),
+  /**
+   * Another node whose sshd forwards the connection, for a node reached over the gadget
+   * link: `host` is then its gadget address, as the hop sees it. One hop only.
+   */
+  via: z.string().min(1).optional(),
 });
 export type FleetNode = z.infer<typeof FleetNode>;
 
-export const Inventory = z.object({
-  user: z.string().min(1).default('pi'),
-  nodes: z.array(FleetNode).min(1),
-});
+export const Inventory = z
+  .object({
+    user: z.string().min(1).default('pi'),
+    nodes: z.array(FleetNode).min(1),
+  })
+  .superRefine((inv, ctx) => {
+    for (const n of inv.nodes) {
+      if (n.via === undefined) continue;
+      const hop = inv.nodes.find((h) => h.name === n.via);
+      if (hop === undefined) {
+        ctx.addIssue({ code: 'custom', message: `${n.name}: via ${n.via}, which is not in the roster` });
+      } else if (hop.via !== undefined) {
+        ctx.addIssue({ code: 'custom', message: `${n.name}: via ${n.via}, which is itself reached via ${hop.via}` });
+      }
+    }
+  });
 export type Inventory = z.infer<typeof Inventory>;
 
 export function parseInventory(raw: unknown): Inventory {
