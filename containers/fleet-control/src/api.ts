@@ -222,6 +222,34 @@ export function buildServer(cfg: Config, logger: FastifyServerOptions['logger'] 
     },
   );
 
+  /**
+   * Open or close one device's WiFi, over the bus, as a retained desire.
+   *
+   * pod-link applies it through NetworkManager on its next status pass, and NetworkManager
+   * keeps it across reboots. A pod's broker connection is on the gadget link, so closing the
+   * radio leaves it on the bus. The pod's `radio` field in GET /pods is the confirmation.
+   */
+  app.post<{ Params: { name: string }; Querystring: { desired?: string } }>(
+    '/nodes/:name/radio',
+    async (req, reply) => {
+      const node = findNode(cfg.inventory, req.params.name);
+      if (!node) return reply.code(404).send({ error: `no such node: ${req.params.name}` });
+      const desired = req.query.desired;
+      if (desired !== 'open' && desired !== 'closed') {
+        return reply.code(400).send({ error: `desired is open or closed, not ${JSON.stringify(desired)}` });
+      }
+      if (!busConfigured(cfg.bus)) {
+        return reply.code(501).send({ error: 'no pod bus configured -- set FLEET_MQTT_URL' });
+      }
+      try {
+        await setDesired(cfg.bus, node.name, 'radio', desired);
+        return { node: node.name, desired };
+      } catch (err) {
+        return reply.code(502).send({ error: (err as Error).message });
+      }
+    },
+  );
+
   // ---- status -------------------------------------------------------------------------
   // On demand, never polled: nothing should touch the fleet while it is flying, and a probe
   // is cheap enough that a refresh button is the whole scheduling policy.

@@ -12,8 +12,8 @@
 import { quiesce } from './quiesce.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { hostOf, type FleetNode } from './inventory.js';
-import { SSH_NO_HOST_KEY_ARGS } from './ssh.js';
+import type { FleetNode } from './inventory.js';
+import { sshTo } from './ssh.js';
 import type { ActionContext } from './actions.js';
 
 const run = promisify(execFile);
@@ -76,17 +76,12 @@ async function coordSessions<T>(
   args: string[],
   timeoutSec: number,
 ): Promise<T> {
-  const host = hostOf(node);
   await quiesce(node.name, ctx, `sessions ${args[0]}`);
   try {
     const { stdout } = await run(
       'ssh',
       [
-        '-i', ctx.privateKeyPath,
-        '-o', 'BatchMode=yes',
-        ...SSH_NO_HOST_KEY_ARGS,
-        '-o', `ConnectTimeout=${ctx.sshTimeoutSec}`,
-        `${ctx.inventory.user}@${host}`,
+        ...sshTo(node, ctx),
         // sudo because the capture tree is written by containers running as root, so
         // `delete` cannot rmtree it and `package` cannot read it as `pi`. Reported as
         // EACCES per session, which looked like a coord bug.
