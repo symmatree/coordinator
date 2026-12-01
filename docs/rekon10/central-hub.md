@@ -99,7 +99,7 @@ Open on the hardware side:
 
 - **The RTC loses its time over a VCC dropout**, coming back at 2000-01-01 with OSF set and control at
   its power-on 0x1C (seen 2026-11-04 and 2026-11-07). A working backup cell should carry it through;
-  the cell's voltage in its holder has not been measured.
+  the cell measured 3 V in its holder (Seth).
 - **Expansion:** two four-output boards fed from U1's spare tier-1 outputs (3.3 V, ground and the
   buffered signal per board; one '125 with inputs tied and OE grounded, 0.1 uF at the package, 1k per
   output) are the planned way to add legs, the main board having no room for another column.
