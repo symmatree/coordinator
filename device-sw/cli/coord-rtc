@@ -111,13 +111,30 @@ ARM_FILE = os.environ.get("COORD_RTC_ARM_FILE", "/var/lib/coordinator/ipc/fc_arm
 # whether chrony is on the 1 Hz, which it asks chronyd itself.
 RTC_STATUS_FILE = os.environ.get("COORD_RTC_STATUS_FILE",
                                  "/var/lib/coordinator/ipc/rtc_status")
-# Correct the epoch when it is off by more than this. The chip has to agree with the FC
-# to the second, not follow it: the label is for the pods' common time base, and
-# reconciling with the FC is done afterwards from the messages stamped in each time base
-# (fc_time.jsonl, timesync.jsonl, the FC's CAM rows). Each correction re-phases the pulse.
-# Without a GPS fix the FC's UTC free-runs on its own oscillator, hundreds of ppm off;
-# at 0.1 s this rewrote the chip every minute or so (bench-20261201-accel-pool-1, -2).
+# When to correct the epoch: when the chip and the FC disagree by more than the FC's own
+# drift could explain. The chip has to agree with the FC to the second, not follow it:
+# the label is for the pods' common time base, and reconciling with the FC is done
+# afterwards from the messages stamped in each time base (fc_time.jsonl, timesync.jsonl,
+# the FC's CAM rows). Each correction re-phases the pulse.
+#
+# The FC's UTC is its boot clock plus an offset set from GPS. In the fc_time.jsonl of
+# 2026-11-30 and 12-01 that offset did not move while the FC was up, with a GPS fix, so
+# its UTC drifted at the FC oscillator's error for as long as it had been up. So a disagreement inside FC_RATE_BOUND x FC uptime
+# may be that drift, and is left alone; one outside it is a chip that lost its time or
+# an FC that has a new time of day. FC_CORRECT_OVER_S is the floor under that, for the
+# measurement itself (writes landing 160 ms late, whole-second slips in the reading).
+#
+# FC_RATE_BOUND is this board's oscillator with headroom: the FC fitted 2026-11-23 ran
+# +1684 ppm against GPS (2026-11-29-autotune, fc-log-34) and +1772 ppm against the pulse
+# (bench-20261130-two-cameras, -accel-fsync); the previous board ran -148 to -329 ppm
+# against GPS across its logs (analysis/time-sync.ipynb, every flight's time-sync.json).
 FC_CORRECT_OVER_S = float(os.environ.get("COORD_RTC_CORRECT_OVER_S", "1.0"))
+FC_RATE_BOUND = float(os.environ.get("COORD_RTC_FC_RATE_BOUND", "0.002"))
+
+
+def correct_over_s(fc_uptime_s: float) -> float:
+    """The disagreement past which the chip is corrected, for an FC this long up."""
+    return FC_CORRECT_OVER_S + FC_RATE_BOUND * fc_uptime_s
 
 # THE SECOND BOUNDARY COMES OFF THE PULSE. The chip has no sub-second register, so a
 # plain read says "it is second N" with a whole second of ambiguity -- the same size as
@@ -381,23 +398,26 @@ def boot_id() -> str:
 def fc_offset(path: str = FC_TIME_FILE, max_age_s: float = FC_MAX_AGE_S):
     """UTC minus this box's CLOCK_MONOTONIC_RAW, as measured through the FC, or None.
 
-    Returns (utc_minus_raw_s, rtt_s). Rejected when from another boot or stale on the
-    raw clock: the file is on disk and survives a reboot, so a previous flight's sample
-    would otherwise be applied as if current. A line without a boot id is the realtime
-    format from before #593 and is rejected too.
+    Returns (utc_minus_raw_s, rtt_s, fc_uptime_s), the FC's uptime carried forward to
+    now. Rejected when from another boot or stale on the raw clock: the file is on disk
+    and survives a reboot, so a previous flight's sample would otherwise be applied as if
+    current. A line without a boot id is the realtime format from before #593, and one
+    without the FC's uptime cannot bound the correction; both are rejected.
     """
     try:
         with open(path) as f:
             fields = f.readline().split()
         offset_us, rtt_us, raw_us = (int(x) for x in fields[:3])
         sample_boot = fields[3]
+        fc_uptime_us = int(fields[4])
     except (OSError, ValueError, IndexError):
         return None
     if sample_boot != boot_id():
         return None
-    if not 0 <= raw_now() - raw_us / 1e6 <= max_age_s:
+    age = raw_now() - raw_us / 1e6
+    if not 0 <= age <= max_age_s:
         return None
-    return offset_us / 1e6, rtt_us / 1e6
+    return offset_us / 1e6, rtt_us / 1e6, fc_uptime_us / 1e6 + age
 
 
 def chip_error_s(chip_s: int, at: float, real_now: float, raw: float,
@@ -427,7 +447,8 @@ def armed(path: str = ARM_FILE) -> bool:
         return True
 
 
-def should_set_chip(no_epoch: bool, chip_error: float | None, is_armed: bool) -> bool:
+def should_set_chip(no_epoch: bool, chip_error: float | None, is_armed: bool,
+                    fc_uptime_s: float = 0.0) -> bool:
     """Whether to write the chip's time registers this round.
 
     Its own function because it is the whole safety argument in one place: a write
@@ -437,8 +458,8 @@ def should_set_chip(no_epoch: bool, chip_error: float | None, is_armed: bool) ->
       armed            -> never, whatever the error
       no FC sample     -> never; nothing else here knows the time of day
       chip has no epoch-> always, there is no phase worth protecting yet
-      otherwise        -> only past the debounce, so it is about once per bench
-                          session during pre-arm rather than repeatedly
+      otherwise        -> only past correct_over_s(fc_uptime_s): further off than the
+                          FC's own drift could explain
 
     The FC is the only source. A chip that has never been set -- a new part, or a new
     cell -- gets its first epoch from `coord-rtc systohc` by hand, once, so that the
@@ -459,7 +480,7 @@ def should_set_chip(no_epoch: bool, chip_error: float | None, is_armed: bool) ->
     its 0.4 s PPS_LOCK_LIMIT compares the pulse against the locked reference, and the
     reference IS this chip, so the chip's error against UTC never enters that
     comparison and could be a year without chrony noticing. The threshold is
-    FC_CORRECT_OVER_S, which says why it is a second.
+    correct_over_s, and the comment above FC_CORRECT_OVER_S says why it is shaped so.
 
     `chip_error` is the CHIP's error against the FC, which is the quantity the decision
     is about. An earlier version passed our clock's offset from the FC instead, which is
@@ -470,7 +491,7 @@ def should_set_chip(no_epoch: bool, chip_error: float | None, is_armed: bool) ->
     """
     if is_armed or chip_error is None:
         return False
-    return no_epoch or abs(chip_error) > FC_CORRECT_OVER_S
+    return no_epoch or abs(chip_error) > correct_over_s(fc_uptime_s)
 
 
 def pps_assert(path: str | None = None) -> tuple[float, int] | None:
@@ -614,17 +635,21 @@ def cmd_feed(rtc: Ds3234) -> int:
         # worth protecting yet.
         fc = fc_offset()
         offset = fc[0] if fc is not None else None
+        fc_uptime = fc[2] if fc is not None else 0.0
         # What the chip is wrong BY, which is what the debounce is about. offset is how
         # far UTC is from the raw clock; chip_s is what the chip read at `at`. Measured
         # on the raw clock because realtime follows the chip (#593).
         real_now, raw = time.time(), raw_now()
         chip_error = (None if offset is None
                       else chip_error_s(chip_s, at, real_now, raw, offset))
-        if should_set_chip(no_epoch, chip_error, armed()):
+        if should_set_chip(no_epoch, chip_error, armed(), fc_uptime):
             target, err, sr = set_chip(rtc, offset, clock=raw_now)
             stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(target))
+            # The record of every correction: analysis/time-sync.ipynb reads these lines
+            # out of the session's journal.log.
             print(f"coord-rtc: set the chip to {stamp}Z from the FC "
                   f"(chip was off {chip_error:+.3f} s, landed {err * 1000:+.1f} ms, "
+                  f"fc up {fc_uptime:.0f} s, threshold {correct_over_s(fc_uptime):.3f} s, "
                   f"status 0x{sr:02x}); the 1 Hz is re-phased", flush=True)
             time.sleep(RETRY_PERIOD_S)
             continue

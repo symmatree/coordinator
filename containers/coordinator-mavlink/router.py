@@ -286,7 +286,7 @@ def write_fc_link(path, boot_id, link):
     os.replace(tmp, path)
 
 
-def write_fc_time(path, utc_minus_raw_us, rtt_us, raw_us, boot_id):
+def write_fc_time(path, utc_minus_raw_us, rtt_us, raw_us, boot_id, fc_uptime_us):
     """Publish UTC against this box's CLOCK_MONOTONIC_RAW for coord-rtc to read (#11).
 
     Separate from the session log below because they have different jobs: this is a
@@ -302,10 +302,13 @@ def write_fc_time(path, utc_minus_raw_us, rtt_us, raw_us, boot_id):
 
     NOT a chrony input. chrony's reference is the chip itself -- see coord-rtc's
     cmd_feed for why the reference and the pulse have to be the same clock.
+
+    fc_uptime_us is the FC's own uptime at the sample, from SYSTEM_TIME: how long its
+    UTC can have been drifting on its oscillator, which bounds what coord-rtc corrects.
     """
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
-        f.write(f"{utc_minus_raw_us} {rtt_us} {raw_us} {boot_id}\n")
+        f.write(f"{utc_minus_raw_us} {rtt_us} {raw_us} {boot_id} {fc_uptime_us}\n")
     os.replace(tmp, path)
 
 
@@ -679,7 +682,7 @@ def main():
                         write_fc_time(fc_time_file,
                                       utc_minus_boot_us + raw_offset_us, mono_rtt_us,
                                       time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW) // 1000,
-                                      boot_id)
+                                      boot_id, msg.time_boot_ms * 1000)
                         if fc_time_log is not None:
                             log_fc_time(fc_time_log,
                                         utc_minus_boot_us + mono_offset_us,

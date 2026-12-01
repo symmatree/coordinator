@@ -316,6 +316,12 @@ check("a drifted chip is corrected even when our own clock is near truth",
 # the reading. To the second is the requirement, so none of them is a correction.
 check("sub-second disagreement with the FC is not corrected",
       not any(cr.should_set_chip(False, e, False) for e in (-0.198, -0.164, -0.11, 0.836)))
+check("within the FC's own drift for its uptime: not corrected",
+      cr.should_set_chip(False, 6.0, False, fc_uptime_s=3600) is False)
+check("past what the FC's drift could explain: corrected",
+      cr.should_set_chip(False, 41.0, False, fc_uptime_s=600) is True)
+check("the bound grows with the FC's uptime",
+      cr.correct_over_s(3600) > cr.correct_over_s(600) > cr.correct_over_s(0) == cr.FC_CORRECT_OVER_S)
 check("the debounce is hours of drift, not seconds",
       cr.FC_CORRECT_OVER_S / 2e-6 > 3600,
       f"{cr.FC_CORRECT_OVER_S}s -> {cr.FC_CORRECT_OVER_S / 2e-6 / 3600:.1f}h")
@@ -337,16 +343,20 @@ check("a 1 arm flag reads as armed", cr.armed(str(_armfile)) is True)
 # every few seconds. The sample is now UTC minus CLOCK_MONOTONIC_RAW, tagged with the boot.
 _fcfile = Path(tempfile.mkdtemp()) / "fc_time"
 _raw_us = int(cr.raw_now() * 1e6)
+_fcfile.write_text(f"1791858443000000 3000 {_raw_us} {cr.boot_id()} 600000000\n")
+_got = cr.fc_offset(str(_fcfile))
+check("a fresh raw-clock sample from this boot is used, with the FC's uptime carried forward",
+      _got is not None and _got[:2] == (1791858443.0, 0.003) and 600 <= _got[2] < 601, str(_got))
 _fcfile.write_text(f"1791858443000000 3000 {_raw_us} {cr.boot_id()}\n")
-check("a fresh raw-clock sample from this boot is used",
-      cr.fc_offset(str(_fcfile)) == (1791858443.0, 0.003), str(cr.fc_offset(str(_fcfile))))
-_fcfile.write_text(f"1791858443000000 3000 {_raw_us} not-this-boot\n")
+check("a sample without the FC's uptime is refused -- it cannot bound the correction",
+      cr.fc_offset(str(_fcfile)) is None)
+_fcfile.write_text(f"1791858443000000 3000 {_raw_us} not-this-boot 600000000\n")
 check("a sample from another boot is refused -- the raw clock restarts at boot",
       cr.fc_offset(str(_fcfile)) is None)
 _fcfile.write_text(f"1791858443000000 3000 {_raw_us - int((cr.FC_MAX_AGE_S + 1) * 1e6)} "
-                   f"{cr.boot_id()}\n")
+                   f"{cr.boot_id()} 600000000\n")
 check("a stale sample is refused", cr.fc_offset(str(_fcfile)) is None)
-_fcfile.write_text(f"1791858443000000 3000 {_raw_us + 10_000_000} {cr.boot_id()}\n")
+_fcfile.write_text(f"1791858443000000 3000 {_raw_us + 10_000_000} {cr.boot_id()} 600000000\n")
 check("a sample from the future of this boot's raw clock is refused",
       cr.fc_offset(str(_fcfile)) is None)
 _fcfile.write_text(f"-6065 6329 {int(_time.time() * 1e6)}\n")
