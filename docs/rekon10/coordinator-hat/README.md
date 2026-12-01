@@ -24,16 +24,17 @@ instead of a socket uses the same pads.
 
 ## Parts that are a starting choice
 
-Picked from KiCad's own libraries where a symbol and footprint exist; each is a place to change
-the part, not a settled choice.
+Picked from KiCad's own libraries where a symbol and footprint exist, in packages that solder
+with an iron (SOIC, SOT-23, DPAK, 0603, through-hole); each is a place to change the part, not a
+settled choice.
 
 | ref | part | role |
 |---|---|---|
 | F1 | Littelfuse NANO2 453, 10 A | the one bus fuse, soldered |
 | D1 | SMBJ5.0CA | input TVS |
 | R1, U1 | 2 mOhm 2512, INA219 (SOIC-8) at 0x40 on I2C1 | input power monitor, sharing the bus with the display; bus voltage is read on IN- |
-| Q1, R2, R3, C3, C4 | Si7141DP P-FET, 1M / 10k, 47 nF, 470 uF | soft start: the gate-drain capacitor sets the turn-on slew (about 1 ms with these values) into the bulk capacitor |
-| U2, Q2, C5 | LM74700 (SOT-23-6) with CSD17578Q5A, 0.1 uF VCAP | ideal diode on the Coordinator's 5 V; FET source on the bus, drain to the Pi, per the LM74700 datasheet |
+| Q1, R2, R3, C3, C4 | SUD45P03-09 P-FET (DPAK), 1M / 10k, 47 nF, 470 uF | soft start: the gate-drain capacitor sets the turn-on slew (about 1 ms with these values) into the bulk capacitor. 15 mOhm max at -4.5 V gate, so about 2 W at a full 12 A: give the tab copper |
+| U2, Q2, C5 | LM74700 (SOT-23-6) with IRLML0030 (SOT-23), 0.1 uF VCAP | ideal diode on the Coordinator's 5 V; FET source on the bus, drain to the Pi, per the LM74700 datasheet, which recommends a FET gate rating of at least 15 V (the IRLML0030's is 20 V) |
 | U3-U7 | DS3234, 74LVC1G17, 3 x 74AHC541 | PPS: the Coordinator's leg and the LED from U5, legs 1-12 spread across U5-U7, the rest of U7 spare |
 | J6-J17 | Molex Micro-Fit 3.0, 43650 vertical, 3-pin | the 12 legs: pin 1 5 V, pin 2 GND, pin 3 PPS through 1k |
 | J18, J19 | JST GH 8-pin | accelerometers on SPI1 CE0 / CE1, in the campod pigtail's order (VCC, CS, INT1, MOSI, GND, MISO, GND, SCL; INT1 not connected) |
