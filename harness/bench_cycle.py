@@ -30,9 +30,9 @@ The waits that matter, and what each is for:
     for this flight (READY_NODES). Nor is a campod that detected nothing -- camera
     `absent` and no accelerometer -- since pod-link publishes no `ready` for it to wait on;
     the cycle names it and runs without it
-  radio closed before the reboot on every node the roster reaches via the coordinator --
-    the window and the collect then run with that pod's WiFi off; its next converge
-    opens it again
+  radio closed after the reboot on every node the roster reaches via the coordinator, and
+    confirmed closed before the ready wait -- the window and the collect then run with
+    that pod's WiFi off; its next converge opens it again
   only the FC talker stopped to arm -- it owns the arm file, so it has to stop or it
     overwrites what we write, but oak-capture reads that same file and has to keep running
     or the coordinator's session has nothing in it
@@ -311,17 +311,22 @@ def stage_deploy() -> None:
                     phase = "unknown -- the API did not answer"
                 log(f"{other} converge {other_name} is {phase} and no longer watched")
             raise
-    # Radio closed for the window and the collect on every node reached via the coordinator:
-    # the desire is retained, so pod-link applies it on its first pass after the reboot.
-    for n in api("/nodes", timeout=60):
-        if n.get("via") and n["name"] in NODES:
-            api(f"/nodes/{n['name']}/radio?desired=closed", method="POST", timeout=60)
-            log(f"{n['name']}: radio closed, reached via {n['via']}")
     for node in NODES:
         api(f"/nodes/{node}/reboot", method="POST", timeout=180)
         log(f"{node}: rebooting")
     wait_for("a fresh boot on every node",
              lambda: is_fresh(fleet_pods(), before) and fleet_pods(), 900)
+    # Radio closed for the window and the collect on every node reached via the coordinator.
+    # AFTER the reboot: the broker keeps retained desires in memory on the coordinator, so
+    # one published before the coordinator reboots is gone when the pods come back
+    # (docs/pod-bus.md), and pod-link applies a desire on its next status pass, not at once.
+    closing = [n["name"] for n in api("/nodes", timeout=60) if n.get("via") and n["name"] in NODES]
+    for name in closing:
+        api(f"/nodes/{name}/radio?desired=closed", method="POST", timeout=60)
+    if closing:
+        wait_for(f"radio closed on {', '.join(closing)}",
+                 lambda: all((p.get("raw") or {}).get("radio") == "closed"
+                             for p in fleet_pods() if p["node"] in closing), 300)
     wait_for("every campod ready (detected sensors ready, chrony on the 1 Hz)",
              lambda: pods_ready([p for p in fleet_pods() if p["node"] in READY_NODES]),
              900)
