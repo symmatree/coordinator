@@ -31,7 +31,7 @@ the part, not a settled choice.
 |---|---|---|
 | F1 | Littelfuse NANO2 453, 10 A | the one bus fuse, soldered |
 | D1 | SMBJ5.0CA | input TVS |
-| R1, U1 | 2 mOhm 2512, INA228 at 0x40 on I2C1 | input power monitor, sharing the bus with the display |
+| R1, U1 | 2 mOhm 2512, INA219 (SOIC-8) at 0x40 on I2C1 | input power monitor, sharing the bus with the display; bus voltage is read on IN- |
 | Q1, R2, R3, C3, C4 | Si7141DP P-FET, 1M / 10k, 47 nF, 470 uF | soft start: the gate-drain capacitor sets the turn-on slew (about 1 ms with these values) into the bulk capacitor |
 | U2, Q2, C5 | LM74700 (SOT-23-6) with CSD17578Q5A, 0.1 uF VCAP | ideal diode on the Coordinator's 5 V; FET source on the bus, drain to the Pi, per the LM74700 datasheet |
 | U3-U7 | DS3234, 74LVC1G17, 3 x 74AHC541 | PPS: the Coordinator's leg and the LED from U5, legs 1-12 spread across U5-U7, the rest of U7 spare |
@@ -44,8 +44,6 @@ the part, not a settled choice.
 
 ## Before routing
 
-- **Clearance rule.** The INA228's 0.5 mm pitch footprint has 0.15 mm between pads, under
-  KiCad's default 0.2 mm, so DRC flags it until the board's rules are set for the fab.
 - **Power nets** (`VIN_*`, `+5V`, `PI_5V`, `GND`) carry up to the fuse's 10-12 A and want
   wide tracks or pours; a net class for them is not set yet.
 - **The GH pigtail order** is from the campod docs, as seen from the back of the plug; check
