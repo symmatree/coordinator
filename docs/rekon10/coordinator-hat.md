@@ -77,7 +77,7 @@ Taken from the current wiring ([central-hub.md](central-hub.md#coordinator-spi-b
 | 17-24 | 3V3, PPS in (GPIO24, 18), SPI0 MOSI/MISO/SCLK, CE0 (24), GND | DS3234 on SPI0 CE0; a buffer output to header 18 |
 | 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, mounted on the HAT |
 | 6, 8, 10 | GND, TXD (GPIO14), RXD (GPIO15) | FC serial connector |
-| 26 | SPI0 CE1 | accelerometer connector (just in case one is ever fed to the Coordinator) |
+| 35, 38, 40, 12, 11 | SPI1 MISO, MOSI, SCLK, CE0, CE1 (`spi1-2cs` overlay) | two accelerometer connectors, one per chip select; SPI0 is left to the DS3234 |
 | 2, 4 | 5V | the Coordinator's power, from the board's 5 V bus (*Power*, below) |
 
 ## Power
@@ -110,6 +110,8 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
 - PPS legs ride the Micro-Fit outputs (*Power*). The no-retention JST stays inline in the
   cable as a breakaway.
 - Where the connectors sit on the board is Seth's layout.
+- FC serial: any 3- or 4-pin connector with retention on the board, with the breakaway JST
+  inline in the middle of the wire, where a tug is more likely to separate it cleanly.
 - The campod accelerometer pigtail is an 8-pin JST GH ([campod.md](../campod.md), *Electrical*).
 
 ## Open
