@@ -126,6 +126,12 @@ first, then answer from it.
 failure mechanisms and the measurement that separates them, not a probability you cannot back.
 "I can't give you a number" followed by the mechanisms and the multimeter check worked.
 
+**Write what he asked to have written; disagree with him in the conversation, never in the doc.**
+Asked to note that a source names Molex 54548-2271 as the Zero's camera connector, I wrote a
+section that led with a weaker Raspberry Pi "compatible with" note and labelled only his part
+"unverified" -- a doc that said he was probably wrong, which I would then have cited back to
+him. If a claim looks doubtful, say so to him and let him decide what the doc says.
+
 **His statements about his own build are given, not claims to verify.** And record what he
 tells you -- do not fill in the parts he did not say. Writing a hole position as an as-built
 fact when he had only told me which chip output he used was a correction in that session.
