@@ -65,7 +65,8 @@ The 1G17's push-pull output drives the tied inputs of all three '541s: 24 inputs
 | `SN74AHC541DW` x 3 | SOIC-20 wide | 1.27 mm | octal buffer, flow-through pinout (inputs one side, outputs the other); inputs tied, OEs grounded |
 
 Per package: 0.1 uF from VCC to GND at the pins. The DS3234 also needs its backup-cell
-holder on the board, since that comes off the breakout. The per-leg 1k stays on every output
+holder on the board, since that comes off the breakout: a 12 mm coin-cell holder, for the same
+cells the breakout takes. The per-leg 1k stays on every output
 leg except the Coordinator's.
 
 ## Pi header, carried through
@@ -100,7 +101,8 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
   (GPIO26). The USB data for the gadget network runs separately, on the Adafruit DIY USB ribbon
   parts.
 - **Coordinator:** powered the same way, on its header's 5 V pins from the bus, not through its
-  USB-C input.
+  USB-C input, through an ideal diode so a supply plugged into its USB-C cannot drive current
+  back into the bus. Each campod has its own at the Zero end, on its header board.
 - **Other pigtails:** a few solder pads on the bus for 5 V and GND pigtails to whatever else
   needs power.
 
