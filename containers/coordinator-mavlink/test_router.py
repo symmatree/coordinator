@@ -222,8 +222,11 @@ def main():
         if not answered:
             print("  FAIL: the router sent no TIMESYNC request of its own to answer")
             ok = False
-        elif len(fields) != 4:
-            print(f"  FAIL: fc_time is not 'utc_minus_raw rtt raw boot_id': {line!r}")
+        elif len(fields) != 5:
+            print(f"  FAIL: fc_time is not 'utc_minus_raw rtt raw boot_id fc_uptime': {line!r}")
+            ok = False
+        elif int(fields[4]) != boot_ms * 1000:
+            print(f"  FAIL: fc_time fc_uptime {fields[4]} is not the FC's {boot_ms * 1000} us")
             ok = False
         else:
             got = int(fields[0])
