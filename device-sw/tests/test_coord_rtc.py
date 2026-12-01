@@ -311,6 +311,11 @@ check("a drifted chip is corrected even when our own clock is near truth",
 # The debounce has to be loose enough that one pre-arm period sees at most one correction.
 # At 2 ppm the error grows ~0.17 s/day, so the tolerance sets the interval; a few ms would
 # re-phase the pulse repeatedly.
+# The errors that rewrote the chip every few seconds to every minute on 2026-11-30/12-01:
+# a free-running FC clock and writes landing late, 0.1-0.2 s, plus whole-second slips in
+# the reading. To the second is the requirement, so none of them is a correction.
+check("sub-second disagreement with the FC is not corrected",
+      not any(cr.should_set_chip(False, e, False) for e in (-0.198, -0.164, -0.11, 0.836)))
 check("the debounce is hours of drift, not seconds",
       cr.FC_CORRECT_OVER_S / 2e-6 > 3600,
       f"{cr.FC_CORRECT_OVER_S}s -> {cr.FC_CORRECT_OVER_S / 2e-6 / 3600:.1f}h")

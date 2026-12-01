@@ -168,12 +168,16 @@ holds the whole rule:
 | armed | never, whatever the error |
 | no FC sample | never -- nothing else knows the time of day |
 | chip has no epoch | always; there is no phase worth protecting yet |
-| otherwise | only past a 100 ms debounce |
+| otherwise | only when off by more than a second |
 
-100 ms is ~14 hours of 2 ppm drift, so about one correction per flying day, during
-pre-arm. The cadence is a policy choice and nothing forces it: `PPS_LOCK_LIMIT` compares
-the pulse against the reference, and the reference is the same chip, so the chip's error
-against UTC never enters that comparison.
+The chip has to agree with the FC to the second, not follow it. The label is for the
+pods' common time base; reconciling with the FC is done afterwards from the messages
+stamped in each time base (`fc_time.jsonl`, `timesync.jsonl`, the FC's `CAM` rows). Each
+correction re-phases the pulse, and without a GPS fix the FC's UTC free-runs on its own
+oscillator, hundreds of ppm off: at a 100 ms threshold the feed rewrote the chip about
+once a minute (bench-20261201-accel-pool-1 and -2). Nothing forces the threshold:
+`PPS_LOCK_LIMIT` compares the pulse against the reference, and the reference is the same
+chip, so the chip's error against UTC never enters that comparison.
 
 **The chip's error is measured on `CLOCK_MONOTONIC_RAW`, not on the system clock.** The
 system clock follows the chip, so after a write chrony slews it toward the new time at up

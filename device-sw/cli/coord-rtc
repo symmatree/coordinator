@@ -111,11 +111,13 @@ ARM_FILE = os.environ.get("COORD_RTC_ARM_FILE", "/var/lib/coordinator/ipc/fc_arm
 # whether chrony is on the 1 Hz, which it asks chronyd itself.
 RTC_STATUS_FILE = os.environ.get("COORD_RTC_STATUS_FILE",
                                  "/var/lib/coordinator/ipc/rtc_status")
-# Correct the epoch when it is off by more than this. Debounce, not precision: each
-# correction re-phases the pulse, so it must not happen repeatedly. At the chip's
-# 2 ppm, 100 ms accumulates in about 14 hours -- so a bench session or a flying day
-# sees roughly one correction, during pre-arm, and then nothing.
-FC_CORRECT_OVER_S = float(os.environ.get("COORD_RTC_CORRECT_OVER_S", "0.1"))
+# Correct the epoch when it is off by more than this. The chip has to agree with the FC
+# to the second, not follow it: the label is for the pods' common time base, and
+# reconciling with the FC is done afterwards from the messages stamped in each time base
+# (fc_time.jsonl, timesync.jsonl, the FC's CAM rows). Each correction re-phases the pulse.
+# Without a GPS fix the FC's UTC free-runs on its own oscillator, hundreds of ppm off;
+# at 0.1 s this rewrote the chip every minute or so (bench-20261201-accel-pool-1, -2).
+FC_CORRECT_OVER_S = float(os.environ.get("COORD_RTC_CORRECT_OVER_S", "1.0"))
 
 # THE SECOND BOUNDARY COMES OFF THE PULSE. The chip has no sub-second register, so a
 # plain read says "it is second N" with a whole second of ambiguity -- the same size as
@@ -456,9 +458,8 @@ def should_set_chip(no_epoch: bool, chip_error: float | None, is_armed: bool) ->
     The debounce is a policy choice, not a constraint. chrony does not force a cadence:
     its 0.4 s PPS_LOCK_LIMIT compares the pulse against the locked reference, and the
     reference IS this chip, so the chip's error against UTC never enters that
-    comparison and could be a year without chrony noticing. What the cadence is sized
-    for is Seth's "the typical pre-arm period has one such reset" -- 100 ms is ~14 h of
-    2 ppm drift, so a flying day gets one correction before arming.
+    comparison and could be a year without chrony noticing. The threshold is
+    FC_CORRECT_OVER_S, which says why it is a second.
 
     `chip_error` is the CHIP's error against the FC, which is the quantity the decision
     is about. An earlier version passed our clock's offset from the FC instead, which is
