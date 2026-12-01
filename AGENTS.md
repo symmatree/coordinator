@@ -47,7 +47,9 @@ log download corrupts the download; a power pull during an unannounced test ends
   permission: `ssh -i ~/.ssh/OnePKey -o IdentitiesOnly=yes pi@<host>`. Never take the fleet
   key out of fleet-control's cluster secret.
 - **A running device is configure, power, collect.** The only live operation is stopping it
-  (`POST /nodes/<node>/stop`) and waiting, before any ssh read, `journalctl` included.
+  (`POST /nodes/<node>/stop`) and then two minutes with nothing touching it, before any ssh
+  read, `journalctl` included. The stop answering means the units are out, not that the box
+  has settled; reading it straight away is what keeps it from settling.
   `GET /status` quiesces every node; `GET /pods` costs the devices nothing.
 - **Merged code reaches a device by a converge through fleet-control**, which is Seth's step.
   Never apply an unmerged branch or drive `ansible-playbook` from a workspace clone: code
