@@ -33,7 +33,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 )
 
 // podStatus is the published shape. Field names are the contract; see
@@ -98,6 +100,16 @@ type podStatus struct {
 	// Zero and staying zero is the evidence that is not happening.
 	SelfRSSBytes    int64 `json:"self_rss_bytes,omitempty"`
 	SelfMajorFaults int64 `json:"self_major_faults,omitempty"`
+
+	// WHAT THE CARD IS DOING: read and write rate over the window since the previous pass,
+	// and the 1-minute load average. A stop leaves the box reading the card hard for a
+	// while after its units are out (analysis/pi-zero-unresponsiveness-experiments.md,
+	// E8); the read rate falling back is when it has settled. Pointers, because a rate of
+	// zero is a reading. Absent on the first pass of a boot, which has no window yet.
+	CardReadBytesPerS  *float64 `json:"card_read_bytes_per_s,omitempty"`
+	CardWriteBytesPerS *float64 `json:"card_write_bytes_per_s,omitempty"`
+	CardWindowS        float64  `json:"card_window_s,omitempty"`
+	Load1              *float64 `json:"load1,omitempty"`
 
 	// WILL ARMING THIS POD WORK: every sensor it detected is ready -- the camera's own
 	// `ready`, warm, synced and settled, which the camera decides -- AND chrony on the
@@ -199,6 +211,75 @@ func selfCost() (rssBytes, majorFaults int64) {
 		}
 	}
 	return rssBytes, majorFaults
+}
+
+// The card. mmcblk0 on every Pi in the fleet.
+const cardDevice = "mmcblk0"
+
+// cardSample is the card's cumulative sector counts at one instant.
+type cardSample struct {
+	at            time.Time
+	read, written int64
+}
+
+// lastCard is the previous pass's sample. Guarded: a quiesce publishes a status out of
+// band, so two goroutines can reach cardRates.
+var lastCard struct {
+	sync.Mutex
+	s  cardSample
+	ok bool
+}
+
+// cardSectors reads the card's sectors read and written from /proc/diskstats, which is
+// kernel memory: no card I/O to read it. Sectors are 512 bytes whatever the device's.
+func cardSectors() (read, written int64, ok bool) {
+	body, err := os.ReadFile(filepath.Join(procRoot, "diskstats"))
+	if err != nil {
+		return 0, 0, false
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		f := strings.Fields(line)
+		// major minor name reads merged SECTORS_READ ms writes merged SECTORS_WRITTEN ...
+		if len(f) < 10 || f[2] != cardDevice {
+			continue
+		}
+		r, err1 := strconv.ParseInt(f[5], 10, 64)
+		w, err2 := strconv.ParseInt(f[9], 10, 64)
+		return r, w, err1 == nil && err2 == nil
+	}
+	return 0, 0, false
+}
+
+// cardRates is the card's read and write bytes per second since the previous call, and the
+// window that covers. ok is false on the first call and when the counters cannot be read.
+func cardRates(now time.Time) (readBps, writeBps, windowS float64, ok bool) {
+	r, w, read := cardSectors()
+	if !read {
+		return 0, 0, 0, false
+	}
+	lastCard.Lock()
+	defer lastCard.Unlock()
+	prev, had := lastCard.s, lastCard.ok
+	lastCard.s, lastCard.ok = cardSample{at: now, read: r, written: w}, true
+	windowS = now.Sub(prev.at).Seconds()
+	if !had || windowS <= 0 || r < prev.read || w < prev.written {
+		return 0, 0, 0, false
+	}
+	return float64(r-prev.read) * 512 / windowS, float64(w-prev.written) * 512 / windowS, windowS, true
+}
+
+// load1 is the 1-minute load average from /proc/loadavg.
+func load1() (float64, bool) {
+	body, err := os.ReadFile(filepath.Join(procRoot, "loadavg"))
+	if err != nil {
+		return 0, false
+	}
+	f := strings.Fields(string(body))
+	if len(f) == 0 {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(f[0], 64)
+	return v, err == nil
 }
 
 // passThrough reads one of the capture processes' status documents.

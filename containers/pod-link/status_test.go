@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // podReady is the pod's own answer to "will arming work", and the front panel and the
@@ -121,5 +122,51 @@ func TestFCLinkOnlyThisBoot(t *testing.T) {
 	write(`{"boot_id":`)
 	if _, err := thisBootDoc(file); err == nil {
 		t.Error("a malformed document is a broken writer and should be reported")
+	}
+}
+
+func TestCardRates(t *testing.T) {
+	root := t.TempDir()
+	old := procRoot
+	procRoot = root
+	t.Cleanup(func() { procRoot = old })
+	write := func(read, written int64) {
+		t.Helper()
+		line := fmt.Sprintf(" 179       0 mmcblk0 100 0 %d 50 200 0 %d 300 0 400 350\n", read, written)
+		other := " 179       1 mmcblk0p1 1 0 999999 1 1 0 999999 1 0 1 1\n"
+		if err := os.WriteFile(filepath.Join(root, "diskstats"), []byte(other+line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lastCard.Lock()
+	lastCard.ok = false
+	lastCard.Unlock()
+
+	t0 := time.Unix(1000, 0)
+	write(1000, 5000)
+	if _, _, _, ok := cardRates(t0); ok {
+		t.Fatal("the first pass has no window and must not report a rate")
+	}
+	write(1000+2*2048, 5000+2048) // 2 MiB and 1 MiB later, in 512-byte sectors
+	r, w, win, ok := cardRates(t0.Add(10 * time.Second))
+	if !ok || win != 10 {
+		t.Fatalf("ok=%v window=%v, want a 10 s window", ok, win)
+	}
+	if r != 2*1024*1024/10.0 || w != 1024*1024/10.0 {
+		t.Fatalf("read %v write %v bytes/s, want %v and %v: the partition line must not be read",
+			r, w, 2*1024*1024/10.0, 1024*1024/10.0)
+	}
+}
+
+func TestLoad1(t *testing.T) {
+	root := t.TempDir()
+	old := procRoot
+	procRoot = root
+	t.Cleanup(func() { procRoot = old })
+	if err := os.WriteFile(filepath.Join(root, "loadavg"), []byte("3.42 2.10 1.05 2/180 9999\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := load1(); !ok || v != 3.42 {
+		t.Fatalf("load1 = %v, %v; want 3.42", v, ok)
 	}
 }

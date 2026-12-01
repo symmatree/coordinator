@@ -752,6 +752,12 @@ func reconcile(c config, h *host, want *wanted) *podStatus {
 	doc.Ready = podReady(doc.Camera, doc.Accel, doc.RTC)
 
 	doc.SelfRSSBytes, doc.SelfMajorFaults = selfCost()
+	if r, w, window, ok := cardRates(time.Now()); ok {
+		doc.CardReadBytesPerS, doc.CardWriteBytesPerS, doc.CardWindowS = &r, &w, window
+	}
+	if l, ok := load1(); ok {
+		doc.Load1 = &l
+	}
 
 	if free, err := freeBytes(c.dataDir); err != nil {
 		fail("%v", err)

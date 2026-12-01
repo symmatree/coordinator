@@ -122,8 +122,8 @@ ranking that has been tested:
 4. **No docker on a campod.** `POD_LINK_DOCKER_SOCKET` is empty there; per-service control
    lives on the coordinator, which can afford the daemon.
 
-A periodic pass is therefore: two small tmpfs reads, a `statfs`, a `json.Marshal` and a
-QoS 0 publish. No card reads, no forks, no `/proc` walk.
+A periodic pass is therefore: two small tmpfs reads, `/proc/diskstats` and `/proc/loadavg`,
+a `statfs`, a `json.Marshal` and a QoS 0 publish. No card reads, no forks, no `/proc` walk.
 
 ## Everything is a desired state, except reboot
 
@@ -273,6 +273,12 @@ find out. Polling a capturing campod is the one thing that reliably breaks it.
 about 4.2 hours and nothing caps it, and a full card does not present as a disk error:
 it presents as a pod that cannot capture and stops answering. Worth reading before a
 flight rather than diagnosing after one.
+
+**`card_read_bytes_per_s`, `card_write_bytes_per_s`** are the card's (`mmcblk0`) rates over
+`card_window_s`, the time since the previous pass, from `/proc/diskstats`; **`load1`** is the
+1-minute load average. A stop leaves a campod reading its card hard after the units are out
+(`analysis/pi-zero-unresponsiveness-experiments.md`, E8); the read rate falling back is it
+settling. Absent on a boot's first pass, which has no window.
 
 ## What a device does with each desire
 
