@@ -13,15 +13,18 @@ mean -- is in [central-hub.md, *PPS*](central-hub.md#pps) and is not repeated he
 
 ## Mechanical
 
-- Sits on the Pi 4B's 40-pin header through a **female header** on the HAT, soldered through
-  from the underside -- possibly partway up the header, so the board sits lower than the
-  standard HAT spacing while keeping an air gap above the Pi. The campods get a simpler board soldered straight onto their headers
+- **Attaches to the Pi's own male 40-pin header** one of two ways: through a female header
+  soldered to the board, for development, or with the board's through-holes slid onto the Pi's
+  pins and soldered partway up them, which sits it lower than the standard HAT spacing while
+  keeping an air gap above the Pi. The campods get a simpler board soldered straight onto their headers
   ([campod.md, *Header board*](../campod.md#header-board-planned-2026-11-22)).
 - Holes line up with the Pi's four M2.5 mounting holes (58 x 49 mm centres), so the HAT
   stands off on the same posts. The HAT outline is the first choice; overhanging it is the
   fallback if the parts do not fit.
 - **Parts on both sides.** Some go on the underside, where they have to clear the Pi's own
-  parts at whatever height the board ends up.
+  parts at whatever height the board ends up. The Coordinator runs with no cooling and no
+  thermal problems; the board should not make that worse, so underside parts stay clear of the
+  SoC and the air gap stays open.
 - **The SH1106 display is off the board**, on a 4-pin JST GH cable, so it can go wherever it
   can be seen. The rest of the Coordinator stack goes below the Coordinator: the dehoused USB
   hubs ([central-hub.md, *USB 2.0 hub*](central-hub.md#usb-20-hub)).
