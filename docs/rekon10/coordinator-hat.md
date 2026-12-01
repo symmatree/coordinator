@@ -92,9 +92,10 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
 - **Fuse:** one for the whole bus, 10-12 A, soldered to the board with no clip or holder, so
   vibration cannot unseat it.
 - **Soft start:** after the fuse, a load switch or eFuse with a controlled turn-on slew, so the
-  bus comes up over a few milliseconds whatever it is plugged into. On the bench the payload goes
-  on by plugging a barrel jack into a mains adapter that is already live, which without it is a
-  step into the bulk capacitance. It carries the whole bus current.
+  bus comes up over a few milliseconds whatever it is plugged into. Power is handled safely at
+  the board's own boundary, since the same board is planned for the rover, whose power setup may
+  differ; on the bench here it is a barrel jack into a mains adapter that is already live. It
+  carries the whole bus current.
 - **Outputs:** every off-board PPS leg is a 3-circuit Molex Micro-Fit 3.0 carrying 5 V, GND and
   PPS, so each also has power available: 12, one per PPS consumer in the table above other than
   the LED and the Coordinator's own input. A 43650
