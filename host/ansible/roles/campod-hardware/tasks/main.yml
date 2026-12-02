@@ -36,8 +36,7 @@
 #
 # `systemctl disable` cannot remove a generator's want; there is no persistent
 # symlink to delete. A mask is a symlink to /dev/null that the generator's want
-# cannot override, which is why the same tool is right here as for the vendor
-# timers in roles/no-scheduled-maintenance.
+# cannot override.
 - name: Mask serial-getty so the console keeps streaming instead of prompting
   ansible.builtin.systemd:
     name: "{{ item }}"

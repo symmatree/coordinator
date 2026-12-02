@@ -21,16 +21,6 @@ device_role: coordinator
 # version rather than whatever main happens to be.
 coord_checkout: "/home/{{ ansible_user | default('pi') }}/coordinator"
 
-# In-place `apt upgrade dist`. OFF by default: in the appliance model the OS
-# version is a property of the flashed image (#96) and a reflash is the primary
-# way to move it (#48). This is the in-place alternative for a box you do not
-# want to reflash yet -- run it deliberately, expect it to be slow. A new kernel
-# or firmware takes effect at the next boot.
-dist_upgrade: false
-
-# How stale the apt index may be before bootstrap's dist_upgrade path refreshes it, in
-# seconds. Set to 0 to force a refresh.
-apt_cache_max_age: 86400
 coord_repo_url: https://github.com/symmatree/coordinator.git
 coord_repo_version: main
 

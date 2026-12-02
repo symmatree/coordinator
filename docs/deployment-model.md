@@ -70,7 +70,7 @@ a thing is a property of the **device** or of a **commit**.
 
 | | provision.yaml | deploy.yaml |
 |---|---|---|
-| apt | **nothing**, unless `-e dist_upgrade=true` (`roles/bootstrap`). Packages come from the image | **nothing** |
+| apt | **nothing**. Packages come from the image | **nothing** |
 | `/usr` (a read-only subvolume) | opens the hatch (`roles/usr-rw`) | opens it too, for `roles/host-cli` |
 | capture quiesce | none -- nothing is running yet | first, before anything else |
 | hardware | udev, gadget link, bridge, I2C, masked gettys | -- |
@@ -120,8 +120,8 @@ whenever the operator wants one -- restores `ro`. Neither play reboots, so after
 `/usr` stays writable until the operator takes a boot.
 
 Who writes under `/usr`: in provision, `roles/collectd-install` (its DataDir helper in
-`/usr/local/bin`), `roles/campod-hardware` on the blackfly (`/usr/local/sbin/blackfly-gadget`)
-and `roles/bootstrap` when `dist_upgrade` is set; in deploy, `roles/host-cli` (the device CLIs
+`/usr/local/bin`) and `roles/campod-hardware` on the blackfly
+(`/usr/local/sbin/blackfly-gadget`); in deploy, `roles/host-cli` (the device CLIs
 in `/usr/local/bin`).
 
 ## Deploy mechanics ([#48](https://github.com/symmatree/coordinator/issues/48))
@@ -142,10 +142,9 @@ in `/usr/local/bin`).
   puts the same directory in the archive. Neither names a tool, so neither can disagree with
   the other or go stale. Tests, the README and ground-side tools live outside it -- see
   `device-sw/README.md`.
-- **The OS upgrade is not part of a deploy.** In the appliance model the OS version is a
-  property of the image (#96), upgraded by reflash. The in-place alternative is provision with
-  **`-e dist_upgrade=true`** (`roles/bootstrap`), off by default; it does not reboot, and a new
-  kernel or firmware needs one.
+- **No play runs apt.** Packages, kernel and firmware come from the image, which upgrades them
+  at build (#96), and a reflash moves a device to a new one. Updating a device in place is by
+  hand: dotfiles-symm `pi-image/README.md`.
 
 ## The GPU/CPU memory split, and why it is 32 on a campod
 
