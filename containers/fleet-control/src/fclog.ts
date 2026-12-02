@@ -181,8 +181,6 @@ export async function fetchLog(
 /**
  * Where the .bin belongs in a flight directory.
  *
- * `docs/flight-data-layout.md` puts it at the flight ROOT -- "`<fc-log>.bin` -- SOURCE: the FC
- * dataflash log (one per flight)". `docs/post-flight-collection.md` used `<flight>/fc/` on the
- * day; the two disagree and the layout doc is the one that calls itself canonical.
+ * At the flight ROOT, where `docs/flight-data-layout.md` places it.
  */
 export const fcLogName = (id: number): string => `fc-log-${id}.bin`;

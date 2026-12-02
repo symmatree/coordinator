@@ -6,7 +6,7 @@ A bundle is this boot's WHOLE record, not just its captures: the session directo
 selected by boot id, each hashed into one manifest. So a bundle answers log questions
 without logging into the device, which is the point of it.
 
-Design and the rest of the post-flight flow: docs/post-flight-collection.md.
+The rest of the post-flight flow: docs/post-flight-collection.md.
 Why a session is a boot, and why capture is assumed stopped: bin/README.md.
 
 Output is JSON rather than coord-version's TOML: nested data with lists in it, and no
