@@ -7,9 +7,8 @@
 # seconds source by construction; upstream NTP on the coordinator would be a second one,
 # competing with the chip the pulse is locked to.
 #
-# The cost of owning the file: a chrony package upgrade sees a modified conffile. Nothing
-# upgrades on these devices unless asked for (`-e dist_upgrade=true`), and that path
-# already passes dpkg options for exactly this.
+# The cost of owning the file: a chrony upgrade run on the device sees a modified
+# conffile. Keep this one (dpkg --force-confold).
 
 # Housekeeping, kept from the vendor file because it is useful and uncontroversial.
 driftfile /var/lib/chrony/chrony.drift

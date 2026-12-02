@@ -8,12 +8,10 @@
 # DRIVEN FROM ANOTHER MACHINE, over SSH. A freshly flashed card needs nothing installed
 # on it first -- python3, sudo with passwordless and sshd are all in the image.
 #
-# What is here: packages, the /usr read-write hatch they need (roles/usr-rw), udev
-# rules, masked getty and maintenance timers, the USB gadget link and the campod
-# bridge. All of it is a property of the device rather than of a commit.
-#
-# In-place OS upgrade is off unless asked for:
-#     ansible-playbook host/ansible/provision.yaml ... -e dist_upgrade=true
+# What is here: the /usr read-write hatch (roles/usr-rw), udev rules, masked gettys,
+# the USB gadget link and the campod bridge. All of it is a property of the device
+# rather than of a commit. Packages and the masked maintenance timers come from the
+# image.
 #
 # No capture quiesce here. A card being provisioned has no stack, no containers and no
 # capture to stop.
@@ -57,13 +55,10 @@
     - role: ssh-access
     # /usr writable for the rest of the play; the next boot restores read-only.
     - role: usr-rw
-    - role: bootstrap
     - role: podman-host
     # Unconditional, both roles: they sit on the same power rail and the same SD
     # medium, so neither has a reason to be blind.
     - role: collectd-install
-    # Appliance: nothing updates or maintains itself on a timer.
-    - role: no-scheduled-maintenance
     - role: coordinator-hardware
       when: device_role == 'coordinator'
     # The blackfly is a camera pod on another board (a Radxa Zero 3W): same gadget link,
