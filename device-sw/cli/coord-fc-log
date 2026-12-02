@@ -3,14 +3,11 @@
 
 The coordinator is wired to the FC on /dev/ttyAMA0 and is the only thing that is. So the
 .bin comes off the FC through here -- no second device on the FC, no pulling its card
-(#77). The windowed, in-memory implementation this supersedes pulled 154,894,336 bytes
-with zero missing ranges on 2026-09-23, verified against an independent ground-side
-observer. The MAVProxy-shaped transfer that replaced it (#408) has not run against the
-vehicle. Against ArduPilot SITL it is byte-exact on a clean link; through a proxy
-dropping 0.44% of FC->host bytes it now COMPLETES, but one 90-byte block of 508,769 came
-back wrong and was reported as success -- so on a lossy link the exit code and the
-sha256 are not evidence the bytes are right. Nothing here verifies the transfer against
-the FC's own view of the file.
+(#77). The transfer is MAVProxy-shaped (#408). Against ArduPilot SITL it is byte-exact on
+a clean link; through a proxy dropping 0.44% of FC->host bytes it COMPLETES, but one
+90-byte block of 508,769 came back wrong and was reported as success -- so on a lossy
+link the exit code and the sha256 are not evidence the bytes are right. Nothing here
+verifies the transfer against the FC's own view of the file.
 
     coord fc-log list
     coord fc-log pull <id>              # the log goes to STDOUT, not to a file here
@@ -21,9 +18,11 @@ file where it belongs:
     ssh pi@coordinator 'sudo coord fc-log pull 3' > fc-log-3.bin
 
 THE PORT MUST BE FREE. coordinator-mavlink holds /dev/ttyAMA0 while the stack is up, and
-two readers on one UART get half a byte stream each. Quiesce first -- which is what
-fleet-control's probe/offload already do, so in the post-flight flow the port is free by
-the time you get here.
+two readers on one UART get half a byte stream each. Quiesce first. fleet-control
+quiesces the coordinator over the pod bus before every command it sends, and
+coordinator-mavlink is one of the units that stops (POD_LINK_COLLECTION_UNITS in
+stacks/coordinator/pod-link.container), so through fleet-control the port is free by the
+time you get here.
 
 WHY THIS RUNS IN A CONTAINER. pymavlink is not installed on the host and should not be:
 the host is ansible-managed and this is the only thing that would want it. The
@@ -32,14 +31,11 @@ re-exec ourselves inside that image with the device passed through. One implemen
 runnable either way.
 
 WHICH LOG IS THE FLIGHT -- the ground picks, this only reports. `list` prints what the FC
-has; the caller matches it against the armed window, which it knows from the ground-side
-mavproxy console without needing anything from the vehicle. The rule, for a human reading
-the list: LOG_ENTRY.time_utc is LAST-MODIFIED, NOT CREATION, so it marks the power-off. A
-log's boundaries are power cycles -- LOG_FILE_DSRMROT rotates only if (file_disarm_rot &&
-!log_replay) and this vehicle flies LOG_REPLAY=1, so nothing rotates at disarm. The check
-that settles last-modified vs creation: LOG_DISARMED is 1 or 2, so a log
-MUST have been created at boot; if no entry carries a boot-time stamp, the field is not
-creation time.
+has; the caller matches it against the armed window, which the ground tlog's name carries
+without needing anything from the vehicle. LOG_ENTRY.time_utc is LAST-MODIFIED, NOT
+CREATION; with LOG_FILE_DSRMROT 1 and LOG_REPLAY 0 a log closes at disarm, so a flight's
+time_utc is about its disarm. docs/flight-data-interpretation.md, "Log naming", has the
+rule and the older logs it does not hold for.
 """
 
 from __future__ import annotations

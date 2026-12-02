@@ -82,13 +82,13 @@ installed" from "did not answer" is the whole point of the probe (#326).
 `captures/<hostname>/<boot-id>/`, so those appear like a campod's. Sessions written before
 that change are under the camera's MxId with an ISO-stamped name and are invisible here --
 they cannot be renamed, because which boot each belonged to was never recorded, so there is
-no migration. Collect those by hand; `docs/post-flight-collection.md` has the procedure.
+no migration.
 
 `coord fc-log` is the third kind and has its own verbs. It lists and pulls the FC's own
 dataflash logs over `ttyAMA0`, which are not on this device's disk at all.
 
 ## Related
 
-- [docs/post-flight-collection.md](../docs/post-flight-collection.md) -- the whole collection procedure, of which these are the device half
+- [docs/post-flight-collection.md](../docs/post-flight-collection.md) -- where the collection procedure is described, of which these are the device half
 - [docs/deployment-model.md](../docs/deployment-model.md) -- how these get onto a device
 - [docs/flight-data-layout.md](../docs/flight-data-layout.md) -- where a collected session lands

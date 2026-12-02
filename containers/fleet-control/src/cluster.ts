@@ -124,8 +124,7 @@ export interface GroundOptions {
 /**
  * Collect the ground side of one flight into `<flight>/ground/`.
  *
- * `ground/` rather than `cluster/`: docs/flight-data-layout.md puts ground-side records there and
- * calls itself canonical. docs/post-flight-collection.md used `cluster/` on the day.
+ * `ground/`, where docs/flight-data-layout.md puts ground-side records.
  *
  * WHAT THE CALLER NAMED IS NOT BEST-EFFORT. A tlog that was asked for and did not arrive fails the
  * run, because the screen unticks on success and an unticked file reads as collected -- which is
