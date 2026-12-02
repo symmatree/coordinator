@@ -87,6 +87,7 @@ Taken from the current wiring ([central-hub.md](central-hub.md#coordinator-spi-b
 | 6, 8, 10 | GND, TXD (GPIO14), RXD (GPIO15) | FC serial connector |
 | 35, 38, 40, 12, 11 | SPI1 MISO, MOSI, SCLK, CE0, CE1 (`spi1-2cs` overlay) | two accelerometer connectors, one per chip select; SPI0 is left to the DS3234 |
 | 2, 4 | 5V | the Coordinator's power, from the board's 5 V bus (*Power*, below) |
+| 16 | GPIO23 | spare signal to the FC connector, through 1k, 100k pull-down |
 
 ## Power
 
@@ -116,8 +117,8 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
   USB-C input, through an ideal diode so a supply plugged into its USB-C cannot drive current
   back into the bus. Each campod has its own at the Zero end, on its header board.
 - **Power monitor:** voltage and current on the input feed, read by the Coordinator.
-- **Other pigtails:** a few solder pads on the bus for 5 V and GND pigtails to whatever else
-  needs power.
+- **Other loads:** three 2-pin Micro-Fit 3.0 outputs (5 V, GND) for whatever else needs power,
+  so no load is a solder joint on the board.
 
 ## Connectors
 
@@ -125,8 +126,10 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
 - PPS legs ride the Micro-Fit outputs (*Power*). The no-retention JST stays inline in the
   cable as a breakaway.
 - Where the connectors sit on the board is Seth's layout.
-- FC serial: any 3- or 4-pin connector with retention on the board, with the breakaway JST
-  inline in the middle of the wire, where a tug is more likely to separate it cleanly.
+- FC link: a 5-pin JST XA carrying TX, RX, the FC's PPS leg, ground and a spare GPIO for an
+  out-of-band signal in either direction (unconnected at the FC for now; pad S11 is a candidate).
+  The display's XA is 4-pin, so the two cannot be swapped. The breakaway JST stays inline in the
+  middle of the wire, where a tug is more likely to separate it cleanly.
 - The campod accelerometer pigtail is an 8-pin JST GH ([campod.md](../campod.md), *Electrical*).
 
 ## Open

@@ -39,9 +39,9 @@ settled choice.
 | J6-J17 | Molex Micro-Fit 3.0, 43650 vertical, 3-pin | the 12 legs: pin 1 5 V, pin 2 GND, pin 3 PPS through 1k |
 | J18, J19 | JST GH 8-pin | accelerometers on SPI1 CE0 / CE1, in the campod pigtail's order (VCC, CS, INT1, MOSI, GND, MISO, GND, SCL; INT1 not connected) |
 | J20 | JST XA 4-pin (B04B-XASK-1) | SH1106: GND, 3V3, SDA, SCL |
-| J21 | JST XA 3-pin (B03B-XASK-1) | FC serial: GND, TX, RX; a different pin count from J20 so the two cannot be swapped |
+| J21, R18-R20 | JST XA 5-pin (B05B-XASK-1) | FC link: GND, TX, RX, PPS (through 1k from U7), and a spare GPIO (Pi GPIO23) through 1k with a 100k pull-down on the Pi side, for an out-of-band signal either way (FC pad S11 when wired); a different pin count from J20 so the two cannot be swapped |
 | J1 | 1.5 mm² wire pads | the XT30 pigtail |
-| J2-J4 | 0.5 mm² wire pads | 5 V pigtails |
+| J2-J4 | Molex Micro-Fit 3.0, 43650 vertical, 2-pin | 5 V and GND for other loads |
 
 ## Before routing
 
