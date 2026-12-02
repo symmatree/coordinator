@@ -191,7 +191,10 @@ func (h *host) setRadio(want string) error {
 	if err != nil {
 		return err
 	}
-	if err := conn.Object(nmService, nmPath).SetProperty(nmWireless, want == radioOpen); err != nil {
+	// A VARIANT, because Properties.Set is `ssv` and godbus passes the value through as
+	// given: a bare bool goes out as `ssb`, which NetworkManager refuses with "No such
+	// interface org.freedesktop.DBus.Properties".
+	if err := conn.Object(nmService, nmPath).SetProperty(nmWireless, dbus.MakeVariant(want == radioOpen)); err != nil {
 		return fmt.Errorf("setting %s (polkit may refuse this): %w", nmWireless, err)
 	}
 	return nil
