@@ -82,33 +82,30 @@ line is written in the meantime. The router sends nothing from a file more than 
 
 ### Why an echo
 
-It used to walk the coordinator's own `captures/` tree and infer "recording" from file
-mtimes. That made the panel a second opinion about the fleet -- one that could disagree
-with the bus every other component reads, and one that knew nothing about the campods.
-Now every field on the screen has one source, and the panel is wrong only if the bus is.
+Every field on the screen has one source, and the panel is wrong only if the bus is. A
+panel that inferred "recording" from file mtimes in the coordinator's own `captures/` tree
+would be a second opinion about the fleet -- one that could disagree with the bus every other
+component reads, and one that knows nothing about the campods.
 
 ### Staleness, and why age rather than content
 
 Status documents are **retained**, so one that exists is not evidence anything is alive --
 the same mistake that once declared the cameras up mid-reboot. A pod is shown present only
-if a message arrived within `STALE_AFTER_S` (150 s), measured on arrival rather than from
+if a message arrived within `STALE_AFTER_S` (15 s), measured on arrival rather than from
 anything in the document: `as_of_boot_s` is device uptime, there is no RTC on a campod, and
 there is no wall clock in the message to compare with ours.
 
 ### The lag is the heartbeat
 
-pod-link publishes status every `POD_LINK_STATUS_PERIOD_S`, **60 s** by default and
-deliberately slow -- every wake-up on a campod is a chance to fault the camera's pages back
-in. So readiness here can be up to a minute behind the device. Raising it is
-`desired/status_period` on the bus (`docs/pod-bus.md`), which is a decision about a pod's
-residency and not one this panel makes on its own.
+pod-link publishes status every `POD_LINK_STATUS_PERIOD_S`, which every stack sets to
+**5 s** (pod-link's own default is 60), so readiness here can be up to that far behind the
+device. Changing it is `desired/status_period` on the bus (`docs/pod-bus.md`), which is a
+decision about a pod's residency and not one this panel makes on its own. `STALE_AFTER_S` is
+paired with it: three missed publications.
 
 ## Layout / provenance
 
-Modeled on ArduPilot's onboard OLED (`NTF_DISPLAY_TYPE`). The richer FC/VIO fields
-(flight mode, GPS fix + sats, battery -- via the MAVLink router) and **alternating
-screens** are the follow-up in #115; they need the coordinator to expose that state
-(ties to #88 and the router state model).
+Modeled on ArduPilot's onboard OLED (`NTF_DISPLAY_TYPE`).
 
 The render path (`draw_status`) is pure and hardware-free; `test_display.py` renders it
 to a PIL image and runs at Docker build time, so a broken layout fails the build. The
@@ -123,9 +120,9 @@ luma/I2C device is only touched in `display.py:main`.
 | `SH1106_MQTT_URL` | `mqtt://127.0.0.1:1883` | the pod bus; needs `Network=host` |
 | `SH1106_REFRESH_SEC` | `1.0` | redraw interval |
 
-Runs whenever the coordinator is up (no profile). Needs `/dev/i2c-1` to exist on the host,
-which takes **both** halves: `dtparam=i2c_arm=on` from the image
-(`pi-image/roles/coordinator/config.append.txt`) binds the controller, and the `i2c-dev`
-module -- loaded by the coordinator Ansible role -- provides the char device. The compose
-`devices:` entry fails the container outright if the node is missing, so a missing module
-looks like a broken display.
+Part of `coordinator-stack.target` (`stacks/coordinator/sh1106-display.container`). Needs
+`/dev/i2c-1` to exist on the host, which takes **both** halves: `dtparam=i2c_arm=on` from the
+image (`pi-image/roles/coordinator/config.append.txt`) binds the controller, and the `i2c-dev`
+module -- loaded by `roles/coordinator-hardware` in provision -- provides the char device. The
+unit's `AddDevice=/dev/i2c-1` fails the container outright if the node is missing, so a
+missing module looks like a broken display.

@@ -1,32 +1,32 @@
 # Coordinator networking, WiFi provisioning, and headless recovery
 
-Background WiFi setup for the coordinator (Pi 4B), how to provision it reliably, and how to recover it headless. Written after a 2026-07-04 loss-of-WiFi event whose root cause is captured below.
-
-## Base image
-
-- **Raspberry Pi OS (64-bit)** via Raspberry Pi Imager 2.0+ (per [host-setup.md](host-setup.md)).
-- The current official online image installs **Debian 13 "Trixie"** — note this where older docs just say "stock Pi OS." This unit is the **Desktop** image (the bring-up plan targets **Lite**; flag for re-image).
+How the coordinator (Pi 4B) and the pods are networked: WiFi for bring-up, the USB gadget
+network in operation, and how to recover a device headless. Each device runs its role's image
+from dotfiles-symm `pi-image/`, flashed as in [host-setup.md](host-setup.md).
 
 ## Network stack: NetworkManager
 
-Since Bookworm (and on Trixie), the default network stack is **NetworkManager**, *not* `dhcpcd` + `wpa_supplicant`. `wpa_supplicant` still runs underneath as NM's 802.11 backend, but the control surface is:
+The network stack is **NetworkManager**, *not* `dhcpcd` + `wpa_supplicant`. `wpa_supplicant`
+still runs underneath as NM's 802.11 backend, but the control surface is:
 
-- `nmtui` — curses UI, easiest with a keyboard on the console
-- `nmcli` — CLI (`nmcli device status`, `nmcli device wifi list`, `nmcli device wifi connect "<SSID>" password "<PW>"`, `nmcli connection show`)
-- the panel network applet on the Desktop image
+- `nmtui` -- curses UI, easiest with a keyboard on the console
+- `nmcli` -- CLI (`nmcli device status`, `nmcli device wifi list`, `nmcli device wifi connect "<SSID>" password "<PW>"`, `nmcli connection show`)
 - logs: `journalctl -b -u NetworkManager`
 
 Saved connections live as keyfiles in `/etc/NetworkManager/system-connections/<name>.nmconnection`.
 
-## WiFi provisioning — two paths, and a Trixie caveat
+## WiFi provisioning
 
-**Imager step 4 (cloud-init) — unreliable on Trixie.** Imager writes a cloud-init *NoCloud* seed to `/boot/firmware/` (`network-config`, `user-data`, `meta-data`) in netplan v2 format. On the Trixie image observed here, cloud-init's **netplan→NetworkManager translation is broken**:
+**WiFi is a NetworkManager keyfile**, written by cloud-init's `write_files` at first boot, not
+a cloud-init `network-config`. cloud-init renders `network-config` through netplan, and on
+these images that translation is broken: `cloud-init status --long` reports `degraded` with
+`Could not find module named cc_netplan_nm_patch`, the generated `/etc/netplan/90-NM-*.yaml`
+files are 0 bytes, and the network never becomes a persistent NM profile -- it may associate
+once but has nothing to reconnect to. The mechanism is in dotfiles-symm
+[`pi-image/provision/README.md`](https://github.com/symmatree/dotfiles-symm/blob/main/pi-image/provision/README.md).
 
-- `cloud-init status --long` → `degraded`, with `WARNING: Could not find module named cc_netplan_nm_patch`
-- the generated `/etc/netplan/90-NM-*.yaml` files are **0 bytes**
-- result: the Imager-provisioned WiFi **never becomes a persistent NetworkManager profile** — it may associate transiently but has no durable keyfile to auto-reconnect to.
-
-**Provision via NetworkManager directly — reliable.** Create a real NM keyfile:
+By hand, `nmtui` or `nmcli` writes the same kind of keyfile (autoconnect on by default), which
+survives reboots:
 
 ```bash
 sudo nmtui                                        # Activate a connection / add WiFi
@@ -34,27 +34,12 @@ sudo nmtui                                        # Activate a connection / add 
 nmcli device wifi connect "<SSID>" password "<PW>"
 ```
 
-This writes `/etc/NetworkManager/system-connections/<SSID>.nmconnection` (autoconnect on by default), which survives reboots. **Prefer this over trusting the Imager WiFi step on Trixie.**
-
-## Post-mortem: 2026-07-04 loss of WiFi
-
-**Symptom:** coordinator dropped off the network (seen once on the UniFi client graph, then gone), unreachable over SSH.
-
-**Ruled out by measurement (via HDMI console, then SSH):**
-- **Power** — `vcgencmd get_throttled` = `0x0` (no undervoltage, ever). The Castle BEC path is proven; not a capacity issue.
-- **Radio / firmware / hardware** — `brcmfmac` loaded cleanly (BCM4345/6), `wlan0` present.
-- **Corruption** — boots to desktop, root FS healthy (~42% used). Not corruption.
-
-**Root cause:** the only saved NM WiFi profile was the one created manually; the Imager-provisioned network had **no persistent NetworkManager profile**, because of the cloud-init/netplan breakage above. It could associate once but never durably reconnect. Creating a proper NM keyfile (`nmtui`) resolved it.
-
-**Secondary finding — no reliable clock. Since addressed, and the failure is worth keeping.** The Pi 4B has **no RTC of its own**, so before the DS3234 every boot started at whatever the image was built with until NTP corrected it, which is why early-boot journal entries were misdated by ~18 h. The chip now sets the clock at boot (`coord-rtc-clock`, ordered before `time-set.target`), so that window is closed on a healthy device — but it closes only while the chip answers. With the chip disconnected the box boots at the image epoch and chrony then *serves* that label at stratum 10, so the pods sync faithfully to a time months wrong and device `git fetch` fails on a certificate that is not yet valid. One loose connector therefore presents as "no device can converge". See [time-base.md](time-base.md).
-
 ## Headless recovery runbook
 
 If it won't come up on the network, attach a **micro-HDMI** display + keyboard and:
 
-1. Log in; the desktop/console proves it booted (rules out corruption immediately).
-2. Bring WiFi up: `sudo nmtui` → activate/add your network (this also fixes the cloud-init failure permanently by writing a real profile).
+1. Log in; a console proves it booted.
+2. Bring WiFi up: `sudo nmtui` -> activate/add your network.
 3. Diagnostics, in order:
    ```bash
    vcgencmd get_throttled                       # 0x0 = clean; bit0/bit16 = undervoltage
@@ -79,8 +64,7 @@ ssh.exe pi@coordinator.local.symmatree.com
 
 ## USB gadget network (coordinator <-> campods)
 
-**Working as of 2026-09-20**, first verified between `campod-sw` and the coordinator. Each
-campod presents itself as a USB Ethernet device; the coordinator bridges them all onto one
+Each pod presents itself as a USB Ethernet device; the coordinator bridges them all onto one
 L2 segment and holds a single address.
 
 ```
@@ -93,6 +77,7 @@ campod  usb0 (g_ether)  --micro-USB--> hub --> coordinator usbN (cdc_ether) --> 
 | subnet | `10.55.0.0/24`, **static on both ends, no DHCP** |
 | coordinator | `10.55.0.1` on `br0` |
 | campods | `.11` ne, `.12` se, `.13` sw, `.14` nw |
+| blackfly | `.21` |
 | measured | ~0.35 ms RTT, MTU 1500 |
 | throughput, one pod | 24.9 MB/s (199 Mbit/s) |
 | throughput, two pods at once | 17.1 + 16.2 MB/s, **aggregate 30.2 MB/s** (241 Mbit/s) |
@@ -103,7 +88,9 @@ Static rather than DHCP (#211): nothing has to run on the coordinator, and a cam
 address does not depend on a lease. The MACs are derived from the hostname
 (`02:` + five bytes of `sha256("campod-dev:"<hostname>)`, and `campod-host:` for the other
 end) and pinned as `g_ether` module parameters, so a pod's identity on the wire is stable
-across reboots without a per-pod profile.
+across reboots without a per-pod profile. The blackfly builds a CDC ECM gadget in configfs
+with the same hostname-derived MACs instead of loading `g_ether` (`roles/campod-hardware`
+says why).
 
 Measured with `nc` and `dd`, 150 MB per transfer, 2026-09-20. A single pod does not
 saturate the USB 2.0 bus -- running two pods concurrently raised the aggregate from 199 to
@@ -122,10 +109,10 @@ over their WiFi addresses, as a reference point.
   **driver**, not interface name: the primary name of a USB NIC here is path-based
   (`enp1s0u1u2...`), which identifies the hub port rather than the campod.
 
-### Two things that make this not work, both since fixed
+### Two things that make this not work
 
-Recorded because both failed **silently** and each one alone is enough to leave the link
-dead (coordinator [#354](https://github.com/symmatree/coordinator/pull/354)).
+Both fail **silently** and each one alone is enough to leave the link dead; the roles handle
+both (coordinator [#354](https://github.com/symmatree/coordinator/pull/354)).
 
 **NetworkManager will not manage a USB gadget interface.** It ships
 `/usr/lib/udev/rules.d/85-nm-unmanaged.rules` containing
@@ -153,9 +140,9 @@ WiFi is a bench mode. The network is a source of external influence and this is 
 system: a link that reaches only the coordinator cannot carry unexpected traffic in either
 direction, so anomalies stop having "was something else happening?" attached to them.
 
-WiFi is how a device gets there. The gadget link exists only after a converge and the first
-converge arrives over WiFi, so the sequence is flash, converge, verify the gadget link, then
-go closed.
+WiFi is how a device gets there. The gadget link exists only after a provision and a reboot,
+and the provision arrives over WiFi, so the sequence is flash, provision, reboot, verify the
+gadget link, then go closed ([fleet-bringup.md](fleet-bringup.md)).
 
 ```bash
 coord radio            # report, as TOML
@@ -183,8 +170,7 @@ settled when it matters, not pre-empted here.
 
 ### Reaching a campod through the coordinator
 
-The route that does not depend on the campod's own WiFi. Proven 2026-10-02 with campod-se's
-radio off:
+The route that does not depend on the campod's own WiFi; it works with the campod's radio off:
 
 ```bash
 ssh -o "ProxyCommand=ssh -i ~/.ssh/KEY -W %h:%p pi@<coordinator>" -i ~/.ssh/KEY pi@10.55.0.12
@@ -213,23 +199,20 @@ ping -c3 10.55.0.13
 `/sys/class/udc/` being non-empty on a campod shows the image's half took effect; the claim
 check in `dotfiles-symm/pi-image` asserts that.
 
-### One wedge during bring-up, with a known cause
+### A wedged host end
 
-While the campod's `usb0` was still DOWN (the udev bug above), the coordinator had already
-enumerated the gadget, bound `cdc_ether` and was bridging to it. `g_ether` does not service
-its OUT endpoint with the netdev down, so the host's transmits had nowhere to land:
-`NETDEV WATCHDOG: transmit queue 0 timed out`, 60 tx_errors, and eventually control
-transfers returning `-ETIMEDOUT` so the driver could not even rebind. Recovery needed
+With a campod's `usb0` DOWN (the udev rule above missing) while the coordinator has
+enumerated the gadget, bound `cdc_ether` and is bridging to it, `g_ether` does not service
+its OUT endpoint, so the host's transmits have nowhere to land:
+`NETDEV WATCHDOG: transmit queue 0 timed out`, tx_errors, and eventually control transfers
+returning `-ETIMEDOUT` so the driver cannot rebind. Recovery is
 `modprobe -r g_ether && modprobe g_ether` **on the campod** -- an NM reconnect and a driver
-unbind on the coordinator both failed.
-
-That is a deterministic consequence of one end being misconfigured, not a property of the
-link. It has not recurred since both ends were configured correctly, across a cold boot,
-two converges and several reboots, with zero tx errors. Noted so the symptom is
-recognisable, not as something to design around.
+unbind on the coordinator both fail. It follows from one end being misconfigured, not from
+the link.
 
 ## Related
 
-- [host-setup.md](host-setup.md) — base flash + Imager settings
-- Filesystem robustness against ungraceful power loss — [power-loss-filesystem.md](power-loss-filesystem.md), coordinator #41
-- Time sync / RTC — coordinator #11
+- [host-setup.md](host-setup.md) -- flashing and provisioning the coordinator
+- [fleet-bringup.md](fleet-bringup.md) -- the order across devices
+- [power-loss-filesystem.md](power-loss-filesystem.md) -- filesystem robustness against ungraceful power loss
+- [time-base.md](time-base.md) -- time sync and the RTC

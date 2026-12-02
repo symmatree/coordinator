@@ -108,15 +108,15 @@
   # nothing to key "changed" on. Nothing downstream reads it.
   changed_when: false
 
-# Not followed by a start. The play ends by rebooting and the boot unit brings the
-# stack up.
+# Not followed by a start. The play does not reboot either (deploy.yaml): the enabled
+# target brings the stack up at the next boot, or `coord start` does before then.
 #
 # Starting it here restarted capture in the MIDDLE of maintenance, with eighteen
 # further tasks then competing with a pod writing full-resolution JPEGs to the same
 # card -- and a start has itself been measured at 3m33s and 3m54s with a sustained
 # ~20 MiB/s read storm (analysis/pi-zero-unresponsiveness-experiments.md).
 #
-# "Stop is not a sticky off" means the reboot brings it back, not that the play
+# "Stop is not a sticky off" means the next boot brings it back, not that the play
 # restarts it in place.
 
 # The PPS arrival record. Recording arrivals that chrony's discipline already implies,

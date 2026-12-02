@@ -1,50 +1,40 @@
 # coordinator
 
-On-vehicle companion for Rekon: OAK-D VIO to MAVLink, Pi Zero USB bridging, and time sync. Hosts the stacks for both the Raspberry Pi 4B payload computer (**coordinator**) and the Pi Zero 2 W camera nodes (**campod**) ([symmatree/coordinator](https://github.com/symmatree/coordinator)). The two devices share one bootstrap and CLI; see [docs/campod.md](docs/campod.md).
+On-vehicle software for rekon10: the Raspberry Pi 4B payload computer (**coordinator**), the
+Pi Zero 2 W camera pods (**campod**), and the FLIR Blackfly pod (**blackfly**), plus the
+fleet-control service that converges and collects from them
+([symmatree/coordinator](https://github.com/symmatree/coordinator)). The devices share one
+set of Ansible roles and one CLI.
 
-## Stack layout
+## Layout
 
 | Path | Role |
 |------|------|
-| `stacks/coordinator/` | Coordinator compose stack (installed to `/opt/stacks/coordinator/` on the Pi 4B) |
-| `stacks/campod/` | Campod compose stack (installed to `/opt/stacks/campod/` on each Pi Zero) |
-| `containers/vio-tracker/` | OAK-D `feature_tracker` image (arm64) |
-| `containers/campod-camera/` | Campod capture image (arm64; Phase 2, placeholder) |
-| `device-sw/cli/coord` | Shared operator CLI; auto-detects the device's stack under `/opt/stacks/*` |
-| `host/ansible/` | Shared bootstrap: `site.yaml` + roles (`docker-host`, `coord-stack`, `coordinator`, `campod`) |
-| `host/ansible/site.yaml` | Host bootstrap + config convergence, driven over SSH from any machine; `-e device_role=coordinator\|campod` |
-| `docs/` | Architecture, bench runbooks, campod bringup, references |
+| `stacks/<role>/` | The podman quadlet units (`*.container`) and `<role>-stack.target` a device of that role runs; `/opt/stacks/<role>` on the device |
+| `containers/` | The image sources; build strategy in [containers/README.md](containers/README.md) |
+| `device-sw/cli/` | The device CLIs, `coord` among them, installed to `/usr/local/bin` |
+| `host/ansible/` | `provision.yaml` (once per card), `deploy.yaml` (the routine converge), `site.yaml` (both, for a fresh card), `reimage.yaml` |
+| `containers/fleet-control/` | The service that runs those playbooks, stops and reboots devices, and collects flights |
+| `ardupilot/` | The FC's parameter fragments |
+| `docs/` | Design and runbooks |
 
 ## What runs on a device
 
-Enumerated in one place: [docs/architecture.md](docs/architecture.md), beside what each
-service is for. The authority is `stacks/<role>/*.container`, which is what a converge
-installs.
+`stacks/<role>/*.container` is the list: a converge installs exactly those units. What each
+one is for: [docs/architecture.md](docs/architecture.md).
 
-Processes share Unix sockets via `${COORDINATOR_IPC_DIR}` mounted at `/tmp`. Details: [docs/vio-integration.md](docs/vio-integration.md).
+## Building and converging a device
+
+- The disk image is built in dotfiles-symm `pi-image/`
+  ([PIPELINE.md](https://github.com/symmatree/dotfiles-symm/blob/main/pi-image/PIPELINE.md)).
+- A converge is fleet-control's `POST /nodes/<node>/converge` (`deploy.yaml`); a fresh card is
+  `POST /nodes/<node>/provision` (`site.yaml`). See
+  [containers/fleet-control/README.md](containers/fleet-control/README.md).
+- What each play does and the model behind it: [docs/deployment-model.md](docs/deployment-model.md).
+- The order across devices for a set of fresh cards: [docs/fleet-bringup.md](docs/fleet-bringup.md).
 
 ## Operator CLI
 
-Install `device-sw/cli/coord` to `/usr/local/device-sw/cli/coord` on the Pi, or run from a checkout:
-
-```bash
-export COORD_COMPOSE_FILE=/path/to/coordinator/stacks/coordinator/compose.yaml
-coord status
-```
-
-Commands: `pull`, `start`, `stop`, `restart`, `status`, `logs [service]`, `shell [service]`.
-
-Per-service logs: `coord logs vio-tracker`, etc.
-
-## Quick start (Pi + OAK-D)
-
-1. One-time host setup: [docs/host-setup.md](docs/host-setup.md) (run `host/ansible/site.yaml` against the device).
-2. Attach OAK-D, then `coord pull`, `coord start vio-tracker` (the tracker alone; bare `coord start` brings up the whole operational stack).
-3. `coord logs -f vio-tracker` -- expect USB speed, `imu ok`, `N features`.
-
-Runbook: [docs/bench-tracker.md](docs/bench-tracker.md).
-
-## Status
-
-- **Shipped:** compose stack, `coord` CLI, architecture docs, `vio-tracker` Dockerfile + GHCR workflow, host Ansible bootstrap.
-- **Next:** prove OAK-D on bench Pi; `vio-estimator` image; coordinator MAVLink router; chrony/`br0` on host. (Dockge dropped -- see [docs/deployment-model.md](docs/deployment-model.md).)
+`coord` drives the device's one stack through its systemd target and takes no service
+argument. Its commands and environment are the usage text in `device-sw/cli/coord`
+(`coord help`).

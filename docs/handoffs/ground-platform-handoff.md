@@ -36,7 +36,8 @@ that goes stale fastest** -- treat a date older than a week or two as archaeolog
 - **`docs/build-and-provenance.md`** -- shorter than it deserves to be. Records why
   `org.opencontainers.image.ref.name` is the wrong key, with the spec quote, so nobody
   re-derives it as a free choice; and which image tags devices actually track.
-- **`docs/fleet-bringup.md`** -- a transcript of a real bring-up. Outranks every prose doc here.
+- **`docs/fleet-bringup.md`** -- the order across devices for fresh cards. The transcript of
+  the first real bring-up is on #247.
 - **`docs/deployment-model.md`** -- config is git-authoritative, `git pull` is the deploy. Note
   #341 may replace the checkout tier with a payload artifact.
 - **#223** the epic. **#31** carries the post-flight design of record, including the bench flow
