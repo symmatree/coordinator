@@ -6,7 +6,7 @@ Ansible for Rekon devices (Docker, stack paths, `coord` CLI). One shared playboo
 
 ## First-time setup
 
-Full narratives: coordinator [docs/host-setup.md](../docs/host-setup.md), campod [docs/campod.md](../docs/campod.md), *Software*.
+Full narratives: coordinator [docs/host-setup.md](../docs/host-setup.md), campod [docs/campod-software.md](../docs/campod-software.md).
 
 ```bash
 ansible-playbook host/ansible/site.yaml -i '<addr>,' -u pi \
@@ -19,7 +19,7 @@ The play remounts `/usr` read-write (it ships read-only), installs prerequisites
 
 It is a **config-only** deploy -- it does not `dist-upgrade`. That is off unless asked for, with `-e dist_upgrade=true` ([#48](https://github.com/symmatree/coordinator/issues/48)).
 
-Then bench: coordinator tracker [docs/bench-tracker.md](../docs/bench-tracker.md); campod [docs/campod.md](../docs/campod.md), *Running it*.
+Then bench: coordinator tracker [docs/bench-tracker.md](../docs/bench-tracker.md); campod [docs/campod-software.md](../docs/campod-software.md).
 
 ## site.yaml and roles
 
