@@ -1,47 +1,50 @@
-# VIO evaluation harness
+# harness
 
-Bracket the real coordinator binaries with fakes and drive them with
-synthetic / recorded / idealized input, no hardware. See coordinator #35 for the
-full design.
+Scripts that drive the fleet through fleet-control, and hardware-free tests of the coordinator
+code they depend on. Each script's docstring is its documentation; this is the index.
 
-**Router half** (v1) -- exercises the two seams the router owns:
+## Fleet workflows
+
+Each runs as a WorkflowTemplate in tiles (`tanka/environments/fleet-control/main.jsonnet`), in
+the fleet-control image. The docstring gives the submit command, the stages, and why each wait
+is there.
+
+| File | Role |
+|------|------|
+| `bench_cycle.py` | The bench simulated-flight cycle, the `bench-simflight` workflow: converge, reboot, ready, arm, window, disarm, collect. The procedure and what to read in the bundle: [docs/campod.md](../docs/campod.md), "Running it". |
+| `set_rtc.py` | Sets the coordinator's DS3234 from the cluster node's clock when there is no GPS, the `set-coordinator-rtc` workflow. Why the chip is written this way: [docs/time-base.md](../docs/time-base.md). |
+| `test_bench_cycle.py` | The decisions `bench_cycle.py` makes (session choice, liveness, pod readiness, retries, the disarm landing), tested without a fleet. |
+| `test_set_rtc.py` | The decisions `set_rtc.py` makes (reading the chip, the offset after), tested without a coordinator. |
+
+## Router tests
+
+| File | Role |
+|------|------|
+| `test_router_telem.py` | The router's coordinator-side tlog: encodes real MAVLink frames, runs them through `log_frame`, and reads the file back with pymavlink. |
+
+Each test runs with `python3 harness/<file>` and exits non-zero on a failure. The router tests
+need `pymavlink` (the pinned `containers/coordinator-mavlink/requirements.txt`).
+
+## VIO harness
+
+VIO is in no stack; removing the mechanism is
+[coordinator#313](https://github.com/symmatree/coordinator/issues/313). These pieces test the
+router's vision lane and replay recorded estimator input. The design is coordinator#35.
+
+| File | Role |
+|------|------|
+| `fake_fc.py` | Fake flight controller: a pymavlink `udpin` endpoint. Receives the vision messages, exposes them for assertion, runs the FC side of the `TIMESYNC` handshake. Importable, or run standalone to watch a stream. |
+| `pose_replayer.py` | The inverse of `vio-pose-tap`: *sends* `float[10]` pose datagrams into `chobits_server` so the router forwards them. Reads `vio-pose-tap` CSV or console-format logs. |
+| `test_router_stack.py` | Spawns the real `router.py` over `udpout`, replays distinct poses, and asserts `VISION_POSITION_ESTIMATE` / `VISION_SPEED_ESTIMATE` values and the axis flip per pose, then the timesync reply. Runs in CI (`.github/workflows/stack-smoke.yaml`). |
+| `input_replayer.py` | Decodes a `vio-ipc-record` fixture (`<ddHI>` frames + `.json` manifest), sorts by `t_mono`, and re-sends the raw `chobits_imu`/`chobits_features` payload bytes into a running real `vins_fusion`. |
+| `test_input_replayer.py` | Hardware-free test for `input_replayer`: a synthetic fixture into fake input sockets, asserting byte-exact, correctly-routed, `t_mono`-ordered delivery. Runs in CI. |
+| `sitl_extnav/` | ArduPilot SITL with ExtNav as the position source, fed through the real router: EKF3's response to the VINS `reset_counter`. Its own [README](sitl_extnav/README.md). |
+
+### Router half
 
 ```
 pose datagrams -> [REAL router.py] --udpout--> MAVLink --> [fake FC (udpin)]
 ```
-
-the `chobits_server` byte-contract (`float[10]`) and the outgoing MAVLink
-(`ATT_POS_MOCAP` / `VISION_SPEED_ESTIMATE`, the `(x,-y,-z)` axis flip, and the
-`TIMESYNC` handshake) -- with zero hardware and no FC.
-
-**Estimator half** -- replays a recorded `chobits_imu`/`chobits_features` fixture
-back into a *real* `vins_fusion` to regenerate pose offline:
-
-```
-vio-ipc-record fixture -> [input_replayer.py] -> chobits_imu / chobits_features
-    -> [REAL vins_fusion] -> chobits_server -> [vio-pose-tap] -> pose CSV
-```
-
-The fixture comes from either of two sources, same format: a **bench** capture with
-the estimator **stopped** (tracker -> `vio-ipc-record`, so the recorder can bind the
-input sockets -- see coordinator #42), or an **in-flight** capture with the estimator
-**running**, where the tracker tees its own `chobits_imu`/`chobits_features` output to
-a `.feat` (coordinator #78, `vio-tracker` overlay). Post-hoc pose from captured inputs
-is the foundation of the VIO-quality analysis (`analysis/vio-input-alignment.ipynb`).
-
-## Pieces
-
-| File | Role |
-|------|------|
-| `fake_fc.py` | Fake flight controller: a pymavlink `udpin` endpoint. Receives the VIO messages, exposes them for assertion, runs the FC side of the `TIMESYNC` handshake. Importable, or run standalone to watch a stream. |
-| `pose_replayer.py` | The inverse of `vio-pose-tap`: *sends* `float[10]` pose datagrams into `chobits_server` so the router forwards them. Reads `vio-pose-tap` CSV or console-format logs; the "recorded replay" input source. |
-| `test_router_stack.py` | The integration test. Spawns the real `router.py` over `udpout`, replays distinct poses, and asserts values + axis flip per pose, then the timesync reply. Runs in CI (`.github/workflows/stack-smoke.yaml`). |
-| `input_replayer.py` | Estimator half. Decodes a `vio-ipc-record` fixture (`<ddHI>` frames + `.json` manifest), sorts by `t_mono`, and re-sends the raw `chobits_imu`/`chobits_features` payload bytes into a running real `vins_fusion`. Raw-bytes passthrough so the feature packet schema is irrelevant; blocking sends so nothing is dropped under backpressure. |
-| `test_input_replayer.py` | Hardware-free test for `input_replayer`: writes a synthetic fixture, binds fake input sockets drained by reader threads, and asserts byte-exact, correctly-routed, `t_mono`-ordered delivery. |
-
-## Run the seam test
-
-Needs `pymavlink` (the pinned `containers/coordinator-mavlink/requirements.txt`):
 
 ```sh
 python3 harness/test_router_stack.py                  # built-in synthetic poses
@@ -51,7 +54,7 @@ python3 harness/test_router_stack.py path/to/pose-log # also replay a real captu
 `ROUTER_PY` overrides where `router.py` is found (defaults to the repo tree, then
 `/opt/coordinator/router.py` for running inside the coordinator-mavlink image).
 
-## Drive it by hand (three shells)
+By hand, three shells:
 
 ```sh
 # 1. fake FC
@@ -66,32 +69,19 @@ python3 harness/pose_replayer.py --socket /tmp/chobits_server path/to/pose-log
 `pose_replayer` honors `vio-pose-tap` CSV timestamps (scale with `--speed`), falls
 back to `--rate` Hz for console-format logs, or `--fast` for bulk/batch replay.
 
-## Replay a capture through the real estimator (three shells)
+Value asserts on the synthetic poses are exact (the router is a pure transform). Replaying a
+*captured* stream asserts only that it flows through without crashing.
 
-Regenerate VINS pose from a recorded input fixture. Needs the
-`coordinator-vio-estimator` image; run vins with `multiple_thread: 0` for a
-deterministic, reproducible pose (edit the mounted `oak_d.yaml`). Bring up the
-**estimator alone** -- not the whole vision chain -- so the live tracker isn't
-also writing to `chobits_imu`/`chobits_features` and corrupting the replay:
+### Estimator half
 
-```sh
-# 1. real vins_fusion only, its input sockets bound (NOT vio-tracker)
-docker compose -f stacks/coordinator/compose.yaml up -d vio-estimator
-# 2. tap its pose output to CSV
-vio-pose-tap --out pose-<run>.csv                 # binds /tmp/chobits_server
-# 3. replay the captured inputs into it
-python3 harness/input_replayer.py ~/captures/wave-<ts>.feat
+```
+vio-ipc-record fixture -> [input_replayer.py] -> chobits_imu / chobits_features
+    -> [REAL vins_fusion] -> chobits_server -> [vio-pose-tap] -> pose CSV
 ```
 
-The pose CSV (`t_unix,t_mono,qw..vz`) then feeds `analysis/vio-input-alignment.ipynb`
-for alignment against the FC log. Self-test with no hardware:
-`python3 harness/test_input_replayer.py`. See
-[docs/bench-estimator.md](../docs/bench-estimator.md) for the estimator bench and
-`multiple_thread`/calibration notes.
-
-## Assertion philosophy
-
-Value asserts on the synthetic poses are exact (the router is a pure transform).
-Replaying a *captured* stream asserts only that it flows through without crashing
-("not crashing / relatively sane") -- exact/within-tolerance pose asserts against
-a golden await the timestamped fixture and a frozen reference run.
+Needs the `coordinator-vio-estimator` image running alone, with its input sockets bound and
+nothing else writing to them; no stack defines it. Run vins with `multiple_thread: 0` for a
+deterministic pose. Then `vio-pose-tap --out pose-<run>.csv` and
+`python3 harness/input_replayer.py <fixture>.feat`. The pose CSV (`t_unix,t_mono,qw..vz`)
+feeds `analysis/vio-input-alignment.ipynb`. The estimator bench and calibration notes:
+[docs/bench-estimator.md](../docs/bench-estimator.md).
