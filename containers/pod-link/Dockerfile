@@ -19,6 +19,10 @@ COPY go.mod go.sum ./
 # Pinned by go.sum, so a moved upstream fails the build rather than silently
 # changing what ships -- the same reason the base images are digest-pinned (#145).
 RUN go mod download
+# Build stage only: radio_test.go runs a private dbus-daemon, because NetworkManager's
+# Properties.Set takes a variant and only a real bus shows what goes on the wire.
+RUN apt-get update && apt-get install -y --no-install-recommends dbus-daemon \
+ && rm -rf /var/lib/apt/lists/*
 COPY *.go ./
 # Hardware-free, but NOT broker-free any more: link_test.go runs mochi-mqtt
 # in-process -- the same implementation stacks/coordinator/compose.yaml deploys --
