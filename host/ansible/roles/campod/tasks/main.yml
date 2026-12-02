@@ -9,8 +9,7 @@
 # console, dwc2 for the gadget net, and dtparam=spi=on for the ADXL345 bus. The
 # boot partition is FAT on an SD card in a vehicle that loses power abruptly: no
 # checksums, no CoW, none of the protection the btrfs subvolumes give the rest of
-# the disk. "The image writes it, nothing else does" is worth keeping as an
-# invariant, and it also spares every unit a guaranteed reboot during bootstrap.
+# the disk. The image writes it and nothing else does.
 #
 # Module LOADING is still ansible's (dwc2/g_ether via /etc/modules-load.d/), along
 # with the g_ether MAC pinning in /etc/modprobe.d/ -- see docs/campod.md.
@@ -34,12 +33,9 @@
 #   {'changed': False, 'rc': 0, 'skipped': True,
 #    'msg': 'Command would have run if not in check mode', ...}
 #
-# so `when: ...rc == 0` below was unconditionally true under --check. The effect
-# was not a harmless skip: `ansible-playbook --check` on any campod aborted with
-# the message below and told the operator to reflash a perfectly good card.
-# Verified on campod-se, where findmnt really returns rc=1 and /var/lib/campod is
-# correctly mounted from /dev/mmcblk0p2[/@data]. Reading a mount table is a pure
-# read, so running it in check mode is also the honest thing to do.
+# so without it `when: ...rc == 0` below is true under --check, and `--check` on
+# any campod would fail with the message below. Reading a mount table is a pure
+# read, so it runs in check mode.
 - name: Check whether @data is still mounted at the pre-rename path
   ansible.builtin.command: findmnt -n -o TARGET /var/lib/pod
   register: campod_stale_data_mount

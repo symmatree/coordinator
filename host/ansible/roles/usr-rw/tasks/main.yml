@@ -24,5 +24,5 @@
   ansible.builtin.debug:
     msg: >-
       /usr was remounted read-write for this run and cannot be set back while the
-      system runs. The reboot at the end of this play restores it.
+      system runs. The next boot restores it.
   when: bootstrap_usr_remount is changed

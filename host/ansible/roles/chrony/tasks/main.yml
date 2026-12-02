@@ -88,7 +88,7 @@
 
 # A campod runs no clock-watch service: pod-link reads the clock itself
 # (containers/pod-link/clock.go). These remove the unit wherever one is installed; one
-# still running stops at the converge's reboot and does not come back.
+# still running stops at the next boot and does not come back.
 - name: Remove the campod clock watch unit
   ansible.builtin.file:
     path: "{{ item }}"
