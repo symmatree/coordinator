@@ -10,3 +10,8 @@ __pycache__/
 # Harness scratch (test_router_stack.py socket dir)
 harness/.smoke/
 .ipynb_checkpoints/
+
+# KiCad per-user state, written beside a project when it is opened
+*.kicad_prl
+*-backups/
+fp-info-cache

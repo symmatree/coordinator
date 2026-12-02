@@ -1,0 +1,20 @@
+# PCB generators
+
+Scripts that write the KiCad schematics and starting boards for
+[coordinator-hat/](../coordinator-hat/README.md) and [campod-header/](../campod-header/README.md).
+Each board's parts, footprints and pin-to-net maps are a Python netlist module here; the
+schematic and board in the board's directory are generated from it.
+
+| file | what it is |
+|---|---|
+| `coordinator_hat.py`, `campod_header.py` | the netlist modules: one `part()` per component, with its symbol, footprint, value and pin-to-net map. `dnp=True` marks a footprint that is not fitted |
+| `gen_sch.py` | writes `<board>.kicad_sch` from a netlist module with kiutils: each symbol in a grid with a net label on every pin, a no-connect flag on every unlisted pin. Writes the HAT's `hat.kicad_sym` (the DS3234) when a part uses it |
+| `coordinator_hat_pcb.py`, `campod_header_pcb.py` | write `<board>.kicad_pcb` from the netlist KiCad exports: outline, the 40-pin header in place, the other footprints with their nets (the HAT's parked beside the board, the header board's edge connectors placed) |
+| `build.sh <board>` | runs the chain -- schematic, `kicad-cli` netlist export, board -- and then ERC, failing on any violation |
+
+`build.sh` overwrites the board's `.kicad_sch` and `.kicad_pcb`, so a placement or route done in
+KiCad is lost on a rerun. It needs KiCad 10 (`kicad-cli`, and `pcbnew` in the system Python,
+`/usr/bin/python3`) and kiutils.
+
+The order lists are `bom-mouser.csv` in each board's directory: Mouser part numbers, order
+quantity, per-board count and references.

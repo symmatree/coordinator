@@ -14,6 +14,9 @@ or a place found to answer a hardware question gets a line here in the same PR.
   harness, thermal, the PPS leg. `docs/blackfly.md` -- the FLIR pod on the Radxa.
 - **`docs/rekon10/pps-board/`** -- the generator for the PPS board's netlist, layout and
   drawing; `README.md` there says what is generated and what is not.
+- **`docs/rekon10/pcb-generators/`** -- the netlist modules and scripts that write the KiCad
+  projects in `coordinator-hat/` and `campod-header/`. Each project directory has its Mouser
+  order as `bom-mouser.csv`.
 - **`docs/pod-bus.md`, `docs/time-base.md`, `docs/rtk-corrections-path.md`** -- what software
   does with the bus, the PPS and the corrections link. Read when a hardware change moves a
   signal they consume; their content belongs to other roles.

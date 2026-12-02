@@ -18,7 +18,7 @@ mean -- is in [central-hub.md, *PPS*](central-hub.md#pps) and is not repeated he
   soldered to the board, for development, or with the board's through-holes slid onto the Pi's
   pins and soldered partway up them, which sits it lower than the standard HAT spacing while
   keeping an air gap above the Pi. The campods get a simpler board soldered straight onto their headers
-  ([campod.md, *Header board*](../campod.md#header-board-planned-2026-11-22)).
+  ([campod.md, *Header board*](../campod.md#header-board)).
 - Holes line up with the Pi's four M2.5 mounting holes (58 x 49 mm centres), so the HAT
   stands off on the same posts. The HAT outline is the first choice; overhanging it is the
   fallback if the parts do not fit.
@@ -26,7 +26,7 @@ mean -- is in [central-hub.md, *PPS*](central-hub.md#pps) and is not repeated he
   parts at whatever height the board ends up. The Coordinator runs with no cooling and no
   thermal problems; the board should not make that worse, so underside parts stay clear of the
   SoC and the air gap stays open.
-- **The SH1106 display is off the board**, on a 4-pin JST GH cable, so it can go wherever it
+- **The SH1106 display is off the board**, on a 4-pin JST XA cable, so it can go wherever it
   can be seen. The rest of the Coordinator stack goes below the Coordinator: the dehoused USB
   hubs ([central-hub.md, *USB 2.0 hub*](central-hub.md#usb-20-hub)).
 - **The HAT carries one hub mechanically**, as a daughter board on that hub's own screw
@@ -83,10 +83,11 @@ Taken from the current wiring ([central-hub.md](central-hub.md#coordinator-spi-b
 | header pins | function | on the HAT |
 |---|---|---|
 | 17-24 | 3V3, PPS in (GPIO24, 18), SPI0 MOSI/MISO/SCLK, CE0 (24), GND | DS3234 on SPI0 CE0; a buffer output to header 18 |
-| 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, on a 4-pin JST GH |
-| 6, 8, 10 | GND, TXD (GPIO14), RXD (GPIO15) | FC serial connector |
+| 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, on a 4-pin JST XA |
+| 6, 8, 10 | GND, TXD (GPIO14), RXD (GPIO15) | FC link, a 5-pin JST XA (*Connectors*) |
 | 35, 38, 40, 12, 11 | SPI1 MISO, MOSI, SCLK, CE0, CE1 (`spi1-2cs` overlay) | two accelerometer connectors, one per chip select; SPI0 is left to the DS3234 |
 | 2, 4 | 5V | the Coordinator's power, from the board's 5 V bus (*Power*, below) |
+| 16 | GPIO23 | spare signal to the FC connector, through 1k, 100k pull-down |
 
 ## Power
 
@@ -98,14 +99,16 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
   bus copper is sized for the UBEC's 9 A continuous.
 - **Fuse:** one for the whole bus, 10-12 A, soldered to the board with no clip or holder, so
   vibration cannot unseat it.
-- **Soft start:** after the fuse, a load switch or eFuse with a controlled turn-on slew, so the
-  bus comes up over a few milliseconds whatever it is plugged into. Power is handled safely at
+- **Soft start:** after the fuse, a P-FET whose gate-drain capacitor sets the turn-on slew, so
+  the bus comes up over about a millisecond whatever it is plugged into (values in
+  [coordinator-hat/README.md](coordinator-hat/README.md)). Power is handled safely at
   the board's own boundary, since the same board is planned for the rover, whose power setup may
   differ; on the bench here it is a barrel jack into a mains adapter that is already live. It
   carries the whole bus current.
 - **Outputs:** every off-board PPS leg is a 3-circuit Molex Micro-Fit 3.0 carrying 5 V, GND and
   PPS, so each also has power available: 12, one per PPS consumer in the table above other than
-  the LED and the Coordinator's own input. A 43650
+  the LED and the Coordinator's own input. The FC's PPS leg rides the FC link instead, so one of
+  the 12 is spare. A 43650
   header on the board; a 43645 housing and 43030 crimp terminals on the cable. Molex rates the
   43030 terminal at 8.5 A per contact and the 43650 header at 5 A or 8 A depending on the agency
   ([datasheet 987650-5984](https://www.molex.com/content/dam/molex/molex-dot-com/en_us/pdf/datasheets/987650-5984.pdf)).
@@ -115,9 +118,10 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
 - **Coordinator:** powered the same way, on its header's 5 V pins from the bus, not through its
   USB-C input, through an ideal diode so a supply plugged into its USB-C cannot drive current
   back into the bus. Each campod has its own at the Zero end, on its header board.
-- **Power monitor:** voltage and current on the input feed, read by the Coordinator.
-- **Other pigtails:** a few solder pads on the bus for 5 V and GND pigtails to whatever else
-  needs power.
+- **Power monitor:** voltage and current on the input feed, an INA219 on I2C1 read by the
+  Coordinator.
+- **Other loads:** three 2-pin Micro-Fit 3.0 outputs (5 V, GND) for whatever else needs power,
+  so no load is a solder joint on the board.
 
 ## Connectors
 
@@ -125,8 +129,10 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
 - PPS legs ride the Micro-Fit outputs (*Power*). The no-retention JST stays inline in the
   cable as a breakaway.
 - Where the connectors sit on the board is Seth's layout.
-- FC serial: any 3- or 4-pin connector with retention on the board, with the breakaway JST
-  inline in the middle of the wire, where a tug is more likely to separate it cleanly.
+- FC link: a 5-pin JST XA carrying TX, RX, the FC's PPS leg, ground and a spare GPIO for an
+  out-of-band signal in either direction (unconnected at the FC for now; pad S11 is a candidate).
+  The display's XA is 4-pin, so the two cannot be swapped. The breakaway JST stays inline in the
+  middle of the wire, where a tug is more likely to separate it cleanly.
 - The campod accelerometer pigtail is an 8-pin JST GH ([campod.md](../campod.md), *Electrical*).
 
 ## Open
