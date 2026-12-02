@@ -47,6 +47,11 @@ held in reserve) is in [flight-platform-build-log.md](flight-platform-build-log.
 raft material (2026-10-27)". Each pod's own mounts -- the camera wedges at the corners and the
 Zero mounts on the landing-gear bolts -- are in [campod.md](../campod.md), *Mounting*.
 
+## Battery holder
+
+Holds the flight battery side to side on the raft, with a 7 mm tunnel under it so cables can
+route from one side of the battery to the other without going up or around.
+
 ## Coordinator compute mounts
 
 `coord-mount` in Fusion.
@@ -69,3 +74,5 @@ Zero mounts on the landing-gear bolts -- are in [campod.md](../campod.md), *Moun
 * v5: Changed to a slot for the coordinator instead of a single hole, see if that makes
   it adjustable enough. Trying to avoid needing explicit top and bottom mounts to
   offset in opposite directions.
+* Planned (2026-12-02): the Coordinator on the side of the battery holder, which runs side to
+  side, with all the cables run through its tunnel ([*Battery holder*](#battery-holder)).
