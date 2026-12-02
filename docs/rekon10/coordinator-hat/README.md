@@ -32,8 +32,8 @@ settled choice.
 |---|---|---|
 | F1 | Littelfuse NANO2 453, 10 A | the one bus fuse, soldered |
 | D1 | SMBJ5.0CA | input TVS |
-| R1, U1 | 2 mOhm 2512, INA219 (SOIC-8) at 0x40 on I2C1 | input power monitor, sharing the bus with the display; bus voltage is read on IN- |
-| Q1, R2, R3, C3, C4 | SUD45P03-09 P-FET (DPAK), 1M / 10k, 47 nF, 470 uF | soft start: the gate-drain capacitor sets the turn-on slew (about 1 ms with these values) into the bulk capacitor. 15 mOhm max at -4.5 V gate, so about 2 W at a full 12 A: give the tab copper |
+| R1, U1 | 2 mOhm 3 W 2512 (Bourns CRE2512-FZ-R002E-3), INA219 (SOIC-8) at 0x40 on I2C1 | input power monitor, sharing the bus with the display; bus voltage is read on IN- |
+| Q1, R2, R3, C3, C4 | SQD40031EL P-FET (DPAK), 1M / 10k, 47 nF, 470 uF 10 V (Rubycon 10TZV470M8X10.5) | soft start: the gate-drain capacitor sets the turn-on slew (about 1 ms with these values) into the bulk capacitor. 5.2 mOhm max at -4.5 V gate, about 0.75 W at a full 12 A |
 | U2, Q2, C5 | LM74700 (SOT-23-6) with IRLML0030 (SOT-23), 0.1 uF VCAP | ideal diode on the Coordinator's 5 V; FET source on the bus, drain to the Pi, per the LM74700 datasheet, which recommends a FET gate rating of at least 15 V (the IRLML0030's is 20 V) |
 | U3-U7 | DS3234, 74LVC1G17, 3 x 74AHC541 | PPS: the Coordinator's leg and the LED from U5, legs 1-12 spread across U5-U7, the rest of U7 spare |
 | J6-J17 | Molex Micro-Fit 3.0, 43650 vertical, 3-pin | the 12 legs: pin 1 5 V, pin 2 GND, pin 3 PPS through 1k |
