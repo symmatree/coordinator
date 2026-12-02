@@ -1,4 +1,4 @@
-# Still capture from the Camera Module 3 (IMX708). docs/campod.md.
+# Still capture from the Arducam B0310 (IMX708). docs/campod.md.
 [Unit]
 Description=campod still capture
 PartOf=campod-stack.target
@@ -67,7 +67,6 @@ Environment=CAMPOD_STILL_FOCUS=infinity
 Environment=CAMPOD_CAMERA_MAKE=Arducam
 Environment=CAMPOD_LENS_FOCAL_MM=2.87
 Environment=CAMPOD_LENS_FOCAL_35MM=16
-# off | server | client. Multi-campod sync is #24.
 # libcamera software sync: one pod paces, the rest follow. ON, with campod-se named as
 # the pacesetter. The pacesetter has to be a pod whose camera is detected: with none, every
 # other pod waits on sync for the whole session.
@@ -111,7 +110,8 @@ Environment=CAMPOD_SYNC_LEADER=campod-se
 # or computed and not taking effect at the sensor.
 #
 # Cheap: the client logs only on a received packet and the server only when it sends, which
-# is once per sync_period -- 30 frames, about 6 s. Not a per-frame firehose.
+# is once per sync_period -- 5 frames (sync_tuning.py), 5 s at the 1 s frame duration above.
+# Not a per-frame firehose.
 #
 # Scoped to RPiSync rather than a global level, so the journal does not fill with pipeline
 # and IPA chatter on a box whose card is the thing being protected.

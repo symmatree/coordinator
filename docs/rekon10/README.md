@@ -47,7 +47,7 @@ When something genuinely sits on a line, put it in one doc and point from the ot
 copies diverge, and the copy nobody follows back is the one that goes stale.
 
 Software consumers of any of this -- chrony, the capture stack, the router -- are outside
-this directory: [`docs/time-base.md`](../time-base.md), [`docs/campod-software.md`](../campod-software.md),
+this directory: [`docs/time-base.md`](../time-base.md), [`docs/campod.md`](../campod.md),
 [`docs/architecture.md`](../architecture.md).
 
 ## Topic documents

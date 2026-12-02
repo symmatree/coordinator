@@ -9,13 +9,13 @@ Post-processing path from raw captures to photogrammetric products. Hardware, sy
 ## Inputs
 
 - **Synchronized image bursts** from the campod cameras (Pi Zero 2 W + Arducam B0310, rolling shutter). Capture geometry, aim angles, and overlap targets: [campod.md](../campod.md).
-- **Synchronized capture timestamps** from each Pi Zero. Timestamps are phase-locked to the shared **DS3234** epoch via SQW PPS + chrony on the camera pods; see [campod-software.md](../campod-software.md), *Time distribution: chrony + PPS*.
+- **Synchronized capture timestamps** from each Pi Zero. Timestamps are phase-locked to the shared **DS3234** epoch via SQW PPS + chrony on the camera pods; see [time-base.md](../time-base.md).
 - **ArduPilot high-rate pose log** (50-100 Hz) covering the capture window, for post-hoc pose interpolation. Logging on the FC: [ardupilot.md](ardupilot.md).
 - **RTK positions** where available from the F9P; VIO-fused pose during GPS-degraded intervals (see [oak-d-mount.md](oak-d-mount.md)).
 
 ## Processing
 
-- **PPK-style timestamp interpolation:** Each image's capture timestamp (RTC-synced) is interpolated against ArduPilot's pose log to assign a pose (position + attitude) at shutter time. Captures do not need to be aligned to FC log ticks; the sub-ms PPS-locked timestamps make interpolation clean. Precision math for the timing/pose tie-in lives in [campod-software.md](../campod-software.md) (*Software sync only*, *Time distribution: chrony + PPS*).
+- **PPK-style timestamp interpolation:** Each image's capture timestamp (RTC-synced) is interpolated against ArduPilot's pose log to assign a pose (position + attitude) at shutter time. Captures do not need to be aligned to FC log ticks; the sub-ms PPS-locked timestamps make interpolation clean. The time base behind the timestamps, and which clock pairings are strong, is [time-base.md](../time-base.md).
 - **OpenDroneMap (ODM):** Primary photogrammetry pipeline.
 - **Rolling shutter correction:** Enabled in ODM, fed the per-camera sensor readout parameters. Motivation and per-camera analysis: *Rolling shutter*, below.
 

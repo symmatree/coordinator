@@ -454,5 +454,5 @@ Look at it first.
 
 - [coordinator#11](https://github.com/symmatree/coordinator/issues/11) -- what is still to do
 - [rekon10/central-hub.md](rekon10/central-hub.md) -- the board, the fan-out, which edge
-- [campod-software.md](campod-software.md), [flight-data-layout.md](flight-data-layout.md)
+- [campod.md](campod.md), [flight-data-layout.md](flight-data-layout.md)
 - `device-sw/cli/coord-rtc`, `host/ansible/roles/chrony`

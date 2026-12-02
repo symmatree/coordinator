@@ -14,11 +14,14 @@ the capture stack starts and when it stops, sometimes for minutes -- see
 bolt below the raft on its own mount; both are under *Hardware*, *Mounting*. The raft they hang
 from is [sensor-raft.md](rekon10/sensor-raft.md).
 
-Future iteration adds a **vertical ring** of cameras to complement this horizontal (downward-looking) ring. The idea would be to provide **360-degree side-scan**
-in a plane approximately perpendicular to the direction of travel, covering the full azimuthal circle. Combined with the horizontal ring, the vertical ring extends coverage upward from the upper limit of the downward facing camera and provide a full "tunnel" as it travels; target use case for this vertical ring is collection missions in the understory where there are features of interest (trees) as well as lots of
-hazards that we would like to model. We could also potentially use these upward cameras to detect canopy gaps for safely "surfacing" into better GPS coverage as a "logical loop closure".
-
-Intent, not built: Each Zero is responsible for triggering its camera and recording the results locally. USB is used for upstream communication (simulated network device), including low-rate telemetry, NTP, and libcamera sync messages from some pacesetter. The **Coordinator** (the Raspberry Pi 4B that also runs VIO -- see [central-hub.md](rekon10/central-hub.md)) bridges the USB network to the sibling Zeros and serves NTP for "absolute" time initialization. It also collects telemetry and informationally reports successful captures back through MAVLink. Those capture times can get stamped into the telemetry and dataflash logs. This is NOT a load-bearing timestamp signal, just telemetry for the operator to know the system thinks it is capturing.
+Each Zero runs its own camera and accelerometers and records to its own SD card; nothing it
+captures crosses the USB link during a flight. The gadget network carries everything else: time
+from the coordinator's chrony, capture intent and status on the pod bus, and libcamera's sync
+packets from the pod that paces the others (*Software*, below). The **Coordinator**, the
+Raspberry Pi 4B at the hub ([central-hub.md](rekon10/central-hub.md)), bridges the campods onto
+one segment ([coordinator-network.md](coordinator-network.md)). A one-line status of every pod
+goes to the FC as STATUSTEXT (coordinator#683), so it reaches the ground and the dataflash log;
+it is telemetry for the operator, not a timestamp anything depends on.
 
 ### Aim geometry
 
@@ -60,8 +63,7 @@ The notebook models no occlusion, blur or rolling shutter.
 
 ### Pod camera assignment
 
-The cameras face "outward" from each NE / SE / SW / NW pointing direction. The "cross-eyed" alternatives could be considered to either give better nadir coverage, or
-to work around landing gear or other interferenece.
+The cameras face "outward" from each NE / SE / SW / NW pointing direction.
 
 ## Hardware
 
@@ -96,14 +98,19 @@ in the pi zero footprint. `zero-quarter-mount` in Fusion.
 
 #### Power
 
-It gets power over the USB power-in connection; in flight this is a pigtail from a BEC providing 10A @ 5V to the whole payload.
-In testing it may be a USB charger or the pigtail powered from a wall barrel jack.
+It gets power over the USB power-in connection; in flight this is a pigtail from the payload's
+5 V BEC, whose rating and distribution are in [central-hub.md, *5V supply and
+distribution*](rekon10/central-hub.md#5v-supply-and-distribution). In testing it may be a USB charger or the pigtail
+powered from a wall barrel jack.
 
 #### Connectivity
 
-Main paths are gadget network through USB via the second USB port, and Wifi for initial bring-up and out of band comms when
-the coordinator is not available. Only mentioned here to clarify the second USB port is in use for that, and that no external
-comms currently go through the 40-pin.
+Two paths: the gadget network over USB, on the second USB port, and WiFi. fleet-control
+reaches a campod through the coordinator over the gadget network, so a pod answers with its
+radio closed; WiFi is the pod's own route to the internet, which a converge needs because the
+coordinator does not route for the pods. A converge opens the radio and leaves it open
+([containers/fleet-control/README.md](../containers/fleet-control/README.md), *A node reached
+through another*). No external comms go through the 40-pin.
 
 It has a serial console available for bring-up monitoring.
 
@@ -296,7 +303,7 @@ drives which pod, the leg's 1k series resistor, and which edge is the second -- 
 
 Each leg is a **twisted pair** from a hub-board buffer output: signal wire plus its own signal ground. This keeps the loop area near zero and prevents ESC EMI from corrupting the pulse.
 
-It lands on a **1x2 at header pins 37 and 39** -- pin 37 is `GPIO26` and takes the signal, pin 39 is the ground. Both are in the odd row at the far end, clear of the accelerometer's 2x5 at pins 17-26 ([campod-electrical.md](campod-electrical.md)) and of the serial console at pins 6/8/10, so the three connectors do not foul each other and each cable disconnects on its own. The boot overlay that follows from this choice is `dtoverlay=pps-gpio,gpiopin=26,assert_falling_edge=1`, which belongs to the campod image rather than to this repo and is in `config.append.txt` (dotfiles-symm#84).
+It lands on a **1x2 at header pins 37 and 39** -- pin 37 is `GPIO26` and takes the signal, pin 39 is the ground. Both are in the odd row at the far end, clear of the accelerometer's 2x5 at pins 17-26 (*From PI (logical)*, above) and of the serial console at pins 6/8/10, so the three connectors do not foul each other and each cable disconnects on its own. The boot overlay that follows from this choice is `dtoverlay=pps-gpio,gpiopin=26,assert_falling_edge=1`, which belongs to the campod image rather than to this repo and is in `config.append.txt` (dotfiles-symm#84).
 
 BCM 9-27 come up pulled down, so an absent or unpowered distribution board reads as "no
 pulses" rather than a floating line inventing edges.
@@ -338,6 +345,61 @@ cameras*). Motion of the camera during readout writes itself into the frame two 
   pitch set by its frequency; the arithmetic is in image-quality-experiments.md, *Rolling shutter
   arithmetic*.
 
+## Software
+
+A campod runs the `campod` stack, [`stacks/campod/`](../stacks/campod/): podman quadlet units,
+where each value is set beside the comment that says why.
+
+- **`campod-camera`** runs `campod-capture`, the C++ still capture, and **`campod-accel`**
+  the ADXL345 reader. Both come from the `coordinator-campod-camera` image and are `PartOf`
+  `campod-stack.target`. What they do and how they are configured:
+  [containers/campod-camera/README.md](../containers/campod-camera/README.md).
+- **`pod-link`** is the pod's link to the bus ([pod-bus.md](pod-bus.md)). It is outside the
+  target, so stopping collection leaves the pod on the bus. It writes the capture flag both
+  readers gate on: they run from boot and keep frames and samples only while capture intent
+  is on.
+
+Every unit is `Restart=no`: a unit that dies stays down until the next boot. The target is
+enabled, so a boot starts collection again; `coord stop` stops it until then. The units wait
+for `time-sync.target`, so a boot's first frames are stamped after chrony has set the clock.
+
+**Where the rest lives.** How a card is flashed and the order devices come up:
+[fleet-bringup.md](fleet-bringup.md). What provision and deploy each do, and what is a copy and
+what a symlink: [deployment-model.md](deployment-model.md). The gadget network, its addresses
+and MACs, and reaching a pod through the coordinator:
+[coordinator-network.md](coordinator-network.md). Time: [time-base.md](time-base.md). The
+btrfs card layout: [power-loss-filesystem.md](power-loss-filesystem.md).
+
+**Device tree is the image's.** The serial console, the `dwc2` gadget and `dtparam=spi=on` are
+in the campod image's `config.append.txt` (dotfiles-symm `pi-image/roles/campod/`), with the
+reason for each line; ansible writes nothing under `/boot/firmware`. Loading `dwc2` and
+`g_ether` and pinning the gadget MACs is `roles/campod-hardware`.
+
+**`/var/lib/campod` is where the image mounts the `@data` subvolume**, and `roles/campod`
+puts the stack's state there (`coord_state_root`). The two names are in two repos, and when
+they disagree nothing errors: captures land on `@var`. `findmnt /var/lib/campod` shows which.
+The role refuses to run on a card that still mounts `@data` at the pre-rename `/var/lib/pod`.
+
+**Camera sync.** libcamera's software sync, one pod pacing the rest, is on for every campod;
+`CAMPOD_SYNC_LEADER` in `campod-camera.container` names the pacesetter, which has to be a pod
+whose camera is detected. The camera unit runs in the host network namespace and
+`roles/campod-hardware` routes the sync multicast group onto `usb0`; each says why.
+
+### On the device
+
+`coord status` and `coord logs` cover the stack's units (`coord logs` takes no unit name and
+follows all of them). Reading a running pod costs it: [AGENTS.md](../AGENTS.md), "Touching the
+devices".
+
+| Symptom | Check |
+|---|---|
+| `capture: libcamera reports NO cameras` | The ribbon, both ends. The sensor is probed once at boot, so a reseat needs a reboot. The capture's message names the kernel-log check |
+| `accel: ... DEVID 0x00, expected 0xE5` | Wiring or chip select. Both chip selects reading `0x00` can be one miswired CS: a module whose CS is held low drives MISO through the other's reads |
+| `no ADXL345 answered on either chip select` | `ls /dev/spidev*` should list `spidev0.0` and `spidev0.1`; if not, the card's image lacks `dtparam=spi=on` |
+| `accel: <label>: DEVID ok, self-test FAIL` | The sensor answers but does not deflect: a supply-pin joint or a dead part. The reader keeps logging |
+| `capture: CAMPOD_SYNC_LEADER is required` | The unit names no pacesetter; the capture exits rather than writing unsynced frames |
+| Captures not on `@data` | `findmnt /var/lib/campod`, above |
+
 ## Simulated flight on the bench: end-to-end procedure
 
 A full-stack exercise with no vehicle and no FC arm event: the arm file is written by hand so
@@ -350,12 +412,20 @@ rather than any one component, and to find out what breaks when all of it runs a
 The cycle is the `bench-simflight` workflow in tiles
 (`tanka/environments/fleet-control/main.jsonnet`), whose stages are
 [`harness/bench_cycle.py`](../harness/bench_cycle.py): converge every node together, reboot,
-wait for each campod's `ready`, stop the FC talker and write the arm file, a measured window
-with nothing touched, disarm, reboot, collect. What each stage does and why each wait is
-there is in that file's docstring; the fleet-control routes it calls, and what each costs
-the devices, are [containers/fleet-control/README.md](../containers/fleet-control/README.md).
-There is no argo CLI on the notebook: submit a `Workflow` with a `workflowTemplateRef` via
-`kubectl create`.
+close the radio of every pod reached through the coordinator, wait for each campod's `ready`,
+stop the FC talker and write the arm file, a measured window with nothing touched, disarm,
+reboot, collect. What each stage does, why each wait is there, and how to submit the workflow
+are in that file's docstring; the fleet-control routes it calls, and what each costs the
+devices, are [containers/fleet-control/README.md](../containers/fleet-control/README.md).
+
+The cycle cannot produce a tlog or FC dataflash logs: `coordinator-mavlink` writes the tlog and
+the arm stage stops it, and whether the FC is powered is outside the cycle. Their absence is
+the procedure working.
+
+A converge copies the stack's units into `/etc/containers/systemd` and never removes one
+(`host/ansible/roles/coord-stack`), so a unit deleted from `stacks/` keeps starting at boot
+until it is removed by hand, and the quiesce before arming does not stop a unit outside
+`POD_LINK_COLLECTION_UNITS`.
 
 **Then read the bundle off the NAS** (`/mnt/flights` in-cluster, `~/datasets/flights` from a
 workstation), in this order:
@@ -366,83 +436,19 @@ workstation), in this order:
 2. `journal.log` -- whether the capturers started, and the tracebacks if they did not.
 3. the sidecars -- `sync_ready`, `second_offset_us`, `frame_wall_clock_ns`, `clk`.
 
-### Refinements from running it
+The collect stage picks each node's session by `last_activity_utc`; why not by frame count
+or sidecar times is `pick_session`'s docstring.
 
-- **Pick the session by `last_activity_utc`.** `frames`/`files` picks the session with the
-  most junk in it, and `first_utc`/`last_utc` come from sidecar contents -- null when a
-  session has no frames, and the image's build epoch when the frames predate chrony's lock.
-  Three cycles were analysed from the wrong session before this field existed.
-- **Read the image revision before anything else.** See the bundle order above.
-- **A green build run does not mean the component built.** Check the job.
-- **The cycle cannot produce a tlog.** `coordinator-mavlink` writes it and the cycle stops it,
-  so its absence is the procedure working, not a fault. FC dataflash logs likewise.
-- **`sync_ready` does not reach the bus while a pod is disarmed**, because the metadata read
-  sits after the paused-path `continue`. Pod status says nothing about sync until capture is
-  actually running; the sidecars are where that answer lives.
-- **The camera's crash signature is an accel-only session.** The two are separate units, so
-  if the camera dies the accel keeps writing and the session has samples and no images.
-  Sizes alone tell you that before you open anything: on a pod with accelerometers, roughly
-  20 MB per minute of samples and ~1.8 MB per image.
+### What a campod's session shows
 
-### What each part is expected to show
-
-- The campods should hold a session of roughly four minutes: JPEGs with sidecars, and accel
-  JSONL with batch records. An empty session means the intent path did not reach the pod; a
-  session with accel batches but no frames, or the reverse, isolates which gate failed.
+- JPEGs with sidecars and a `frames.jsonl` ledger from the camera, and `accel-<label>.jsonl`
+  from the accelerometers (layout: [flight-data-layout.md](flight-data-layout.md)). The
+  ledger has a line for every frame, kept or not, with its `decision`; a session whose
+  ledger says `paused` throughout means capture intent never reached the pod.
+- The camera and the accelerometers are separate units, so a session with samples and no
+  images is a camera that died or never started, and the reverse is the accel reader; the
+  journal says which.
 - The sidecars carry `sync_mode`, `sync_ready` and `sync_timer_us`, so whether libcamera sync
-  actually converged is answered from the bundle rather than from a log pull on a live pod.
-- The FC dataflash logs and the tlog are not expected: the talker was stopped for the whole
-  run, and whether the FC was powered is a separate question. Their absence is not a failure
-  of this procedure.
-
-### Notes from running it
-
-Append per run: what broke, what the waits actually needed to be, what the bundle did or did
-not contain. This section is the point of writing the procedure down.
-
-#### 2026-10-15, first run
-
-The procedure itself held: every step worked as written, and the waits were right -- all three
-nodes were back on the bus inside two minutes of the reboots, and capture intent reached both
-pods within 30 s of the arm file being written. What the run found was in the system, not in
-the procedure.
-
-**It is worth running with nothing wrong, because the bundle is the instrument.** Every
-finding below came out of the three bundles after the fact, read off the NAS. Nothing was
-diagnosed by logging into a pod.
-
-- **`campod-sw` (sync server) captured; `campod-se` (client) did not.** sw wrote 302 frames
-  over a 4m41s window, last file two seconds after the disarm. se wrote none: its log says
-  `waiting for sync as client, 700 frames so far, SyncTimer None us`, so it was capturing and
-  discarding the whole time, and no sync packet ever arrived. The `SyncReady` gate behaved
-  exactly as specified -- what it exposed is that the client cannot hear the server.
-- **Cause, measured on both pods:** `ip route get 239.255.255.250` answers `dev wlan0`. The
-  libcamera sync socket binds no interface (`IP_MULTICAST_IF` unset on the server,
-  `imr_interface = INADDR_ANY` on the client), so the kernel resolves the group through the
-  only route that matches it, which is the WiFi default route. Asked with a gadget source
-  address the same kernel answers `dev usb0`, so the gadget path and the coordinator's bridge
-  are not implicated.
-- **Achieved frame rate was ~1.1 fps against a 5 fps pin.** Steady: 60 frames per 60 s across
-  four consecutive samples. Unexplained as of this run.
-- **The coordinator was running two units that had been deleted from the stack definition.**
-  `vio-estimator` and `vio-tracker` started at boot from quadlet files left in
-  `/etc/containers/systemd`, because the stack role copies units and never prunes. They are
-  not in `POD_LINK_COLLECTION_UNITS`, so the quiesce before arming did not stop them, and the
-  OAK-D wrote 54 12 MP stills into the coordinator's session during a window that was
-  believed to be quiesced. Removed by hand; the mechanism that leaves them behind is
-  unchanged.
-- **`campod-se` has no working accelerometers.** `DEVID 0x00, expected 0xE5` on both chip
-  selects, so the reader exits 1 and `Restart=no` leaves it down for the boot. Not a software
-  gate, and not new -- se has no `accel-*.jsonl` in any session on the card.
-  **Resolved 2026-10-19: wiring.** `CE1` was landed on header pin 25 rather than 26. Pin 25 is
-  a ground, so that module's `CS` sat low permanently, leaving it selected for every
-  transaction and driving MISO through the other module's reads -- which is why *both* chip
-  selects read `0x00` when only one was miswired. Re-landed on 26. Both pods now report all
-  four devices `present`, `self_test: pass`, 0 dropped and 0 errs.
-- **Collect worked end to end** for all three nodes: package, transfer, verify, delete, into
-  one flight directory. 1123 MB, 36 MB and 150 MB freed on device.
-
-Two procedure notes for next time. The arm file has to be written over ssh because no
-fleet-control verb writes it, and that remains the only imperative step. And `GET /status` is
-the right call after the run but is not free -- it probes each node and pays a quiesce to do it,
-which is exactly what you want after a run and exactly what you must not do during one.
+  converged is answered from the bundle rather than from a live pod. `sync_ready` is on the
+  bus as well, armed or not: it is part of the pod's `ready`, which the cycle waits on before
+  arming.
