@@ -69,3 +69,5 @@ Zero mounts on the landing-gear bolts -- are in [campod.md](../campod.md), *Moun
 * v5: Changed to a slot for the coordinator instead of a single hole, see if that makes
   it adjustable enough. Trying to avoid needing explicit top and bottom mounts to
   offset in opposite directions.
+* Planned (2026-12-02): the Coordinator on the side of the battery holder, which runs side to
+  side, with all the cables run through the tunnel.

@@ -93,6 +93,9 @@ in the pi zero footprint. `zero-quarter-mount` in Fusion.
 * Original version in service on campods. Didn't fit the radxa zero due to lack of clearance
   for parts around the mounting holes - the "real" zeros have lower neighbors.
 * v2 adds a little step to give more clearance; untested as of 2026-11-25.
+* Planned (2026-12-02): a campod mount that holds the Zero, with the camera ribbon running
+  between fixed points on the mount rather than between separate components. The Zero is held
+  by the mounting holes the [header board](#header-board) covers.
 
 ### Electrical
 
