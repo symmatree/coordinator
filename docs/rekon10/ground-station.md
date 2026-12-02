@@ -6,7 +6,7 @@
 
 Sourced from GetFPV.
 
-Charges natively via bottom USB-C port. Unified radio, carries control inputs, also carries RTCM corrections (received from base station over WiFi) to the aircraft over ELRS.
+Charges natively via bottom USB-C port. Unified radio: carries control inputs up and telemetry down over ELRS. RTCM corrections go over the separate mLRS link ([`docs/rtk-corrections-path.md`](../../docs/rtk-corrections-path.md)).
 
 Battery: **Radiomaster 6200mAh 2S 7.4V High-Capacity Rechargeable LiPo Battery with XT30/JST-XH Plug**
 
@@ -53,7 +53,7 @@ MavLink configuration (default):
 * Send port 14550
 * Listen port 14555
 
-The backpack's MAVLink UDP target is learned at runtime, not configured here -- the leading (unconfirmed) theory for the recurring no-RTK failure. See coordinator [`docs/rtk-corrections-path.md`](../../docs/rtk-corrections-path.md).
+The backpack's MAVLink UDP target is learned at runtime, not configured here. What that does on this hop: coordinator [`docs/rtk-corrections-path.md`](../../docs/rtk-corrections-path.md), "The ELRS backpack hop".
 
 #### Rekon (model 10)
 

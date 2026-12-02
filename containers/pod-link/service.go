@@ -4,8 +4,8 @@ package main
 // radio and the reboot use.
 //
 // The case it exists for: pulling an FC log needs coordinator-mavlink to release
-// /dev/ttyAMA0, and whole-stack control on the coordinator would stop the broker that
-// carried the instruction. Contract: docs/pod-bus.md.
+// /dev/ttyAMA0 while the rest of the coordinator's stack keeps running. Contract:
+// docs/pod-bus.md.
 
 import (
 	"fmt"

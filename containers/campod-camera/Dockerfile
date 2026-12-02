@@ -170,13 +170,12 @@ COPY campod-camera/sync_tuning.py /opt/campod/sync_tuning.py
 RUN python3 /opt/campod/sync_tuning.py && rm /opt/campod/sync_tuning.py
 ENV LIBCAMERA_IPA_CONFIG_PATH=/opt/campod/libcamera-ipa
 
-# Flush logs immediately so `coord logs -f campod-camera` is live (cf. the
-# vio-tracker stdbuf line-buffering fix).
+# Flush logs immediately so `coord logs` is live.
 ENV PYTHONUNBUFFERED=1
 WORKDIR /opt/campod
 
 # One image, two services: the stack runs this twice with different commands
-# (see stacks/campod/compose.yaml). dumb-init is PID 1 in each, with exactly one
+# (stacks/campod/campod-camera.container and campod-accel.container). dumb-init is PID 1 in each, with exactly one
 # child, so a signal has one place to go.
 ENTRYPOINT ["/usr/bin/dumb-init", "--"]
 CMD ["python3", "/opt/campod/capture.py"]

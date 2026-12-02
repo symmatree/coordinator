@@ -41,7 +41,7 @@ Values: [`ardupilot/inputs/`](../../ardupilot/inputs) -- `SERIAL*` params sit wi
 ### RTCM / RTK
 
 Profile and headroom: [ground-station.md](ground-station.md), [rekon-design.md](rekon-design.md).
-Corrections delivery path and the leading no-RTK-failure theory: coordinator [`docs/rtk-corrections-path.md`](../../docs/rtk-corrections-path.md).
+Corrections delivery path (mLRS to SERIAL7) and rates: coordinator [`docs/rtk-corrections-path.md`](../../docs/rtk-corrections-path.md).
 
 ## ESC (AM32, Lucid 4in1)
 

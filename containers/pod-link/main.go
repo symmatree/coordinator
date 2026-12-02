@@ -612,8 +612,7 @@ func reconcile(c config, h *host, want *wanted) *podStatus {
 	}
 
 	// Services, by systemd unit. The reason this granularity exists: the FC log pull
-	// needs coordinator-mavlink to release /dev/ttyAMA0, and whole-stack control on the
-	// coordinator would take the broker down with the instruction that asked for it.
+	// needs coordinator-mavlink to release /dev/ttyAMA0 while the rest of the stack runs.
 	for k, v := range w {
 		short, ok := strings.CutPrefix(k, "service/")
 		if !ok || short == "" {
@@ -664,9 +663,8 @@ func reconcile(c config, h *host, want *wanted) *podStatus {
 	//
 	// The walk is a few hundred in-memory reads and touches no card, but it is still
 	// work done on a box whose characteristic failure is not making progress, and it
-	// bought nothing in the normal case: pod-link publishing this document at all
-	// proves the stack is up, since pod-link is in it. The useful question is whether
-	// the OTHER containers are alive, and the camera and accel documents answer that
+	// bought nothing in the normal case. The useful question is whether the stack's
+	// containers are alive, and the camera and accel documents answer that
 	// better than a process count does -- they carry an advancing as_of, a frame count
 	// and a sample count, and they are two small tmpfs reads this pass makes anyway.
 	//

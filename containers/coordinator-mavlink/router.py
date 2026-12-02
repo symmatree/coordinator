@@ -33,17 +33,18 @@ cooperative time-sync endpoint.
 
 Time reconciliation (#167)
 --------------------------
-Every TIMESYNC exchange is appended to a JSONL file (COORD_TIMESYNC_LOG). Each
+Every TIMESYNC exchange is appended to the session's timesync.jsonl
+(<COORD_CAPTURES_DIR>/<node>/<boot-id>/, session_dir below). Each
 line pairs the FC's clock with ours at one instant: the FC's ts1, the tc1 we
 reply with (CLOCK_REALTIME), and CLOCK_MONOTONIC read next to the reply. The
 monotonic reading is the load-bearing one -- the OAK-D capture sidecars stamp
-frames with monotonic_ns, and both containers share the host kernel's clock
-(network_mode: host), so these lines are what maps a still to a point on the FC
+frames with monotonic_ns, and every container reads the host kernel's
+CLOCK_MONOTONIC, so these lines are what maps a still to a point on the FC
 log's timeline. Without them the two clocks are only relatable through wall time,
 which is where the ~5 s capture/flight-timeline discrepancy of #167 lives.
 
-Coordinator-side tlog (COORD_TLOG)
----------------------------------
+Coordinator-side tlog (the session's vehicle.tlog)
+--------------------------------------------------
 The FC already streams state to us and we were dropping all of it. The coordinator is
 **MAV2** (MAVLink channels are assigned in SERIALn order over the MAVLink ports:
 SERIAL0 USB, SERIAL4 coordinator, SERIAL6 ELRS, SERIAL9 OTG), and MAV2 has EXT_STAT,
@@ -70,7 +71,7 @@ instead. Reasons to prefer every frame over a curated projection:
 
 The timestamp is wall clock, for tool compatibility -- which means it inherits the
 coordinator's untrustworthy wall clock (see below and docs/flight-data-interpretation.md).
-COORD_TIMESYNC_LOG remains the bridge: it pairs realtime with CLOCK_MONOTONIC and the
+timesync.jsonl remains the bridge: it pairs realtime with CLOCK_MONOTONIC and the
 FC's own clock, and that pairing is *computed*, not received, so it cannot be recovered
 from the tlog.
 
@@ -387,8 +388,8 @@ def session_dir(root):
     instead, which is what made them look like append-only streams that could not be
     collected with the session they belong to (#386).
 
-    The node is the HOST's name: ours in here is an ephemeral docker id, so the stack
-    bind-mounts /etc/hostname the way it does for vio-tracker and campod-camera.
+    The node is the HOST's name: ours in here is the container's id, so the unit
+    bind-mounts /etc/hostname at /etc/host-hostname, as campod-camera's does.
     """
     node = read_line("/etc/host-hostname") or socket.gethostname()
     boot = read_line("/proc/sys/kernel/random/boot_id")
