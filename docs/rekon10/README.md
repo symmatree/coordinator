@@ -61,7 +61,7 @@ this directory: [`docs/time-base.md`](../time-base.md), [`docs/campod.md`](../ca
 | Mapping pipeline (PPK interpolation, ODM, rolling-shutter correction) | [mapping.md](mapping.md) |
 | Central hub, power, pod harness | [central-hub.md](central-hub.md) |
 | Coordinator HAT (design in progress: on-board DS3234, PPS fan-out, header breakouts) | [coordinator-hat.md](coordinator-hat.md) |
-| KiCad projects and their Mouser orders: the HAT, the campod header board, and the scripts that generate them | [coordinator-hat/](coordinator-hat/README.md), [campod-header/](campod-header/README.md), [pcb-generators/](pcb-generators/README.md) |
+| KiCad projects and their Mouser orders: the HAT, the campod header board, the FC breakout, and the scripts that generate them | [coordinator-hat/](coordinator-hat/README.md), [campod-header/](campod-header/README.md), [fc-breakout/](fc-breakout/README.md), [pcb-generators/](pcb-generators/README.md) |
 | FLIR Blackfly S BFS-U3-244S8M-C: sensor, lens, GPIO, power, trigger | [flir-blackfly-s.md](flir-blackfly-s.md) |
 | blackfly pod (the FLIR on a Radxa Zero 3W): wiring, power, image, network, stack | [blackfly.md](../blackfly.md) |
 | Flight platform (as-built hardware, wiring, stack recipe) | [flight-platform.md](flight-platform.md) |
