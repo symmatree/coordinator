@@ -88,9 +88,24 @@ flight), `GPS1_POS_Z` -0.225, the `MAV3` stream rates, roll/pitch autotune of 11
 AutoTune, the TFS20-L rangefinder (off the vehicle, so arming fails "Rangefinder 1: Not
 Detected" until it is fitted). Mission Planner over ELRS rewrites the `MAV3` rates.
 
+**Packages come from the image; no play runs apt** (coordinator#822, dotfiles-symm#122).
+`build-image.sh` runs `apt-get full-upgrade` at build and masks the maintenance timers. Seth
+updates a device in place by hand when he wants to: stop the stack, remount `/usr` rw, apt
+(dotfiles-symm `pi-image/README.md`). Devices provisioned before coordinator#822 had the
+Raspberry Pi archive removed from apt's sources, so a hand upgrade on one misses Pi kernel and
+firmware until it is reflashed. The next converge rewrites `chrony.conf` and `collectd.conf`
+(comment changes) and restarts chronyd and collectd.
+
+**The blackfly image does not build:** the pinned Armbian base download failed
+(dotfiles-symm#123, which also covers moving to a current Armbian).
+
+**The docs in this lane were brought up to the tree on 12-02** (coordinator#813-#819).
+The VIO-only docs (`vio-*`, `ardupilot-vio`, `bench-*`, `calibration.md`) were left as they
+are and still describe compose and `coord start vio-*`; coordinator#313 keeps them until
+the upgrade/replace/abandon call.
+
 **Open, not decided:** coordinator#801 (run the fleet over the bus); IMU temperature
-calibration (described to Seth on 12-01); the FC's old logs left on its card; `pod-bus.md`
-says a 60 s MQTT keepalive where pod-link sets 10 s.
+calibration (described to Seth on 12-01); the FC's old logs left on its card.
 
 ## What must not be dropped
 
@@ -107,7 +122,8 @@ to a device quiesces it first, listings included. Read state off the bus.
 cannot capture and stops answering. Read `data_free_bytes` before theorising.
 
 **collectd answers most questions about a past boot.** `/var/log/collectd/<boot-id>/<node>/`,
-10 s raw counters, about 7 boots kept, written with nobody touching the device.
+7 s raw counters, kept until the boot's session is deleted (it rides in the session bundle),
+written with nobody touching the device.
 
 **chrony's reference is the RTC chip, never UTC.** A UTC reference drifts from the pulse at
 the chip's 2 ppm until chrony discards every pulse, silently, after about two days.
