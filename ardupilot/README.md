@@ -2,7 +2,7 @@
 
 Flight-controller configuration for the **rekon10** airframe, concentrated in the
 coordinator repo alongside the code that supports it. Board **TBS_LUCID_H7**,
-firmware **ArduCopter 4.7.2**.
+firmware **ArduCopter 4.7.3**.
 
 The fragments in `inputs/` are the source we maintain: small per-subsystem files we edit
 and **apply to the FC**. `rekon10-methodi.param` is the last full dump off the FC -- the
@@ -15,6 +15,7 @@ ground truth `verify.py` checks the fragments against. Hardware/build narrative 
 |------|------------|
 | `rekon10-methodi.param` | **Ground truth** -- the last full parameter dump exported from the FC (Mission Planner *Write Params* -> *Save to File*). Do not hand-edit; replace wholesale with a fresh export. |
 | `inputs/*.param` | **The maintained config** -- one commented `.param` per device/subsystem, named for what it holds, applied to the FC. Inspired by the ArduPilot Methodic Configurator. |
+| `ardupilot-sys/` | The FC's `@SYS` files (threads, UARTs, DMA, timers, flash and storage images), captured right after the current firmware was flashed. |
 | `verify.py` | Round-trip check: every fragment value matches the export (see [Verifying](#verifying)). |
 | `gen_defaults_sitl.py` | Dumps a firmware version's code-defaults from SITL -- used on a firmware bump to tell "the default changed" from "our value changed." |
 | `*.waypoints` | Missions, QGC WPL 110 as Mission Planner saves them. Loaded with `coord fc-mission push` (see [Loading a mission](#loading-a-mission)). |

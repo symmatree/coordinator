@@ -2,13 +2,13 @@
 #
 # These are AUTOTUNE RESULTS (not defaults). Roll and pitch, with their accel limits, are
 # the 2026-11-29 retune on the rebuilt airframe (new ESC and motors, coordinator#782). Yaw
-# is from the 2026-06-13..16 flights; the "Tuning" log in ardupilot.md has the per-axis
+# is from the 2026-06-13..16 flights; the build log's "Tuning flights" entry has the per-axis
 # before/after for those.
 #   provenance: 2f39366 (yaw); coordinator#782 (roll, pitch)
 #
 # Angle-P is well above the 4.5 floor on all axes (quality tracks ANG_P). Pitch
 #   gains < roll, attributed to fore/aft weight imbalance (persistent ~22% fore/aft
-#   RPM split, #169).  [ardupilot.md tuning notes; #169]
+#   RPM split, #169).  [build log tuning notes; #169]
 #
 # --- Angle P ---
 ATC_ANG_RLL_P,13.94845

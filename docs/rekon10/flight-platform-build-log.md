@@ -274,6 +274,138 @@ Current interpretation: RF link quality had improved earlier (including better d
 
 **Longer log narrative:** Detailed **PreArm chain**, plots, and verdict for first-flight analysis stay in this build log unless moved to a dedicated runbook later.
 
+### Tuning flights (2026-05-29 to 2026-06-16)
+
+HQProp 3-bladed props were fine with the default tune, the only downside was a "chirp" on certain attitude changes. This is the 5/29 6pm flight.
+
+Airscrew 2-bladed props showed substantial oscillation in stabilize mode, visible and audible. This is the 5/31 morning flight.
+
+Reverting INS filter settings to [this commit](https://github.com/symmatree/fables/commit/7553a7698d2c789b8b7906041552deec3c3070be) got me back to slightly chirpy flight, still with the two-bladed prop. This is the 5/31 afternoon flight.
+
+----
+
+Subsequent 2-bladed flight lost control and crashed; follow-up (perhaps with
+loose prop) spin in flat circles until it completely augured in and broke a
+2-bladed prop, so we're back to the 3-bladed HQProp ones again.
+
+----
+
+26-06-08
+
+Steady hover flight, althold and loiter:
+
+* Checked RATE outputs for oscillation per [methodic](https://ardupilot.github.io/MethodicConfigurator/TUNING_GUIDE_ArduCopter.html#711-check-for-motor-output-oscillation)
+* Ditto the RATE Des (desired) no visible oscillations
+* The ESC RPM values are pretty clean, they hunt up and down a little but it doesn't look like oscillation as such.
+* Motor temps seem fine; starting around 35 degrees and slowly going up to 50C (122F)
+* One weird thing: two motors are about 5300 RPM and two are at maybe 6100. I suspect this is fore/aft imbalance forcing uneven speeds to stay level.
+* PM group: Zero long loops, rock solid at 400 Hz main loop rate.
+* VIBE: VibeX is 3-6, VibeY is 2-5. VibeZ is 3-6 except a big spike at touchdown during landing. The guidance from [methodic docs](https://ardupilot.github.io/MethodicConfigurator/TUNING_GUIDE_ArduCopter.html#81-notch-filter-calibration) is
+
+> According to common ArduPilot forum knowledge, and quoting @xfacta:
+> Vibrations over 30 are very bad
+> Vibrations over 20 are causing issues even if you don’t know it yet
+> Vibrations over 15 are in a grey area - it could go either way - check clipping, it must be zero
+> Vibrations below 10 are good
+
+![initial results](init-260608-notch.png)
+
+> Use as little notch filter bandwidth and attenuation as possible. Noise levels below -50dB are considered good enough. Do not use notch filters to reduce noise below that level as it introduces unwanted signal lag.
+
+So we start below 50 dB except for a couple of spikes, and after filtering we are substantially below. We could probably drop the second set of notches and only do the primary harmonic but maybe not. Anyway our out of the box filter
+on first and second harmonic does just fine.
+
+#### Single Notch, Loop rate
+
+Switching to a single notch but increasing to evaluate a loop rate (updating the notch at 400 Hz rather than at 200 Hz or something) is still really nice and hopefully lower latency. It held up with some control twitches - at roughly the same total energy input, but twitching the loiter target back and forth horizontally, and commanding a flat spin. Gemini argues for a vertical climb test to get the RPM up into the 15k range where the primary motor harmonic would overlap with its guess of a 250 Hz and 310 Hz frame resonance (based on the higher motor harmonics being smeared out somewhat below and above their natural rates).
+
+![Vibration from accel](1-notch-vibe.png)
+
+Very low; under 10 was simply "good" with no further comment, versus nuanced descriptions above that.
+
+![Rates](1-notch-rates.png)
+
+No oscillation visible in the rates, you can clearly see my commanded twitches in the second half of the flight.
+
+![RPM](1-notch-rpm.png)
+
+Still a systemic gap between (0, 1) and (2, 3) which I think is just an off-center weight fore and aft.
+
+
+-----
+
+QuickTune pass one. Strictly reduced a few values from the initials.
+Checked in as commit 27edae822d4aea576cf6c345b62af4b5aa400256. Was a pretty
+still day but the failure mode from not enough wind is supposed to be too aggressive a tuning not too cautious a one, so I think this is reasonably clean. I suspect what happened is that it tried to increase each one, decided it was a failure, and dropped by the target percentage which ended up slightly below where it started. which I'm fine with.
+
+Note that it didn't really "do" anything, basically just hovered there, whined a little, and moved on with updates in Messages.
+
+----
+
+Autotune cycle 1:
+
+#### Roll
+
+Tests:
+
+* The resulting ATC_ANG_RLL_P parameter value is smaller than 4.5
+* The resulting ATC_RAT_RLL_D parameter value is equal to the AUTOTUNE_MIN_D parameter value (AUTOTUNE_MID_D = 0.0005)
+
+Results
+
+* ATC_ANG_RLL_P,18.37906 (up from 4.5)
+* ATC_RAT_RLL_D,0.004112592 (up from 0.0031)
+* ATC_RAT_RLL_I,0.08487533 (down from 0.101)
+* ATC_RAT_RLL_P,0.08487533 (down from 0.101)
+* ATC_ACCEL_R_MAX,127035.2 up from 116700
+
+Both Roll checks pass, D is 10x the min value, no reason to disbelieve this.
+
+
+----
+
+#### Vertical bounce
+
+I refuse to call it a "punchout". Attempted settings:
+max v accel to 2.5 m/s2 and max speed at 10 m/s, so it would wind up to full throttle.
+Over 12s it climbed from 1m to 78.5m, average speed of 6.45 m/s.
+Throttle rose from 0.12 to a peak of 0.35 about halfway through the climb, then I backed out of it then rolled back in to a second peak of 0.31. Last 18m or so of climb were after the throttle was dropping quickly toward idle.
+
+![Vertical bounce graphs](260613-vertical-bounce.png)
+
+Over just that climb period, the motor fundamental frequency rose to peaks of ~154 Hz and then 148 Hz on the second lower spike, from a hover at about 100 Hz. Notch tracks the noise really nicely. The second harmonics are visible but dimmer. It seems like there's more distributed noise until the throttle starts to climb, then it converges on a few sharper lines.
+
+VibeX got up to 15 a few times but no clipping.
+
+Limited to just the climb period where the rising throttle swept the fundamental frequency up 50 Hz, post-filter noise highest peak is -75 dB, oddly for the Y channel in particular. So even during this aggressive climb it was still at quite desirably low levels of noise.
+
+#### Pitch tuning
+
+I completed this but switched modes before landing, which seems to have lost it. I could recover
+it from the logs I think, or I'll just re-run in the still air tomorrow morning if it doesn't rain.
+
+Second iteration:
+
+* ATC_ACCEL_P_MAX,138192.4 from 116700
+* ATC_ANG_PIT_P,23.45685 from 4.5
+* ATC_RAT_PIT_D,0.004828416 up slightly from 0.0035
+* ATC_RAT_PIT_I,0.04900767 down from 0.10125
+* ATC_RAT_PIT_P,0.04900767 down from 0.10125
+
+This sets off none of their red flags in [the section](https://ardupilot.github.io/MethodicConfigurator/TUNING_GUIDE_ArduCopter.html#952-pitch-axis-autotune). They say the quality of the tune is proportional to the ATC_ANG_RLL_P, ATC_ANG_PIT_P, and ATC_ANG_YAW_P parameters for their respective axis and that's the 23.4, so I won't worry that RAT I and P are less than for roll. This could also just reflect that it's much easier to roll than to pitch, just from the weight distribution.
+
+---
+
+#### Yaw tuning
+
+ATC_ANG_YAW_P is barely over their 4.5 cap but I'm okay with that. other values tightened up.
+
+probably should rerun but not now. I ran YawD for giggles, it also set some values.
+
+#### Retune and overall
+
+It all seems fine? final values aren't the defaults and aren't on the limits for all of them, so nominally it converged. I'm not sure that the "raise X% until oscillation and then drop Y%" doesn't produce a systematic drift if you repeat it, but that's fine.
+
 ### VIO bench flights (2026-06-29): two hops with the coordinator `bench` profile; end-of-flight power limit
 
 **Setup:** First flights with the **coordinator** running the **`bench` VIO profile** (**vio-tracker** + **vio-estimator** / `vins_fusion`) alongside the FC. The bench **pose tap** -- presently only a **copy-paste block** in the coordinator `bench-estimator.md`, used here as a **standalone recorder** -- was copied to disk and **piped to a log file**, capturing the VINS **`/tmp/chobits_server`** pose stream (`float[10]`: quat **wxyz** + pos **xyz** + vel **xyz**). By eye the **positions moved and held** plausibly, but as **raw numbers** there was **no way to judge scale or direction** without the FC/GPS trajectory to align against (coordinator issues **#30** recorder, **#31** post-flight pull).
@@ -466,8 +598,9 @@ and the parameters survived. The board flew the same day. The same image written
 image, with no parameter change, cleared it, so the working theory is that the flash contents
 had changed. Cause not established. Two earlier flash-shaped events on this chip: the
 2026-09-27 parameter wipe above, and the flash error the FC reported at every startup that the
-4.7.0 to 4.7.2 upgrade on 2026-10-24 was the fix for (`ardupilot/ardupilot-4.7.2-sys/` is the
-`@SYS` export taken right after that upgrade).
+4.7.0 to 4.7.2 upgrade on 2026-10-24 was the fix for
+([`ardupilot/ardupilot-4.7.2-sys/`](https://github.com/symmatree/coordinator/tree/852c8d8/ardupilot/ardupilot-4.7.2-sys)
+is the `@SYS` export taken right after that upgrade).
 
 **For next time.**
 
