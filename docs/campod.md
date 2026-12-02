@@ -189,8 +189,9 @@ KiCad project is [rekon10/campod-header/](rekon10/campod-header/README.md). The
 - **Serial console:** no port. The header pins are left proud through the board, and a 3-pin
   Dupont clips onto 6, 8 and 10.
 
-It covers the 40-pin and 20 mm of the Zero's 30 mm depth toward the ports, not the whole Zero,
-with the connectors along that edge. Through-hole on the 2.54 mm grid, soldered directly onto the
+It runs the Zero's full length and 20 mm of its 30 mm depth from the header edge toward the
+ports, with the connectors along that edge. It covers the two mounting holes on the header edge,
+so it is held at two points rather than resonating off one standoff. Through-hole on the 2.54 mm grid, soldered directly onto the
 male headers already on the Zeros.
 
 ##### Pi connection refinements

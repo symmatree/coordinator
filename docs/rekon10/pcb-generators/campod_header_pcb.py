@@ -31,8 +31,9 @@ board = pcbnew.BOARD()
 board.SetCopperLayerCount(2)
 mm = pcbnew.FromMM
 # Zero coordinates: header centred between the top mounting holes (3.5 mm in), rows straddling
-# the hole line. The board spans the header and reaches 20 mm toward the port edge (Zero is 30).
-X0, X1, Y0, Y1 = 5.5, 59.5, 0.0, 20.0
+# the hole line. The board runs the Zero's full 65 mm length, so it covers the two mounting holes
+# on the header edge, and reaches 20 mm toward the port edge (Zero is 30).
+X0, X1, Y0, Y1 = 0.0, 65.0, 0.0, 20.0
 edge = pcbnew.PCB_SHAPE(board)
 edge.SetShape(pcbnew.SHAPE_T_RECT)
 edge.SetStart(pcbnew.VECTOR2I(mm(X0), mm(Y0)))
@@ -40,6 +41,12 @@ edge.SetEnd(pcbnew.VECTOR2I(mm(X1), mm(Y1)))
 edge.SetLayer(pcbnew.Edge_Cuts)
 edge.SetWidth(mm(0.1))
 board.Add(edge)
+for i, (x, y) in enumerate([(3.5, 3.5), (61.5, 3.5)]):
+    hole = pcbnew.FootprintLoad("/usr/share/kicad/footprints/MountingHole.pretty", "MountingHole_2.7mm_M2.5")
+    hole.SetReference(f"H{i+1}")
+    hole.Reference().SetVisible(False)
+    hole.SetPosition(pcbnew.VECTOR2I(mm(x), mm(y)))
+    board.Add(hole)
 nets = {}
 
 
