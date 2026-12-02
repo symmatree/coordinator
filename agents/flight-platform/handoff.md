@@ -41,35 +41,56 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-11-30)
+## Where things stand (2026-12-02)
 
-**The vehicle is rebuilt after the 2026-11-07 crash.** New motors, slightly soft mounted; a
-replacement ESC on stock AM32 v2.22; the flight FC is the former backup, on Copter 4.7.3.
-IMU and compass recalibrated and roll and pitch autotuned on 2026-11-29 (coordinator#782,
-flight `2026-11-29-autotune`). Seth plans a flight on 2026-11-30.
+**The vehicle on the bench:** coordinator and four campods; cameras on ne, se and sw;
+accelerometers on sw only; no OAK; SH1106 off; blackfly waits for a bigger cheese plate.
+campod-nw's camera is disconnected: on 12-01 it probed over I2C (module ID read) but the CSI
+frontend timed out ("Camera frontend has timed out! ... connector"), and one ZIF on the pods
+is missing its retainer. Seth is handling the connectors.
 
-**FC configuration in flight since then:**
-- The TFS20-L rangefinder (`rangefinder.param`) is applied (#776). With `RNGFND1_TYPE` set,
-  arming fails "Rangefinder 1: Not Detected" whenever the sensor is not on the bus. The EKF
-  uses it as its height source near the ground (`EK3_RNG_USE_HGT` 70), and terrain-frame
-  waypoints follow it (`WP_RFND_USE` 1).
-- SC engages AutoTune (`RC10_OPTION` 17, #780); Auto has no switch while that holds.
-- coordinator#785 (logging: `LOG_DISARMED` 3, `LOG_REPLAY` 0, so one log per flight) was
-  open at the time of writing.
-- The #782 export had `GPS1_POS_Z` -0.125 against the fragment's -0.225 (#778, the taller
-  mast) and every `MAV3_*` stream rate at 4 against the fragment's 1/0: Mission Planner over
-  ELRS sets and saves those, as `rc-modes.param` records. Seth said he would apply #778.
+**The bench cycle is in good shape** (`bench-20261202-radio-closed-2`, 17 min): three
+cameras paired at a median 25-33 us, max about 60 us; 0 accel samples dropped; 0 chip writes.
+What changed to get there:
+- campod-se is the sync leader (#793); the cycle skips a campod that detected nothing.
+- fleet-control reaches the campods through the coordinator over the gadget link (`via` in
+  tiles `fleet-control/inventory.json`, #800, tiles#999). A converge opens a `via` pod's
+  radio first; the cycle closes them after the reboot and waits for `radio: closed` (#808).
+  Closing never worked before #810 (pod-link sent `Properties.Set` as `ssb`). Radios stay
+  closed after a cycle: NetworkManager keeps the setting, the broker does not.
+- Collect runs at about 4.5 MB/s per pod, three at once, through the coordinator, with or
+  without pod WiFi. That is probably the coordinator's own link; Seth is considering Ethernet.
+- campod-accel fsyncs every 10 s while writing, at disarm and at close (#795), with a 4096-batch
+  pool (#799). At 256 the pool ran out at every fsync; at 4096, 0 drops in three runs.
 
-**The payload is reassembled (2026-11-29):** coordinator and all four campods; accelerometers
-on campod-sw only; no OAK aboard; blackfly waits for a bigger cheese plate; the coordinator's
-SH1106 left off (unresponsive after the crash).
-- campod-nw and campod-sw report `libcamera reports NO cameras` -- ribbons to reseat, then a
-  reboot to re-probe. campod-sw is the sync leader (`CAMPOD_SYNC_LEADER`), so ne and se have
-  nothing to sync to until it has a camera, and `harness/bench_cycle.py` waits on all four
-  campods' `ready`.
-- The coordinator's DS3234 came up with OSF set and its time lost after a power-off, while
-  the 1 Hz kept running; the FC's GPS time set it again through `coord-rtc-feed`. Whether
-  the backup supply holds the chip is flight-hardware's question.
+**Time:**
+- coord-rtc corrects the chip from the FC only when |chip - FC| > 1 s + 0.002 x FC uptime
+  (#806; the router now writes the FC's uptime into the time file). Seth's requirement: agree
+  with the FC to the second, do not follow its crystal. Every write is a journal line, and
+  `analysis/time-sync.ipynb` tabulates them per session (#807).
+- At the old 0.1 s threshold the chip was rewritten 10 and 14 times in the two bench runs
+  whose camera sync went bad (median 243-366 us) and 0 times in the good ones. Correlation,
+  four runs; sync has been good in every run since #806.
+- This FC (fitted 2026-11-23) runs +1684 ppm against GPS (fc-log-34) and +1772 against the
+  pulse; the previous board ran -148 to -329 ppm against GPS. Its reported UTC stayed a fixed
+  offset from its boot clock in every log, GPS fix or not; AP_RTC refusing a backwards step
+  would explain that, not confirmed.
+- The DS3234 lost 41 s across the 12-01 power-off (backup supply: flight-hardware's).
+- Unexplained: on the 12-01 morning boot the feed's chip writes landed +160 ms late from 714 s
+  to 1106 s of uptime, steady to a millisecond, then went back to +0.4 ms. Nothing in the
+  journal lines up with either edge.
+
+**pod-link reports the card's read/write rate and load** (`card_read_bytes_per_s`, ...,
+#803), so a stop's settle should be visible from `GET /pods`. Not yet watched across a stop.
+
+**FC configuration on the FC** (export #792): `LOG_DISARMED` 3, `LOG_REPLAY` 0 (one log per
+flight), `GPS1_POS_Z` -0.225, the `MAV3` stream rates, roll/pitch autotune of 11-29, SC =
+AutoTune, the TFS20-L rangefinder (off the vehicle, so arming fails "Rangefinder 1: Not
+Detected" until it is fitted). Mission Planner over ELRS rewrites the `MAV3` rates.
+
+**Open, not decided:** coordinator#801 (run the fleet over the bus); IMU temperature
+calibration (described to Seth on 12-01); the FC's old logs left on its card; `pod-bus.md`
+says a 60 s MQTT keepalive where pod-link sets 10 s.
 
 ## What must not be dropped
 
