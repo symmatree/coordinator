@@ -691,11 +691,9 @@ func reconcile(c config, h *host, want *wanted) *podStatus {
 			}
 		}
 		if w["stack"] == stackRunning {
-			// NOT reconciled. Starting the stack means `docker compose up`, and
-			// invoking the docker CLI faults in ~71 MiB of mapped text on a 417 MiB
-			// board with no swap. Coming up is what starts the stack -- the boot
-			// unit's ExecStart is unconditional (#256) -- and on this vehicle that
-			// happens by the power plug, several times a session.
+			// NOT reconciled. Boot is what starts the stack -- its target is
+			// WantedBy=multi-user.target -- and on this vehicle that happens by the
+			// power plug, several times a session.
 			_ = n
 		}
 	case "":

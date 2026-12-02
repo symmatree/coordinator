@@ -6,13 +6,11 @@ reading Go: the ground platform's side of this is publishing to these topics ins
 of opening an ssh session.
 
 Implements the control-surface half of
-[#25](https://github.com/symmatree/coordinator/issues/25), whose transport was left
-open between MAVLink and an HTTP/gRPC pod API. **It is MQTT**, decided by
-[#439](https://github.com/symmatree/coordinator/pull/439) shipping capture intent on
-it, and extended here. The broker is `mochi-mqtt` on the coordinator -- the same
-implementation the cluster runs (`tales/tanka/environments/mochi-mqtt`), so
-federating this bus upward later is two instances of one thing rather than a
-translation.
+[coordinator#25](https://github.com/symmatree/coordinator/issues/25). The transport is MQTT.
+The broker is `mochi-mqtt` on the coordinator
+([`stacks/coordinator/mochi-mqtt.container`](../stacks/coordinator/mochi-mqtt.container), the
+upstream `mochimqtt/server` image, configured by `mochi-config.yaml` beside it). The client on
+every device is `pod-link` ([`containers/pod-link/`](../containers/pod-link/)).
 
 ## What it is for
 
@@ -28,7 +26,7 @@ measures 2.1-22.0 s with capture running against 136-223 ms without.
 ### The control plane is not the payload
 
 `<role>-stack.target` is the **collection payload**: on a campod the camera and the
-accel reader, on the coordinator the MAVLink router and the display. `pod-link`, and the
+accel reader, on the coordinator the MAVLink router, oak-capture and the display. `pod-link`, and the
 broker it speaks to on the coordinator, are deliberately **not** `PartOf` it, and are
 started from `multi-user.target` instead.
 
@@ -84,15 +82,9 @@ logged in:**
 Against the campod's 414.8 MiB `MemTotal`, of which about 300 MiB cannot be reclaimed under
 any pressure, leaving ~162 MiB of page cache and ~29 MiB free as the only slack there is.
 
-**There was an x86-64 column here and it has been removed, because it could not answer
-either question.** RSS is a function of memory pressure, and on a notebook with gigabytes
-free nothing was reclaiming, so the figure it produced was not a prediction of the figure
-on a 414 MiB board -- the two landing close together is not the x86 number having held.
-Worse, it reported **0 major faults** as evidence of the property this section says it cares
-about most, from a measurement where nothing was evicting anything and a non-zero result was
-structurally impossible. Hardware returned 31. What the x86 run was legitimately good for
-was checking that `selfCost()` reads the right `/proc` fields and that the status document
-carries them, which is a test of the code and belongs with the tests.
+Only a measurement on the board answers this: RSS is a function of memory pressure, and on a
+machine with memory to spare nothing evicts, so major faults read 0 there whatever the code
+does.
 
 `self_major_faults` is the load-bearing one. It counts pages this process had to read back
 off the card. A count that is non-zero and growing is pod-link being paged out between
@@ -102,35 +94,39 @@ there.
 
 **It is not zero on hardware.** campod-se read **31 rising to 36 across about seventeen
 minutes**, and the coordinator 7. Five faults in seventeen minutes is slow growth rather
-than a startup cost that has settled -- an earlier reading of the same window was reported
-as stable and that was wrong. What this does NOT yet have is an hour of a box doing real
-work, which is the window that would say whether the rate holds, decays, or climbs under
-capture load. Until then: non-zero, slowly growing, unexplained.
+than a startup cost that has settled: non-zero, slowly growing, unexplained.
 
 What is done to keep it there. **The order is reasoning, not measurement** -- nothing here
 was measured with and without, so read it as the list of what was done rather than as a
 ranking that has been tested:
 
-1. **Few wake-ups.** The status period defaults to **60 s** and is itself a desired state
-   (`desired/status_period`, in seconds) -- fast while somebody is watching at a bench,
-   slow or unasked-for in flight. The MQTT keepalive is 60 s rather than 10 s for the same
-   reason: a keepalive is a wake-up that says nothing.
+1. **Few wake-ups.** The status period is `POD_LINK_STATUS_PERIOD_S` (60 s in the code; every
+   quadlet sets 5 s) and is itself a desired state (`desired/status_period`, in seconds). The
+   MQTT keepalive is 10 s.
 2. **Nothing walks `/proc` periodically.** The container-init count is taken only when a
    `desired/stack` exists.
 3. `GOMAXPROCS(1)` and a 32 MiB soft memory limit, so the Go runtime holds no more
    scheduler structures, thread stacks or heap than this work needs.
-4. **No docker on a campod.** `POD_LINK_DOCKER_SOCKET` is empty there; per-service control
-   lives on the coordinator, which can afford the daemon.
 
-A periodic pass is therefore: two small tmpfs reads, `/proc/diskstats` and `/proc/loadavg`,
-a `statfs`, a `json.Marshal` and a QoS 0 publish. No card reads, no forks, no `/proc` walk.
+A periodic pass is therefore: the status files it passes through, NetworkManager's radio
+property over D-Bus, a tracking request to chronyd, `/proc/self/stat(m)`, `/proc/diskstats` and
+`/proc/loadavg`, a `statfs`, a `json.Marshal` and a QoS 0 publish. No forks and no `/proc` walk.
 
-## Everything is a desired state, except reboot
+## Everything is a desired state, except reboot and quiesce
 
-Controls are desired states, reconciled every pass, with one exception. Reboot is not
+Controls are desired states, reconciled every pass, with two exceptions. Reboot is not
 a state -- the device comes back in the state it left, so a *retained* reboot request
-would re-apply on every boot. It is therefore the one message published unretained,
-and a retained one is refused.
+would re-apply on every boot. Quiesce is an action for the same reason: retained, it would
+stop collection again on every boot. Both are published unretained, and a retained one is
+refused.
+
+**Quiesce** stops each unit in the device's `POD_LINK_COLLECTION_UNITS` (`StopUnit`), waits
+up to 45 s for them to be inactive, records the result as `last_quiesce_at_boot_s`,
+`last_quiesce_units` and `last_quiesce_error` in the status document, and publishes the
+status at once. Nothing reconciles collection back on; boot or a start of the units does.
+Fleet-control quiesces a node before every command it sends it (`quiesceNode` in
+`containers/fleet-control/src/bus.ts`), and takes as the answer the first non-retained status
+whose `last_quiesce_at_boot_s` is past the retained copy's.
 
 ## Topics
 
@@ -142,10 +138,11 @@ and a retained one is refused.
 | `rekon/pod/<node>/desired/status_period` | yes | seconds, e.g. `5` | anyone -> one device |
 | `rekon/pod/<node>/desired/service/<container>` | yes | `running` \| `stopped` | anyone -> one device |
 | `rekon/pod/<node>/reboot` | **no** | free text (a reason, logged) | anyone -> one pod |
+| `rekon/pod/<node>/quiesce` | **no** | free text (a reason, logged) | anyone -> one device |
 | `rekon/pod/<node>/status` | yes | the document below | pod -> anyone |
 
-`<node>` is the pod's own hostname (`campod-ne`, `-se`, `-sw`, `-nw`), read from the
-host's `/etc/hostname` rather than the container's, which is an ephemeral docker id.
+`<node>` is the device's own hostname (`campod-ne`, `-se`, `-sw`, `-nw`, `coordinator`), read
+from the host's `/etc/hostname` rather than the container's, which is the container id.
 
 Desired-state payloads are **bare words, not JSON**. One enum value does not need a
 wrapper, and `mosquitto_sub -t 'rekon/#' -v` at a bench stays readable.
@@ -153,15 +150,11 @@ wrapper, and `mosquitto_sub -t 'rekon/#' -v` at a bench stays readable.
 **Capture intent is the exception and takes either form.** Our publisher emits
 `{"capture":true,"reason":"armed"}`; a hand publish of `true` works too, and so does any
 JSON carrying a boolean `capture` whatever its whitespace or key order. It is parsed, not
-pattern-matched -- it used to be matched as the substring `"capture":true`, so a payload
-written with the ordinary space after the colon read as **false**, closed the gate, and
-said nothing. Diagnosed on campod-se 2026-10-07 only by comparing it against a topic that
-worked.
+pattern-matched.
 
 A payload that cannot be parsed means **paused**, and says so: in the log, and as
-`last_intent_error` in the status. The gate failing closed is deliberate
-([#439](https://github.com/symmatree/coordinator/pull/439)); the gate failing *silently*
-is what that bug cost.
+`last_intent_error` in the status. The gate fails closed
+([coordinator#439](https://github.com/symmatree/coordinator/pull/439)), and not silently.
 
 **Capture intent is fleet-wide; everything else is per device.** Capture intent is a
 property of the *vehicle* -- it armed, so every pod should be collecting -- while
@@ -175,7 +168,7 @@ role and reconciles the same way. See [On the coordinator](#on-the-coordinator).
 
 ## The status document
 
-Retained, republished every `POD_LINK_STATUS_PERIOD_S` (default 5 s), so a late
+Retained, republished every `POD_LINK_STATUS_PERIOD_S` (5 s in every quadlet), so a late
 subscriber -- a front panel that just booted, a ground screen on reconnect -- gets the
 whole current picture in one subscribe with nothing to assemble.
 
@@ -188,8 +181,7 @@ missing or lower-case letter. The clock is in it because libcamera's sync aligns
 clocks, so a camera on a pod whose chrony is on NTP alone reports synced while off its
 neighbours by as much as NTP is. It is combined by pod-link, which is the process holding
 the documents, so that the coordinator's front panel, the fleet-control table and the
-bench cycle read one field rather than each assembling their own -- which is how they came
-to disagree before #577. A document that will not parse, or no clock document, is not
+bench cycle read one field rather than each assembling their own. A document that will not parse, or no clock document, is not
 ready. Absent on a pod with no detected sensor, because a bare `true` there would assert
 something nobody measured.
 
@@ -203,8 +195,8 @@ something nobody measured.
   "stack": "running",
   "stack_inits": 2,
   "radio": "closed",
-  "services": {"campod_camera": "running"},
-  "desired": {"capture": "true", "radio": "closed", "service/campod_camera": "running"},
+  "services": {"campod-camera": "running"},
+  "desired": {"capture": "true", "radio": "closed", "service/campod-camera": "running"},
   "data_free_bytes": 12802234368,
   "ready": true,
   "camera": {
@@ -229,10 +221,9 @@ something nobody measured.
 ```
 
 **`stack` is `unknown` unless something asked about it.** Counting container inits
-means walking /proc, and in the normal case it buys nothing: this document existing
-proves pod-link is up, because pod-link is in the stack. Whether the *other* containers
-are alive is better answered by the `camera` and `accel` sections, which carry an
-advancing `as_of` plus a frame and a sample count and cost two small tmpfs reads. So the
+means walking /proc, and in the normal case it buys nothing: whether the stack's
+containers are alive is better answered by the `camera` and `accel` sections, which carry
+an advancing `as_of` plus a frame and a sample count and cost two small tmpfs reads. So the
 walk happens only when there is a `desired/stack` to reconcile against, and `stack_inits`
 is absent the rest of the time -- absent because nobody looked, not because anything
 failed.
@@ -269,8 +260,8 @@ See [flight-data-interpretation.md](flight-data-interpretation.md).
 "capturing" from "stopped at 412", and the consumer must not have to poll the pod to
 find out. Polling a capturing campod is the one thing that reliably breaks it.
 
-**`data_free_bytes`** is `f_bavail * f_frsize` on the captures mount. The card fills in
-about 4.2 hours and nothing caps it, and a full card does not present as a disk error:
+**`data_free_bytes`** is `f_bavail * f_frsize` on the captures mount. Nothing caps what
+capture writes, and a full card does not present as a disk error:
 it presents as a pod that cannot capture and stops answering. Worth reading before a
 flight rather than diagnosing after one.
 
@@ -299,15 +290,11 @@ A unit systemd does not know reports as `not-found` rather than as an error, so
 
 ### Why `stack: running` is not reconciled
 
-Starting the whole stack means `docker compose up`, which is the page-fault cost this
-process exists to avoid, and it is not the operation anybody actually wants: for normal
-operations the thing you express is that the stack *is* up, which is the default a
-power-up produces.
-
-The boot unit's `ExecStart` is unconditional
-([#256](https://github.com/symmatree/coordinator/issues/256)), so coming up **is**
-starting the stack -- and on this vehicle the power plug is how that happens, several
-times a session. `reboot` is the same edge for a box you are not standing next to.
+For normal operations the thing you express is that the stack *is* up, which is the
+default a power-up produces: `<role>-stack.target` is `WantedBy=multi-user.target`, so
+coming up **is** starting the stack -- and on this vehicle the power plug is how that
+happens, several times a session. `reboot` is the same edge for a box you are not standing
+next to.
 
 For one job rather than the whole stack, `service/<container>` starts as well as
 stops, which is what makes the log-pull workflow a round trip instead of a one-way one.
@@ -319,30 +306,30 @@ for:
 
 ```bash
 # Give up /dev/ttyAMA0 so `coord fc-log` can have it.
-mosquitto_pub -t rekon/pod/coordinator/desired/service/coordinator_mavlink -r -m stopped
+mosquitto_pub -t rekon/pod/coordinator/desired/service/coordinator-mavlink -r -m stopped
 # ... pull the log ...
-mosquitto_pub -t rekon/pod/coordinator/desired/service/coordinator_mavlink -r -m running
+mosquitto_pub -t rekon/pod/coordinator/desired/service/coordinator-mavlink -r -m running
 ```
 
-Per-service rather than whole-stack **because the broker is in that stack**: stopping
-everything would cut the path the instruction arrived on, and the whole point is to
-stop one job and leave the rest answering. Nothing prevents setting the coordinator's
-`desired/stack` to `stopped` -- it will do it, the broker goes with it, and a power
-cycle is the way back.
+That stops the router alone. A quiesce of the coordinator stops both of its collection units,
+`coordinator-mavlink` and `oak-capture`; the broker and pod-link are in neither the
+collection units nor the stack target, so a quiesce, `coord stop` and a converge leave the bus
+up.
 
 Its `capture` field reports the arm file it publishes from, which is what this box
-knows about capture. It has no `camera` or `accel` section: the tracker and the router
-write into the session rather than publishing status documents.
+knows about capture. Its `camera` section is oak-capture's status document
+(`/var/lib/coordinator/ipc/oak_capture_status`), absent while oak-capture is not running. It
+has no `accel` section.
 
 Its `fc` section is the router's FC-link file (`/var/lib/coordinator/ipc/fc_link`,
-#669): `last_heartbeat_mono_s`, the time of the last FC heartbeat in the same
+coordinator#669): `last_heartbeat_mono_s`, the time of the last FC heartbeat in the same
 seconds-since-boot as `as_of_boot_s` (`null` until the first one), a `heartbeats` count,
 and the `boot_id` it was written in. pod-link passes it through only when that boot id is
 this boot's, because the file is on the card and outlives the boot whose clock it is in.
 `as_of_boot_s - fc.last_heartbeat_mono_s` is how long the FC has been silent; the front
 panel shows `NO FC` past 3 s. Absent means the router has not run this boot.
 `bad_data` and `bad_bytes` count what arrived on the serial link that did not parse as a
-MAVLink frame, since the router started (#430); those bytes are not in `vehicle.tlog`.
+MAVLink frame, since the router started (coordinator#430); those bytes are not in `vehicle.tlog`.
 
 Its `rtc` section is what `coord-rtc feed` last read off the DS3234
 (`/var/lib/coordinator/ipc/rtc_status`), rewritten every feed pass whether or not the
@@ -390,7 +377,7 @@ evidenced than the ssh one.
   owns. This bus carries that state; it does not get a second opinion about it.
   (Mechanically it could not work anyway: the publisher recomputes intent from the arm
   file every 2 s, so a hand-published intent is overwritten within one tick.)
-- **No authentication.** `allow_all`, matching the cluster's config. The radio is off in
+- **No authentication.** `allow_all`. The radio is off in
   flight and the only route to the broker is the gadget segment, so the network layer
   already answers the question an auth hook would ask.
 - **No persistence on the broker, and that is the right amount of durability.** There is
@@ -408,8 +395,13 @@ evidenced than the ssh one.
 
 ## Driving it by hand
 
+Fleet-control publishes these for its routes
+([containers/fleet-control/README.md](../containers/fleet-control/README.md)). By hand, any
+MQTT client that reaches the broker will do; the pods reach it at `tcp://10.55.0.1:1883`, and
+no device image installs the mosquitto clients shown here.
+
 ```bash
-# On the coordinator, where the broker is. -r so the value survives a pod reconnect.
+# -r so the value survives a pod reconnect.
 mosquitto_sub -t 'rekon/#' -v                                     # including retained
 mosquitto_pub -t rekon/pod/campod-sw/desired/radio -r -m open
 mosquitto_pub -t rekon/pod/campod-sw/desired/stack -r -m stopped
@@ -431,15 +423,17 @@ path: arm file, publisher, broker, subscriber, capture flag. It covers retained
 delivery to a late subscriber and per-device addressing, both of which are broker
 behaviour and could not be asserted against a mock.
 
-`service_test.go` serves the Docker API over a real unix socket, so the start/stop
-round trip and the 304-is-success case are exercised rather than stubbed.
+`service_test.go` checks unit-name resolution and the mapping of systemd's states onto
+`running`/`stopped`. `radio_test.go` drives the radio verb against a private `dbus-daemon`,
+and skips where none is installed.
 
-Both run at image build time under `-race`, so a wire-level regression fails the build.
+The image build runs `go vet` and `go test -race` over the package, so a wire-level
+regression fails the build.
 
 ## Related
 
-- [#25](https://github.com/symmatree/coordinator/issues/25) -- the control API this implements
-- [#434](https://github.com/symmatree/coordinator/issues/434) -- warm up, hold ready, start on command
+- [coordinator#25](https://github.com/symmatree/coordinator/issues/25) -- the control API this implements
+- [coordinator#434](https://github.com/symmatree/coordinator/issues/434) -- warm up, hold ready, start on command
 - [deployment-model.md](deployment-model.md) -- "easy to change is two channels"; this is the first
 - [coordinator-network.md](coordinator-network.md) -- the gadget link this rides on, and closed-network as the operating state
 - [flight-data-interpretation.md](flight-data-interpretation.md) -- why no document here carries a wall clock

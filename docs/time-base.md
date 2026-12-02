@@ -3,13 +3,13 @@
 How the campods and the coordinator agree on when something happened, and what that
 agreement is and is not. The hardware that distributes the signal is
 [rekon10/central-hub.md](rekon10/central-hub.md) under "PPS"; this is what the software
-does with it. Open work is [#11](https://github.com/symmatree/coordinator/issues/11).
+does with it.
 
 ## What it is for
 
 Three things, in the operator's order of priority:
 
-1. **Images start at the same time** across the eight horizontal-ring cameras.
+1. **Images start at the same time** across the four campods' cameras.
 2. **Know where the vehicle was** when they did -- ideally at that instant, at minimum a
    pose either side of it.
 3. **Place an image in time** well enough to use SfM refined against the FC trajectory
@@ -312,16 +312,10 @@ The FC takes a buffered copy on servo pad **S12**, bound as a camera feedback in
 every edge lands in the dataflash with a hardware-captured timestamp beside the EKF state
 at that instant. That is what ties a capture to a pose, and it does not go through UTC.
 
-**Status, 2026-10-28:** no flight log to date has a `CAM` row. The firmware arms the
-feedback pin only inside `take_picture()`, and nothing had ever called it; the fix is a
-one-shot Lua script on the FC card, `ardupilot/scripts/pps-feedback-arm.lua`, and the
-first log after it is deployed is the first test of the wire itself. Mechanism in
+`pps-feedback.param` binds S12 (`CAM1_FEEDBAK_PIN` 61), and
+`ardupilot/scripts/pps-feedback-arm.lua` on the FC card arms the pin, which the firmware
+otherwise arms only inside `take_picture()`. Mechanism:
 [rekon10/ardupilot.md](rekon10/ardupilot.md), "Camera feedback pin".
-
-**Status, 2026-11-07:** the leg is soldered to S12, and the configuration had pointed at S11
-(an empty pad). With the script deployed, the 2026-10-30 logs and the mLRS telemetry since
-2026-11-02 show the handler armed (TRIG) and no edges, except one CAMERA_FEEDBACK at
-2026-11-03 01:48:13Z. `pps-feedback.param` now names S12 (`CAM1_FEEDBAK_PIN` 61).
 
 Which pad, why it is free and what else could take it:
 [rekon10/flight-platform.md](rekon10/flight-platform.md). The parameters and what each
@@ -398,9 +392,7 @@ reflashed. Two readings, a chrony restart apart:
 So the lock is routine rather than a one-off, and it survives a reboot: the boot unit
 configures the chip unattended and chrony selects PPS without intervention. The pods are
 chrony clients of the coordinator over the gadget link -- stratum 2, 15.2 us slow and 16.9
-us fast, RMS 31 and 26 us, reach 377 on both. Their own PPS refclock was absent from the
-rendered config until coordinator#495 deleted the flag gating it, so no pod figure on the
-fraction exists yet.
+us fast, RMS 31 and 26 us, reach 377 on both.
 
 Capture-side pairing is flight-platform's measurement rather than this layer's: at
 `buffer_count=4` all 249 shared seconds pair within 52 us, against a median -76.7 ms at
@@ -443,16 +435,15 @@ Look at it first.
 - **Edge slope.** Every figure in the hardware doc is computed from worst-case datasheet
   capacitance. The falling edge is the one worth characterising, since it is the one
   timestamped.
-- **Whether the shutters actually fire together.** libcamera's `rpi.SyncMode` is wired but
-  its control surface is unverified and the default is `off`. The sharpest available
-  instrument is a bright LED on a short, sharp edge: the scan-line position of the flash
-  gives simultaneity, and its band width against a known illumination time gives the
-  sensor's per-row readout -- which would also settle the "~26 ms, needs confirmation"
-  figure in [campod.md](campod.md).
+- **Whether the shutters actually fire together.** The campods run libcamera's software
+  sync with campod-se pacing (`CAMPOD_SYNC_LEADER` in
+  `stacks/campod/campod-camera.container`). The sharpest available instrument is a bright
+  LED on a short, sharp edge: the scan-line position of the flash gives simultaneity, and
+  its band width against a known illumination time gives the sensor's per-row readout,
+  against the 68.1 ms in [campod.md](campod.md), "Rolling shutter".
 
 ## Related
 
-- [coordinator#11](https://github.com/symmatree/coordinator/issues/11) -- what is still to do
 - [rekon10/central-hub.md](rekon10/central-hub.md) -- the board, the fan-out, which edge
 - [campod.md](campod.md), [flight-data-layout.md](flight-data-layout.md)
 - `device-sw/cli/coord-rtc`, `host/ansible/roles/chrony`
