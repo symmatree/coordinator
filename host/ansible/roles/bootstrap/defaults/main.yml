@@ -4,6 +4,5 @@
 # -- these exist so an undefined variable cannot be the failure mode instead.
 
 # In-place `apt upgrade dist`. Off: the OS version is a property of the flashed
-# image (#96) and a reflash is the primary way to move it, so a config deploy must
-# never drag a dist-upgrade and its reboot behind it (#48).
+# image (#96) and a reflash is the primary way to move it (#48).
 dist_upgrade: false

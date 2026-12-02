@@ -101,8 +101,8 @@
   # Ordered BEFORE the module load on purpose. NM caches a device's managed state
   # from when the device appeared and does not re-evaluate it on a udev change or
   # a config reload -- verified on campod-sw. Writing the rule first means usb0 is
-  # managed the moment g_ether creates it; an already-running gadget needs the
-  # reboot this play ends with.
+  # managed the moment g_ether creates it; an already-running gadget picks it up at
+  # the next boot.
   ansible.builtin.copy:
     dest: /etc/udev/rules.d/90-campod-gadget.rules
     mode: "0644"
@@ -270,11 +270,9 @@
     - ansible_hostname in campod_gadget_addresses
   notify: Reload NetworkManager connections
 
-# modules-load.d only takes effect at boot, and nothing here touches config.txt,
-# so nothing here sets /var/run/reboot-required and the play does not reboot.
-# Without
-# this the bootstrap reports success and the gadget link is simply not up until
-# somebody happens to reboot -- with no message saying so. Load it now instead.
+# modules-load.d only takes effect at boot, and the play does not reboot. Without
+# this the play reports success and the gadget link is not up until the next boot,
+# with no message saying so. Load it now instead.
 #
 # Safe to run with no cable and no coordinator: g_ether just presents a device
 # nobody has enumerated.
@@ -293,9 +291,8 @@
   changed_when: true
 
 - name: Start the blackfly gadget now
-  # Only when g_ether is not holding the controller. On a blackfly provisioned before
-  # this change it is, and unloading it would drop a live link; the reboot after
-  # provisioning starts the unit with g_ether gone.
+  # Only when g_ether is not holding the controller: unloading it would drop a live
+  # link. The next boot starts the unit with g_ether gone.
   ansible.builtin.systemd:
     name: blackfly-gadget.service
     state: started

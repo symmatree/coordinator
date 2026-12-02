@@ -7,12 +7,10 @@
 #   managed by systemd
 #   fatal: FAILED! => {"msg": "Service is in unknown state", ...}
 #
-# That aborted a whole bring-up in its handler phase -- after every task had
-# succeeded and collectd was running fine (MainPID set, Result: success) -- and so
-# the play never reached the reboot that returns /usr to read-only.
+# That aborted a play in its handler phase, after every task had succeeded and
+# collectd was running fine (MainPID set, Result: success).
 #
 # No daemon_reload: this role installs no unit files, so there is nothing to reload.
-# It was cargo-culted from a role that does install units.
 - name: Restart collectd
   ansible.builtin.systemd:
     name: collectd.service

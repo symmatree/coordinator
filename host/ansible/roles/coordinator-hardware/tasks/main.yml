@@ -74,11 +74,9 @@
       i2c-dev
   notify: Reload systemd
 
-# modules-load.d only takes effect at boot, and nothing here touches config.txt, so
-# nothing here sets /var/run/reboot-required and the play does not reboot. Without this the
-# bootstrap reports success and the display has no bus until somebody happens to
-# reboot, with no message saying so. Same reasoning as roles/campod loading g_ether
-# in-run rather than leaving it for the next boot.
+# modules-load.d only takes effect at boot, and the play does not reboot. Without this
+# the play reports success and the display has no bus until the next boot, with no
+# message saying so. Load it now instead.
 
 - name: Check whether i2c-dev is already loaded
   ansible.builtin.command: lsmod

@@ -28,5 +28,4 @@
     content: |
       unqualified-search-registries = []
 
-# No daemon to enable and no group to add anyone to. site.yaml's post_tasks own the
-# reboot.
+# No daemon to enable and no group to add anyone to.

@@ -55,7 +55,7 @@
     # First: who can log in. A card arrives trusting only the fleet management key, and
     # this is what grants the operator. Nothing below depends on it.
     - role: ssh-access
-    # /usr writable for the package installs below; the reboot at the end closes it.
+    # /usr writable for the rest of the play; the next boot restores read-only.
     - role: usr-rw
     - role: bootstrap
     - role: podman-host
@@ -72,22 +72,14 @@
       when: device_role in ['campod', 'blackfly']
 
   post_tasks:
-    # NO REBOOT. This play used to end with reboot-and-wait, which put it in the middle of
-    # flash -> provision -> deploy: the slowest, most stateful thing in the sequence,
-    # sitting where someone has to wait for a card to come back before the next play can
-    # run. A reboot is the operator's: `POST /nodes/<name>/reboot`, when the whole sequence
-    # is done.
-    #
-    # What that leaves undone until they take it: /usr stays writable (roles/usr-rw opened
-    # it and only a boot restores ro), and the udev rules, module loads and gadget link a
-    # fresh card needs are written but not applied. Said below rather than guarded, because
-    # the next step is deploy, which neither needs nor minds either of those.
+    # The play does not reboot. Until the next boot, /usr stays writable (roles/usr-rw)
+    # and the udev rules, module loads and gadget link a fresh card needs are written but
+    # not applied. deploy.yaml neither needs nor minds either.
     - name: Report what the device ended up in
       ansible.builtin.debug:
         msg: >-
           {{ inventory_hostname }} provisioned (device_role={{ device_role }}).
           NOT rebooted -- /usr is still writable and the udev rules, module loads and
-          gadget link are written but not applied. Run deploy.yaml next, then reboot
-          (`POST /nodes/{{ inventory_hostname }}/reboot`), which applies those and
-          restores read-only /usr. Until deploy runs this device has no checkout and no
-          stack.
+          gadget link are written but not applied; the next boot applies them and
+          restores read-only /usr. Until deploy.yaml runs this device has no checkout
+          and no stack.

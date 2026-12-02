@@ -126,10 +126,8 @@ LoadPlugin chrony
   # Whole disks only, not partitions. Per-partition rows would triple the
   # cardinality and answer nothing.
   #
-  # This comment used to claim the plugin also records pending_operations as an
-  # io-queue-depth signal. It does not: an archived tree from a real device
-  # carries disk_io_time, disk_merged, disk_octets, disk_ops and disk_time and
-  # nothing else. The utilization signal we actually have is disk_io_time, whose
+  # The plugin records disk_io_time, disk_merged, disk_octets, disk_ops and
+  # disk_time, and no queue depth (pending_operations). The utilization signal we actually have is disk_io_time, whose
   # io_time field is milliseconds during which the device had I/O in flight --
   # so an interval advancing it by {{ metrics_interval * 1000 }} is a device that
   # was busy throughout. Read saturation off that, not off a byte rate against a

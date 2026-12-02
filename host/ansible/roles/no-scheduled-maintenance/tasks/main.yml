@@ -29,7 +29,7 @@
 # nothing on a schedule" is less to hold, and it pre-empts timers from packages not
 # installed yet -- masking an absent unit is legal and keeps the decision made.
 #
-# systemd-tmpfiles-clean.timer TOO, which used to be the exception. It ages files by
+# systemd-tmpfiles-clean.timer too. It ages files by
 # mtime, and every boot starts on the image's build epoch (systemd's floor, April 2026
 # for the current image) until chrony steps the clock to the present. Anything written
 # before the step looks months old to the run at boot+15min. On 2026-10-24 it deleted

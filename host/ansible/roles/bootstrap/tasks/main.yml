@@ -1,40 +1,20 @@
 ---
 # Get a device from "freshly flashed and reachable by SSH" to "ready for the rest
-# of this playbook". This used to be host/one_time.sh, in bash, because ansible
-# could not be the thing that installed ansible.
-#
-# It is a role now because the control node is no longer the device. Everything
-# ansible needs on a virgin card is already in the image -- python3, sudo with
-# passwordless, sshd -- so a just-flashed unit is manageable over SSH with nothing
-# installed on it first, and the bootstrap ordering problem stops existing rather
-# than being worked around.
+# of this playbook". Everything ansible needs on a virgin card is already in the
+# image -- python3, passwordless sudo, sshd -- so a just-flashed unit is manageable
+# over SSH with nothing installed on it first.
 
-# --- prerequisites -----------------------------------------------------------
-# git is the only one of these missing from the image, and it is needed because
-# /opt/stacks/<role> symlinks into a git checkout -- `git pull` IS the config
-# deploy (#48). ca-certificates and curl are already present; named so a different
-# base cannot quietly drop them.
-#
-# Note what is NOT here: ansible. With the control node off the device there is
-# nothing to bootstrap it onto, which is what removed the last ordering problem --
-# previously `apt install git` had to precede the clone, while the helper that
-# made /usr writable lived inside the repo that clone produced.
-# Stop fetching index data this device cannot use, BEFORE the first apt run --
-# every `update_cache` below and in every other role pays for whatever is
-# configured here.
+# --- apt indexes -------------------------------------------------------------
+# Stop fetching index data this device cannot use, before any apt run.
 #
 # Translation-* indexes carry localized package descriptions and nothing
-# functional. On a headless appliance consulting three archives, they are a
-# meaningful share of an apt-get update that we can never read. That matters
-# because the update is the expensive step: measured on campod-se, a converge that
-# installed nothing at all still took over 20 minutes and took the device off the
-# network, because the index fetch runs over a -64 dBm wifi link.
+# functional, and the index fetch is the expensive step of an apt run: measured on
+# campod-se, a run that installed nothing still took over 20 minutes and took the
+# device off the network, over a -64 dBm wifi link.
 #
-# Deliberately NOT disabling the DEP-11/appstream indexes here. Those are fetched
-# because the `appstream` package ships its own apt.conf.d drop-in, so the lever is
-# whether appstream is installed -- not a config key of ours. install_recommends:
-# false makes it much less likely to arrive in the first place. Worth checking on a
-# device rather than guessing at target names.
+# The DEP-11/appstream indexes are fetched because the `appstream` package ships its
+# own apt.conf.d drop-in, so whether they are fetched follows whether appstream is
+# installed, not a config key here.
 - name: Do not fetch translation indexes (nothing here reads them)
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/99-rekon-no-translations
@@ -48,19 +28,8 @@
     mode: "0644"
 
 # --- the Raspberry Pi archive ------------------------------------------------
-# We install NOTHING from it. Walk the roles: bootstrap takes ca-certificates,
-# curl and git from Debian; podman-host takes podman from Debian's own
-# repo; metrics takes collectd-core from Debian; coordinator takes i2c-tools from
-# Debian. power-resilience only DETECTS vcgencmd with `command -v` -- it never
-# installs it. So the archive is consulted by every apt-get update and supplies
-# nothing, and the index fetch is the expensive step: measured on campod-se, a
-# converge that installed nothing at all still took over 20 minutes and took the
-# device off the network, over a -64 dBm wifi link.
-#
-# Kernel and firmware DO come from it -- and they move by reflash, not by
-# converge. #96 makes the OS version a property of the flashed image, and kernel
-# and firmware are the most OS-ish things there are. So dropping the archive is
-# the appliance model applied consistently, not a compromise.
+# These plays install nothing from it, and every apt-get update consults it. Kernel
+# and firmware come from it, and they move by reflash, not by converge (#96).
 #
 # ORDER IS LOAD-BEARING: mark before removing. Once the source is gone, nothing
 # can tell you which installed packages came from it, so the marking has to happen
@@ -124,22 +93,10 @@
   # removing the source blind.
   when: "'NO_INDEX' not in bootstrap_rpi_auto_pkgs.stdout"
 
-# NO APT IN A STEADY-STATE CONVERGE, and nothing here checks the package set either.
-#
-# The packages come from the image -- dotfiles-symm pi-image/roles/<role>.env, APT_INSTALL
-# -- so there is nothing to install and nothing to refresh for. Six roles were each running
-# an apt install and five were for packages the image already had: no-ops that still paid an
-# apt invocation, which on a Zero over WiFi is the slowest thing we do.
-#
-# The image build verifies its own claims (`preinstalled` sentinels, check-claims.py), so a
-# second check here would duplicate one that already exists a layer down, about packages
-# this play did not install. And a missing package is not a silent failure: the unit fails
-# to start, or the binary errors by name. That is unlike a silently-ignored CONFIG -- the
-# chrony conf.d check and the collectd plugin check earn their asserts because a config
-# nothing reads looks identical to one that works.
-#
-# The image is the floor. A card flashed before a package existed does not acquire it from a
-# converge; it gets reflashed.
+# NO APT IN A CONVERGE, and nothing here checks the package set. The packages come from
+# the image (dotfiles-symm pi-image/roles/<role>.env, APT_INSTALL); a card flashed before a
+# package existed gets reflashed. A missing package is not silent: the unit fails to start,
+# or the binary errors by name.
 
 # Only when something is going to use it. A normal converge makes no apt call at all; this
 # is the one path that does, and it is opt-in.
@@ -151,14 +108,10 @@
     - ansible_os_family == "Debian"
     - dist_upgrade | bool
 
-# In-place OS upgrade, off by default. Was a separate playbook
-# (host/ansible/os-upgrade.yaml); folded in here because keeping it separate meant
-# duplicating the hatch, and it silently missed the capture quiesce and the --check
-# refusal. A dist-upgrade is the heaviest thing we run, so running it against a live
-# capture was the worst case of the contention we spend effort avoiding.
+# In-place OS upgrade, off by default. Here rather than in its own playbook so it runs
+# behind provision's /usr hatch and --check refusal.
 #
-# It does not reboot, and a new kernel or firmware needs one. No play reboots now; the
-# operator takes it when the sequence is done.
+# It does not reboot; a new kernel or firmware takes effect at the next boot.
 #
 # A role rather than provision.yaml's `tasks:`, which runs AFTER all roles -- the rest
 # would converge on the old packages and then upgrade them.
