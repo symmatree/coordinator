@@ -1,4 +1,4 @@
-# Forwards estimator pose to the FC and logs what the FC sends back.
+# The FC link: publishes arm state, link health and FC time, and logs what the FC sends.
 # docs/coordinator-mavlink.md.
 [Unit]
 Description=Coordinator MAVLink router
@@ -19,7 +19,7 @@ Volume=/etc/hostname:/etc/host-hostname:ro
 
 Environment=MAVLINK_DEVICE=/dev/ttyAMA0
 Environment=MAVLINK_BAUD=1500000
-# This router is the writer of the arm-state file vio-tracker and pod-link read.
+# This router is the writer of the arm-state file pod-link, oak-capture and coord-rtc read.
 Environment=OAK_ARM_FILE=/tmp/fc_armed
 # The captures root, not a file: the router appends <node>/<boot-id>/ itself. Empty
 # disables timesync.jsonl and vehicle.tlog.
