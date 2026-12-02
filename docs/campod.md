@@ -114,16 +114,17 @@ actuator. Raspberry Pi does not publish a BOM, and the
 [reduced schematic](https://pip-assets.raspberrypi.com/categories/584-raspberry-pi-zero-2-w/documents/RP-008360-DS-1-raspberry-pi-zero-2-w-reduced-schematics.pdf)
 gives no part number for it.
 
-- **Molex 54548-2271** is named as the fitted part by a source Seth found, probably for the
-  original Zero, which makes it the candidate donor for a replacement retainer. Digi-Key lists
-  54548-2271 as retired, with **54548-2272** as its replacement.
-- Raspberry Pi's camera documentation says only that the Zero series' 22-pin CSI connector "is
-  compatible with Amphenol F32Q-1A7H1-11022"
-  ([pinouts.adoc](https://github.com/raspberrypi/documentation/blob/develop/documentation/asciidoc/accessories/camera/pinouts.adoc)),
-  which does not say what is fitted.
+**It is the Molex 54548-2271**, by the product photos and its height (Seth, 2026-12-02), as a
+source he found had said. Digi-Key lists the 54548-2271 as retired, with the
+[54548-2272](https://www.digikey.com/en/products/detail/molex/0545482272/16629968) as its
+replacement and the same listed parameters: bottom contact, 1.20 mm above the board, slide lock.
+Digi-Key sells the -2272 only on full reels. The new part is a donor for a replacement actuator,
+in place of a donor Zero.
 
-The use: a spare actuator for a Zero whose retainer has broken, taken from a new connector rather
-than a donor Zero.
+Raspberry Pi's camera documentation says the Zero series' 22-pin CSI connector "is compatible
+with Amphenol F32Q-1A7H1-11022"
+([pinouts.adoc](https://github.com/raspberrypi/documentation/blob/develop/documentation/asciidoc/accessories/camera/pinouts.adoc));
+that part is top contact and 2.00 mm high, a different connector.
 
 #### Accelerometers
 
