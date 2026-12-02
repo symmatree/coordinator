@@ -170,19 +170,28 @@ breakout has one GND pad anyway, so the second line had nowhere of its own to la
 ground that is shared at both ends is not a return for one signal in any case. Pin 25 is
 not connected.
 
-#### Header board (planned, 2026-11-22)
+#### Header board
 
-A small board over the Zero's 40-pin, connecting header pins to ports: serial console, the two
-accelerometers (CE0 and CE1 each to its own socket), and the 3-pin Micro-Fit from the
-[Coordinator HAT](rekon10/coordinator-hat.md) carrying 5 V, GND and PPS, with room for anything
-else. The 5 V goes to pins 2 and 4 through an ideal diode, so a supply plugged into the Zero's own
-micro-USB cannot drive current back up the cable. It
-covers the 40-pin and a little area beside it, not the whole Zero, and its ports face sideways,
-over the body of the Zero.
+A small board over the Zero's 40-pin, connecting header pins to ports; designed, not built. The
+KiCad project is [rekon10/campod-header/](rekon10/campod-header/README.md). The
+[Coordinator HAT](rekon10/coordinator-hat.md) is the Coordinator's counterpart.
 
-Through-hole on the 2.54 mm grid with solderable pads on both sides, soldered directly onto the
-male headers already on the Zeros. The [Coordinator HAT](rekon10/coordinator-hat.md) is the
-Coordinator's counterpart.
+- **In:** a right-angle 3-pin Micro-Fit from the Coordinator HAT carrying 5 V, GND and PPS. PPS
+  goes to pin 37 (GPIO26) with no capacitor on it; the 1k is at the HAT end.
+- **5 V** goes to pins 2 and 4 through an ideal diode (LM74700 with an IRLML0030), so the Zero's
+  gadget USB, or a supply on its micro-USB, cannot drive current back up the cable. A 22 uF bulk
+  capacitor sits after the diode.
+- **Out:** the two accelerometers on SPI0, CE0 (camera) and CE1 (arm) each to its own 8-pin GH
+  socket, in the pigtail's order (*Electrical*, above). Each socket has two footprints in
+  parallel: a side-entry one on the board edge and a vertical one just inboard of it, with one
+  of the pair fitted. The vertical ones are fitted; the side-entry footprint keeps the option
+  of cables leaving sideways.
+- **Serial console:** no port. The header pins are left proud through the board, and a 3-pin
+  Dupont clips onto 6, 8 and 10.
+
+It covers the 40-pin and 20 mm of the Zero's 30 mm depth toward the ports, not the whole Zero,
+with the connectors along that edge. Through-hole on the 2.54 mm grid, soldered directly onto the
+male headers already on the Zeros.
 
 ##### Pi connection refinements
 
