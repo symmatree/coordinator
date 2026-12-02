@@ -1,7 +1,8 @@
 # ESC / motor outputs / harmonic notch
 #
 # AM32 4in1 ESC, DShot + BLHeli passthrough, ESC-telemetry-driven notch.
-# See flight-platform.md (ESC) and ardupilot.md (tuning log).
+# See flight-platform.md (ESC) and ardupilot.md (ESC); the notch tuning flights are in the
+#   build log.
 #
 # --- ESC telemetry link (SERIAL8, FC-ESC ribbon) ---
 # Proto 16 = ESC telemetry: volts/amps/temperature per ESC, and BATT_MONITOR=9. It also
