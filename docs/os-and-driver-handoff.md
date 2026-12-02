@@ -105,60 +105,12 @@ that you can check every claim rather than inherit it.
    **`docs/coordinator-network.md`** (gadget net, closed-network state, the route into a
    campod that does not need its radio).
 6. **`analysis/pi-zero-unresponsiveness-experiments.md`** -- read the status header first.
-   The teardown half is resolved; the startup half is live and is #434's.
+   The startup half is #434's.
 7. **Issues, comments included:** #434 (warm idle-ready), #11 and #370 (time distribution),
    #312 and #372 (reimage), #326 (the manifest vocabulary and the device-reports-a-map
    shape), #316 (closed, but its comments are the real CMA reasoning).
 8. **`../agents/flight-platform/handoff.md`** and **`handoffs/ground-platform-handoff.md`** -- for the
    boundaries, and to see how the other roles think.
-
-## Where the fleet actually is (2026-10-20)
-
-All three devices were reflashed from `53d9971` and verified on the metal:
-`gpu_mem=32` with full firmware, `/proc/pressure` present on the campods, the
-module blocklist holding (41 modules / 5.02 MiB against 80 / 7.8 MiB before),
-ISP nodes present and `rpicam-hello` enumerating the IMX708 at 4608x2592 on both
-pods. The coordinator has no `gpu_mem` line and no `psi` by design -- neither
-applies to that role.
-
-The converge is now two playbooks (#453): `provision.yaml` once per card,
-`deploy.yaml` routinely. Provision has no capture quiesce, which is why the
-virgin-card `rc=5` failure is gone structurally rather than tolerated. Order for
-a fresh fleet is `site.yaml` on the coordinator, then per campod, then
-`deploy.yaml` alone -- coordinator first because until both ends are provisioned
-there is no gadget network at all.
-
-Packages now come from the image (`APT_INSTALL`), and SPI plus PPS are in the
-coordinator role for #11. A converge of a freshly flashed card should no longer
-contain a cold apt fetch.
-
-Since then, and verified on the metal rather than inferred: all three devices
-were reflashed from `ffac9b4`, the claim checker passes 21/21 on both pods and
-15/15 on the coordinator, and the time base is live. The coordinator holds
-`Reference ID: PPS` at stratum 1; both pods carry `gpiopin=26` on header 37/39
-and are chrony clients of it at tens of microseconds. `chrony` and `pps-tools`
-now come from `APT_INSTALL`, so the converge installs no packages at all.
-
-Both pods carry a hand-patched `/boot/firmware/config.txt` in two places --
-`gpiopin` 24 to 26, and CMA raised from `cma-128` to `cma-size=0xB000000` (176
-MiB, dotfiles-symm#86). Verified after the reboot: `CmaTotal 180224 kB` and
-21/21 claims on both. `MemTotal` moves 457428 -> 457812 kB with the larger
-region, which is `struct page` accounting rather than new memory and is the
-cheapest way to tell from a bundle which region a run used. Their `disk_image`
-reads `current: false` against main by design until they are next reflashed;
-that label is informational and gates nothing.
-
-campod-sw has both ADXL345s fitted and campod-se does not yet, which is the
-whole of the pod-to-pod asymmetry in any capture measurement: accel costs sw
-4.5 MiB resident and 0.48 MB/s of card writes while armed, 0.000 while paused
-(#443, closed).
-
-The flash-time seed is now the **fleet** key as its single `authorized_keys`
-entry (dotfiles-symm#83), and operator keys arrive at converge from
-`roles/ssh-access`, which takes the fleet key from the driver rather than from a
-repo literal. Password login is on in the seed (dotfiles-symm#85) because a
-single-entry seed with a wrong value denies every principal at once and the
-coordinator role has no serial console.
 
 ## Established, with the check that would unseat it
 
@@ -170,7 +122,7 @@ deferring to this table.
 | | check |
 |---|---|
 | **btrfs compression is off deliberately** (`dotfiles-symm` `011eb43`; it earned ~96 KB/s). Effective only between `f1bb7db` 09-12 and `011eb43` 09-16, so cards outside that window never had it | `grep -c compress /etc/fstab` -> `0`; `git log -S compress -- pi-image/assemble-btrfs.sh` for the window |
-| **`ro`-`/usr` holds.** A converge remounts it `rw` and cannot restore it live; the reboot ending a converge does. A box reading `rw` has been converged since its last boot | `findmnt /usr -o OPTIONS` |
+| **`ro`-`/usr` holds.** A play remounts it `rw` and cannot restore it live; only a boot does, and neither play reboots. A box reading `rw` has been converged since its last boot | `findmnt /usr -o OPTIONS` |
 | **tryboot is inert on the Zero 2 W** -- firmware stores the flag and ignores it. The **partition number** in the same reboot argument *is* honoured | `sudo vcmailbox 0x00030064 4 4 0`; after `reboot '0 tryboot'`, `/boot/firmware/flash/result.txt` is still absent |
 | **`cma-128` carries ~1.3x, not 2.5x** -- 99.6 MiB of 128 MB held, byte-identical on two pods, and a third set (~145 MiB) does not fit. The 2-of-each is NOT picamera2's `buffer_count`, which is 1 and which libcamera's `validate()` does not raise -- the second of each comes from below, so it moves with the suite pin rather than with our code | with capture running: `sudo cat /sys/kernel/debug/dma_buf/bufinfo \| tail -2` |
 | **`CmaFree` is not headroom.** The page allocator fills the region with movable pages, so it falls over uptime with identical client demand -- 40 MB free at 107 s against 0.4 MB hours later on the same workload | compare `CmaFree` on two pods at different uptimes with the same `bufinfo` total |
@@ -195,31 +147,11 @@ deferring to this table.
 | **Writeback is not a mechanism here at this rate.** `nr_vmscan_write` and `nr_throttled_written` are both **0** while capturing, with dirty at 13.6 MiB under a 16.6 MiB background threshold. Reclaim never had to write a dirty page and no writer was throttled | `vmpage_number-{dirty,dirty_threshold,vmscan_write,throttled_written}` |
 | **The bare OS holds ~49 MiB that cannot be reclaimed** -- 24 MiB anon, 25 MiB unreclaimable slab -- and both are unchanged at `gpu_mem=16`, so they belong to the OS rather than the split. Converged and capturing it is 97.1 and 30.4. So the OS is about a quarter of the unreclaimable anon and the payload stack is the rest | `/proc/meminfo` on a flashed, never-converged card |
 | **The container runtime was the largest discretionary item in the ledger**: `dockerd` 26.9 MiB `RssAnon` and `containerd` 15.4 MiB, at **zero** CPU, zero reads and zero writes during capture -- more anon than the entire bare OS. That measurement is the case behind #449/#451, now landed as podman + quadlet | `/proc/<pid>/status` RssAnon against `processes-*` `ps_cputime` and `disk_octets` |
-| **Packages come from the image now, not the converge.** `APT_INSTALL` per role installs podman, uidmap, collectd-core, zstd, git, curl, ca-certificates (+ `i2c-tools` on the coordinator) with `--no-install-recommends`. The ansible tasks stay as the path for a card that has not been reflashed | `packages/preinstalled` in the claim check |
+| **Packages come from the image now, not the converge.** `APT_INSTALL` per role installs podman, uidmap, collectd-core, zstd, git, curl, ca-certificates (+ `i2c-tools` on the coordinator) with `--no-install-recommends`. No converge installs packages; a card flashed before a package was added gets reflashed (`roles/bootstrap`) | `packages/preinstalled` in the claim check |
 | **`vmem`'s metrics are named `vmpage_*`, not `pgmajfault`.** `vmpage_faults` carries minflt and majflt as two values; the `nr_*` fields arrive as `vmpage_number-<name>`. `CollectContextSwitch true` produces no file at all | `ls /var/log/collectd/<boot>/<node>/vmem*` |
 | **`collectd`'s `vmem` plugin cannot report `workingset_refault_file`** -- it dispatches `nr_*` by prefix plus a fixed list of named keys, and `workingset_*` matches none of them. It *does* give `pgmajfault` and all 51 `nr_*` fields | read the key dispatch in `collectd/src/vmem.c`; `grep -c '^nr_' /proc/vmstat` for the metric count |
 
-## Open work (2026-10-20)
-
-Treat the state column as the part that rots; check `origin/main` and the issue's comments.
-
-| | state |
-|---|---|
-| **#372** re-image a rootfs without pulling the card | Unstarted and still the substantial one. No selection mechanism exists on a campod. Blocks #312. Adopting one costs every device a reflash |
-| **#312** touchless reimage, bench side | Needs a mechanism from #372 |
-| **#447** `gpu_mem` | Answered: 32, measured, shipped, and the reasoning now lives in `deployment-model.md`. Still open; closing it is Seth's |
-| **#434** warm up and hold idle-ready | Closed. The pods now wait on the time-synced unit before starting, which Seth reports cut import time substantially -- unmeasured here, because `collect` reboots before it offloads so the import lands in the *next* boot's collectd tree, not in the bundle |
-| **#370** campod time | Built. Both roles carry the overlay on their own pin, the legs are wired, and the pods are chrony clients of the coordinator. What has no figure yet is the pods' own PPS refclock: the line was gated out of the rendered config until coordinator#495, so no pod has been measured on the fraction |
-| **#251** disarm RO snapshot of `@data` | A decision Seth has declined to make, twice. Do not re-raise it as a thing to settle; it is not costing anything |
-| **#90** bake container images into the image | Not built. Different and harder than baking packages: it needs the image store populated offline |
-| **#236** provisioning service | Not started |
-| **#261** fleet SSH key | Built, both halves. The flash-time seed carries the fleet key as its single entry (dotfiles-symm#83) and `roles/ssh-access` writes the set at provision, taking the fleet key from the driver rather than a repo literal. Still open; dotfiles-symm#77 is the issue that tracked the gap and is also still open |
-| **#41** power-loss filesystem | Umbrella |
-| **CMA at 176 MiB** | Merged (dotfiles-symm#86) and hand-patched onto both pods. Sized for `buffer_count=2` at full resolution from `sets = buffer_count + 1`, which two independent routes agree on but `dma_buf/bufinfo` has never confirmed directly at 12 MP. Nothing in collectd reports it and `free_cma` cannot substitute |
-| wired `eth0` on the coordinator | Still nothing configures it. Parked until Seth can run a cable; `10.55.1.1/24` was the suggestion and the address is his |
-| baking the rest of provision | Packages and the `/usr/local/bin` symlinks are the pair that would let provision drop the `/usr` hatch and its reboot. Packages are done. The symlinks, the static config files and the `modules-load.d` entries are classified in flight-platform's message on it; `i2c-dev` is cleanly bakeable, the gadget one is coupled to the hostname-derived MACs |
-
-### Hopes, in rough order of how much they would change things
+## Hopes, in rough order of how much they would change things
 
 **The claim check as a gate rather than a habit.** `run-claims-check.sh` currently needs a
 human to run it. The prize is a merge gate: build the image, boot it, assert the claims,
@@ -234,12 +166,12 @@ writable in one pass, and #312's "a coordinated change to both partitions needs 
 stops being true. The one-shot property comes free: `__bcm2835_restart()` clears and
 rewrites the partition bits every restart.
 
-**Settle time is now a property of every boot.** Done -- #444 put `vmem` and
-`processes` into the collectd config, so `pgmajfault`, the writeback picture and
-per-process RSS and fault counts land on every device without anyone watching.
-The remaining gap is that the per-process view structurally misses the import:
-`capture`'s RSS median over that window is 0, because the process barely exists
-for most of those samples, so its fault counters read 0 for the wrong reason.
+**Settle time is a property of every boot.** collectd records `vmem` and `processes`
+(#444), so `pgmajfault`, the writeback picture and per-process RSS and fault counts land
+on every device without anyone watching. The gap is that the per-process view
+structurally misses the import: `capture`'s RSS median over that window is 0, because the
+process barely exists for most of those samples, so its fault counters read 0 for the
+wrong reason.
 Whole-system `vmpage_faults` sees it. Note also that the config loads no logging
 plugin, so a collectd write failure is still invisible.
 
@@ -288,87 +220,10 @@ tidiness.
 
 ## If the pods move off the Pi Zero 2 W
 
-Live as of 2026-10-15, with five Radxa Zero 3W (RK3566, 2 GB) ordered and arrival from Hong
-Kong unknown. Recorded so it is not re-derived: what is **measured**, what is **read from a
-config**, and what is **not established** are labelled, because that distinction is most of
-the value here.
-
-**Why the question exists.** Zero 2 W supply and price show no sign of recovering, and the
-fleet owns exactly four. Separately, a C-mount Pregius global-shutter camera needs USB 3.0 to
-drive it, and a Zero 2 W is USB 2.0 with a single OTG port -- so it cannot host such a camera
-at all. The camera choice forces the board question rather than coinciding with it.
-
-**The boot layout, measured** by streaming the first 48 MiB of
-`radxa-zero3_debian_bullseye_cli_b6.img.xz` and parsing it. Protective MBR (type `0xee`) plus
-GPT, with two raw blobs *ahead* of the first partition:
-
-| offset | content |
-|---|---|
-| sector 64 | `RKNS` -- Rockchip idbloader |
-| sector 16384 | `d00dfeed` -- U-Boot FIT (`u-boot.itb`) |
-| sector 32768 | partition `config`, 16.8 MB |
-| sector 65536 | partition `boot`, 314.6 MB |
-| sector 679936 | partition `rootfs`, 2201.5 MB |
-
-So `build-image.sh`'s `parted mklabel msdos` plus `sfdisk --disk-id 0xc0dec0de` would erase
-both loader blobs and the GPT. A re-lay has to preserve sectors 64 through 32767 verbatim and
-emit GPT. The fixed-MBR-id trick goes with it -- GPT has its own stable identifiers, so
-`disk/partuuid-stable` is replaceable rather than lost, but it is a rewrite and not a rename.
-Armbian's own board config agrees with the measurement, which is why this reads as the
-platform's shape rather than one build's accident: `IMAGE_PARTITION_TABLE="gpt"` and
-`BOOT_SCENARIO="spl-blobs"`.
-
-**The OS base is Armbian, not Radxa.** Radxa's own CLI images for this board stop at `b6`,
-2024-01-10, on Debian bullseye; everything since (`rsdk-t1` .. `rsdk-b1`, to 2025-07-15) is
-KDE desktop on bookworm. There is no current official CLI image and nothing on trixie. Read
-from `armbian/build`: `config/boards/radxa-zero3.conf` is a `.conf` rather than a `.csc`, so
-standard support rather than community, maintainer `igorpecovnik`,
-`KERNEL_TARGET="vendor,current,edge"` with `KERNEL_TEST_TARGET="vendor,current"`, and
-`BOOT_FDT_FILE="rockchip/rk3566-radxa-zero3.dtb"`. A current artifact exists:
-`Armbian_26.8.0-trunk.420_Radxa-zero3_forky_vendor_6.1.115_minimal.img.xz`, 2026-07-17 -- a
-minimal image on forky, ahead of our trixie rather than behind it.
-
-**The ports, from Radxa's marketing copy rather than a schematic:** USB 3.0 HOST Type-C for
-data, USB 2.0 OTG Type-C for power and data. Two controllers, so the two roles a pod needs --
-USB device on the coordinator's hub for the gadget link, USB host for the camera -- do not
-contend. The gadget half lands on the USB 2.0 OTG port. That controller is DWC3, not dwc2
-(measured from the vendor dtb: `/usbdrd/usb@fcc00000`, `maximum-speed = "high-speed"`), so
-`g_ether` rides DWC3 with `dr_mode = "peripheral"` set on `&usbdrd_dwc3` by the rampod overlay
-instead of a `dtoverlay=dwc2` line. It also collapses the two-micro-USB trap that left
-campod-sw dark for days: there is one port that carries power and it is the data one.
-
-**What transfers unchanged:** `assemble-btrfs.sh` entirely, `grow-rootfs`, the
-`/etc/fleet-image` manifest, the purge-simulate / mark-manual / mask-timers machinery, the
-chrony and hardware-sync design, and roughly 12 of the 21 claim checks. The converge is close
-to platform-neutral already -- `vcgencmd` is its only Pi dependency and is already behind a
-`command -v` guard that self-disables.
-
-**What needs a second implementation:** the firmware config layer. 32 `dtoverlay`/`dtparam`
-hits, 25 `cmdline.txt`, 18 `auto_initramfs` across the image build, all of it Pi-firmware
-shaped, against ordinary DT overlays and boot args on Rockchip.
-
-**What disappears:** `gpu_mem` and the cut-down-firmware finding, the CMA arithmetic, the
-`psi=1` justification, the no-swap reasoning, and the 417 MiB budget generally. At 2 GB, a 128
-MiB CMA reservation is 6% rather than 31%. None of those findings become wrong; they stop
-applying to pods. And 4x the page cache is aimed at the measured mechanism rather than at
-headroom in general -- the import storm was 92.4% card utilisation and 19 MB/s of reads,
-blocked on the card.
-
-**What gets better:** A/B boot. U-Boot does real slot selection, so #372 and #312 stop being
-blocked on firmware that stores the tryboot flag and ignores it.
-
-**Caveats, both unverified on hardware.** WiFi is an AIC8800 served by an out-of-tree driver
-carried as an Armbian extension (`AIC8800_TYPE="sdio"`, `enable_extension "radxa-aic8800"`),
-not an in-tree module like `brcmfmac` -- tolerable where the operating state is the gadget
-link and WiFi is bench mode, but `coord radio open` depends on a third-party driver continuing
-to build. The `vendor_6.1.115` kernel's config has since been read: `pps_gpio`, the DWC3
-gadget, `btrfs`, `spidev` and `uvcvideo` are all there, and the IMX708 driver is not (the
-image builds it). The table is in dotfiles-symm `pi-image/RADXA-ZERO3.md`, which is the
-current plan for this board; the image is the `rampod` role (dotfiles-symm#93).
-
-**Not evaluated:** the Cubie A7s units, which have more RAM. The axis that decides it is
-Allwinner's mainline position against Rockchip's -- RK3566 has `current` and `edge` branches in
-Armbian's test matrix, where newer Allwinner parts tend to be vendor-BSP-only.
+The Radxa Zero 3W evaluation -- boot layout, OS base, USB controllers, what transfers from
+the Pi image build and what does not -- is dotfiles-symm
+[`pi-image/RADXA-ZERO3.md`](https://github.com/symmatree/dotfiles-symm/blob/main/pi-image/RADXA-ZERO3.md),
+the plan for that board; the blackfly pod runs on one.
 
 ## How to work here
 

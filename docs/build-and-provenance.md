@@ -17,7 +17,7 @@ each image is built from. See [ci.md](ci.md) for why it is one workflow.
 2. `docker/build-push-action@v6` builds for the component's `platforms` and pushes to
    GHCR, passing the metadata action's `labels` output plus our own.
 
-The `vio-*` images still have a workflow each; they are not in the matrix.
+The `vio-*` images and `oak-capture-base` have a workflow each; they are not in the matrix.
 
 **Tags** come from the metadata action's `tags:` block:
 
@@ -28,9 +28,10 @@ The `vio-*` images still have a workflow each; they are not in the matrix.
 | `<branch>` | branch push | that branch's newest build |
 | `<tag>` | tag push | a released build |
 
-`main` is the one that matters operationally: `stacks/*/compose.yaml` reference
-`ghcr.io/symmatree/coordinator-<name>:main`, so a device gets whatever `main` points at when
-it pulls. Nothing is digest-pinned on the device side -- see
+`main` is the one that matters operationally: the `Image=` lines in `stacks/*/*.container`
+reference `ghcr.io/symmatree/coordinator-<name>:main` (all but the broker, which is upstream
+`docker.io/mochimqtt/server` at a version tag), so a device gets whatever `main` points at
+when it pulls. Nothing is digest-pinned on the device side -- see
 [deployment-model.md](deployment-model.md).
 
 ## The disk image
