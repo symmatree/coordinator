@@ -279,11 +279,7 @@ Test-flight read (arm -> throttle up -> hover): if pixelation **correlates with 
 
 * **Module:** Holybro **F9P Rover Lite** (ZED-F9P); **adapter board** to **4-pin UART + 5 V** and **2-pin I2C (SCL/SDA)**; optional **USB-UART** dongle or **Holybro USB-C** for u-center on the bench.
 * **FC UART:** **SERIAL2** (3.3 V RX/TX) -- match `SERIAL2_*` and module baud after bench (**A**). (The F9P sits on the old M100 port SERIAL2; the earlier SERIAL7 plan was abandoned. Matches the serial table above and [ardupilot.md](ardupilot.md).)
-* **RTCM corrections path:** Base station -> ntrip (tiles) -> mavproxy (tiles) -> house WiFi -> `boxer-txbp` backpack (UDP) -> ELRS MAVLink uplink -> ArduPilot -> `GPS_RTCM_DATA` forwarded to the F9P on SERIAL2. Current Rekon profile is **333 Hz Full, 1:2 telemetry** with about **13211 baud** telemetry budget reported on the radio.
-
-RTCM messages set in [tiles](https://github.com/symmatree/tiles/pull/516) to `1005(10),1074,1084,1094,1124,1230(10)`
-
-**Canonical:** coordinator [`docs/rtk-corrections-path.md`](../../docs/rtk-corrections-path.md) -- full path, rates, and the leading no-RTK-failure theory.
+* **RTCM corrections path:** Base station -> ntrip and mavproxy (tiles) -> RadioMaster Ranger on mLRS -> the FC's SERIAL7 -> ArduPilot -> `GPS_RTCM_DATA` forwarded to the F9P on SERIAL2. The path, the message set and the rates: coordinator [`docs/rtk-corrections-path.md`](../../docs/rtk-corrections-path.md).
 
 ## Rangefinder
 
