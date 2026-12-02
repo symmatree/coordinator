@@ -25,7 +25,7 @@ and outside the target, so stopping collection leaves the device on the bus
 | coordinator | `sh1106-display` | yes | Front-panel OLED on `/dev/i2c-1`, an echo of the pod bus | [sh1106-display](../containers/sh1106-display/README.md) |
 | coordinator | `mochi-mqtt` | no | The pod bus broker | [pod-bus.md](pod-bus.md) |
 | coordinator | `pod-link` | no | Publishes capture intent from the arm file; reconciles this box's own state | [pod-bus.md](pod-bus.md) |
-| campod | `campod-camera` | yes | IMX708 stills, gated on the capture flag | [campod.md](campod.md) |
+| campod | `campod-camera` | yes | B0310 stills, gated on the capture flag | [campod.md](campod.md) |
 | campod | `campod-accel` | yes | Both ADXL345s into JSONL, gated on the same flag | [campod-camera](../containers/campod-camera/README.md) |
 | campod | `pod-link` | no | Writes the capture flag from the bus; publishes the pod's status | [pod-bus.md](pod-bus.md) |
 | blackfly | `blackfly-camera` | yes | FLIR Blackfly S stills, on the campod file contract | [blackfly.md](blackfly.md) |
