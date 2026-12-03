@@ -21,7 +21,7 @@ jobs:
     env:
       IMAGE_NAME: ghcr.io/symmatree/coordinator-vio-runtime-base
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # amd64 leg builds under emulation. This base only `apt-get install`s (no heavy compile),
       # so QEMU is fine here, and it rebuilds rarely -- not worth the estimator's native matrix.

@@ -21,7 +21,7 @@ jobs:
     env:
       IMAGE_NAME: ghcr.io/symmatree/coordinator-vio-tracker
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read upstream pins
         id: pins
