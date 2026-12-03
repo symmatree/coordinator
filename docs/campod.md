@@ -194,7 +194,7 @@ KiCad project is [rekon10/campod-header/](rekon10/campod-header/README.md). The
 - **Out:** the two accelerometers on SPI0, CE0 (camera) and CE1 (arm) each to its own 8-pin GH
   socket, in the pigtail's order (*Electrical*, above). Each socket has two footprints in
   parallel: a side-entry one on the board edge and a vertical one just inboard of it, with one
-  of the pair fitted. The vertical ones are fitted; the side-entry footprint keeps the option
+  of the pair fitted. The vertical ones are the ones to fit; the side-entry footprint keeps the option
   of cables leaving sideways.
 - **Serial console:** no port. The header pins are left proud through the board, and a 3-pin
   Dupont clips onto 6, 8 and 10.
@@ -310,8 +310,6 @@ It lands on a **1x2 at header pins 37 and 39** -- pin 37 is `GPIO26` and takes t
 
 BCM 9-27 come up pulled down, so an absent or unpowered distribution board reads as "no
 pulses" rather than a floating line inventing edges.
-
-The leg's 1k series resistor is on the hub board, not in the pigtail; the pod end of the cable is bare wire to the header.
 
 The signal ground goes straight through, with nothing in series. An earlier revision put a
 100-ohm resistor here against a "high-current shortcut during a motor failure"; there is no

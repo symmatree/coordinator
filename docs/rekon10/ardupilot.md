@@ -27,19 +27,9 @@ Values: [`ardupilot/inputs/`](../../ardupilot/inputs) -- `SERIAL*` params sit wi
 subsystem that owns the port (GPS in `gps-compass.param`, the coordinator in `ekf-vio.param`,
 OTG in `logging-notify-misc.param`, ELRS in `rc-modes.param`, mLRS in `mlrs-link.param`, ESC
 telemetry in `esc-motors-notch.param`, VTX in `vtx-osd.param`). Wiring:
-[flight-platform.md](flight-platform.md). The table is what each port is wired to.
-
-| Port | Wired |
-|------|--------|
-| SERIAL0 | USB |
-| SERIAL1 | Unused |
-| SERIAL2 | Holybro F9P Rover Lite -- sole GNSS on the mast (UART + I2C compass). `GPS1_COM_PORT` follows this UART. |
-| SERIAL3 | Walksnail MSP (TX3/RX3 only; VTX power is other FC pads, not UART3) |
-| SERIAL4 | Coordinator (Pi 4B) -- MAVLink2 companion link, cabled |
-| SERIAL6 | Matek ELRS R24-TD (see [ground-station.md](ground-station.md); `model01.yml` header `modelId` **10**) |
-| SERIAL7 | RadioMaster RP4TD on mLRS -- corrections up, telemetry down, to the attic Ranger |
-| SERIAL8 | ESC ribbon |
-| SERIAL9 | OTG, unused |
+[flight-platform.md, *Serial ports*](flight-platform.md#serial-ports-as-wired) has what each port is
+wired to. `GPS1_COM_PORT` follows SERIAL2; the ELRS model match is `modelId` **10** in
+`model01.yml` ([ground-station.md](ground-station.md)).
 
 ### RTCM / RTK
 

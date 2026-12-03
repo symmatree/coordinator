@@ -104,20 +104,14 @@ Open on the hardware side:
   buffered signal per board; one '125 with inputs tied and OE grounded, 0.1 uF at the package, 1k per
   output) are the planned way to add legs, the main board having no room for another column.
 
-Resolved: all five pigtail legs now pass the signal. Two did not at first (U2 channels 3 and 4,
-pins 8-13, the NE and NW legs in the design). The adapters were excluded by swapping them between
-legs, then the legs measured good -- grounds solid, 1k from each signal pin to its `Y` -- which left
-the input side: the jumper feeding `3A`/`4A` (pins 9 and 12, the `T2_FRONT` net) was free-floating,
-so those two inputs were never driven. Reconnected 2026-10.
-
 **Buffer:** 3.3 V quad 3-state buffer, **SN74AHC125N** (PDIP-14), powered from the Coordinator's
 3.3 V rail. **AHC, not AHCT** -- the AHCT part shares the package and pinout but is specified for
 VCC 4.5-5.5 V and is out of spec on this rail.
 
 **Topology: two tiers.** The '125's four channels are independent, each with its own input pin, so
 a fan-out is made by tying inputs together. U1 is the first tier, its four inputs tied to SQW; each
-of its outputs drives the four tied inputs of a second-tier '125. Four packages gives 16 outputs
-against the 12 planned (10 Zeros + Coordinator + FC). The Coordinator takes a buffered output like
+of its outputs drives the four tied inputs of a second-tier '125. Four packages gives 16 outputs.
+The Coordinator takes a buffered output like
 every other consumer rather than the raw SQW line, so it sees the same electrical and timing path
 as the pods.
 

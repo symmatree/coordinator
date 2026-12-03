@@ -36,6 +36,5 @@ The fundamental design bet is that **bursts of simultaneous images across many c
 
 ## Operational requirements
 
-- **AUW:** approximately 2 kg.
 - **Survey speed target:** 3-5 m/s for overhead mapping transects; slower under canopy.
 - **Under-canopy doctrine:** periodic GPS re-acquisition via canopy gaps ("ice-hole" pattern), bounded VIO dead-reckoning between fixes. Full doctrine, error budgets, and fallbacks in [canopy-ops.md](canopy-ops.md).

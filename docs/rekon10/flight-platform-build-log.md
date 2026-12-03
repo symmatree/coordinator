@@ -238,6 +238,10 @@ With the iron trusted again: **motor wires** soldered to the **underside** ESC p
 
 **Rangefinder (TFS20-L):** **Not soldered yet.** Factory leads are **very fine** with an outer that feels almost **woven**; **insulation does not strip** cleanly like normal hookup wire (hard to separate jacket from conductor without damage). Defer until a workable technique (hot strip, chemical, replacement pigtail, or vendor guidance). When installed, params in [ardupilot.md](ardupilot.md).
 
+Later: when it was first connected it was not detected and, as he recalls, took the I2C bus
+down with it. On the bench on 2026-11-29, with pins 5 and 6 to ground, it ranged over UART into
+Benewake's test app.
+
 ### Matek ELRS R24-TD: firmware 3.6.3 and house WiFi (2026-04-15)
 
 Updated the **Matek R24-TD** to **ExpressLRS 3.6.3** and got it onto **house WiFi** (connection had been **fragile** earlier, so minimal churn on the network side). **DHCP reservation** at **10.0.4.65** -- awkwardly **in the middle of the LAN range**, but chosen to **avoid reworking** addressing while things were still touchy. DNS name **rekon-rx.local.symmatree.com** points at that address. Public kb stub: [rekon-rx](https://github.com/symmatree/fables/blob/main/kb/rekon-rx.md).
@@ -547,6 +551,14 @@ fragment held it and the device id is written by detection. It returns when the 
 reconnected -- the GPS runs on 4V5 so it is powered and therefore discovered over USB as well as
 in flight. Pinned in a fragment afterwards (#433).
 
+### PPS board: two pigtail legs not passing the signal (2026-10)
+
+All five pigtail legs now pass the signal. Two did not at first (U2 channels 3 and 4,
+pins 8-13, the NE and NW legs in the design). The adapters were excluded by swapping them between
+legs, then the legs measured good -- grounds solid, 1k from each signal pin to its `Y` -- which left
+the input side: the jumper feeding `3A`/`4A` (pins 9 and 12, the `T2_FRONT` net) was free-floating,
+so those two inputs were never driven. Reconnected 2026-10.
+
 ### FC reboot loop on every power-up, cleared by a reflash (2026-10-27)
 
 Two days after the 2026-10-25 soft-mount check flight the FC would not stay up: on battery and
@@ -657,9 +669,68 @@ the FC itself, or from hitting unrelated wires while doing something else, the w
 better protected against than the old pigtails were, though they are better, softer and more
 flexible wire.
 
+**The first FC, for the record.** Firmware: Copter 4.7.2 (`fb773567`), `https://firmware.ardupilot.org/Copter/stable-4.7.2/TBS_LUCID_H7/arducopter_with_bl.hex`. Loaded 2026-10-24 as the fix for the FC reporting a flash error at every startup; [`ardupilot/ardupilot-4.7.2-sys/`](https://github.com/symmatree/coordinator/tree/852c8d8/ardupilot/ardupilot-4.7.2-sys) is the `@SYS` export taken right after. Reflashed with the same image on 2026-10-27 after the reboot loop ([build log](flight-platform-build-log.md#fc-reboot-loop-on-every-power-up-cleared-by-a-reflash-2026-10-27)). History: 4.6.3 to 4.7.0 on 2026-07-27, 4.7.0 to 4.7.2 on 2026-10-24.
+
+Its pigtails, as wired:
+
+* RADIO pigtail
+  * green - T6
+  * yellow - R6
+  * red - 4V5 (moved from 5V; lets the RX power/link on USB)
+  * black - G
+* COORD pigtail
+  * green - T4
+  * yellow - R4
+  * red - N/C
+  * black - G
+* VTX pigtail
+  * red - 9V
+  * grey - R3
+  * white - T3
+  * black - G
+* GPS pigtail (4 pin)
+  * green - T2
+  * yellow - R2
+  * red - 4V5
+  * black - G
+* GPS pigtail (3 pin)
+  * red - DA1
+  * yellow - CL1
+  * black - N/C
+* BEEP pigtail
+  * red - 5V
+  * yellow - Buz-
+  * black - G
+* RANGE pigtail
+  * green - DA2
+  * yellow - CL2
+  * red - 5V
+  * black - G
+* SH1106 - 4-pin female Dupont; **inline AMS1117 LDO (5V -> 3.3V) on the VCC line**
+  * green - DA1 (I2C1 SDA, shared with GPS compass)
+  * yellow - CL1 (I2C1 SCL)
+  * orange - 3.3V (from the inline LDO, fed from FC 5V)
+  * brown - G
+  * Enabled in ArduPilot as `NTF_DISPLAY_TYPE = 2` (sh1106)
+* 470 µF 50V capacitor
+  * positive - Vbat
+  * negative - G
+* ESC - TBS-provided cable
+
 **The I2C buses are rewired as two** (in place by 2026-11-28; [fc-breakout.md](fc-breakout.md),
 *I2C split*), largely to address the compass not reading on USB power, after earlier partial
 attempts had not worked.
+
+**The first ESC's firmware.** It self-reported as F421, EEPROM v2, TBS_6S_4IN1_F421, version 2.16. Flashed v2.20
+using the web configurator, pushed default config: EEPROM v3.
+
+**Its calibrated current/voltage telemetry (custom build).** Stock `TBS_6S_4IN1_F421` leaves the
+current/voltage constants on generic fallbacks that read badly here (voltage ~1.44x low; a
+~80 A/ESC zero-throttle current phantom). Fixed with a 3-constant patch to `Inc/targets.h` built
+from the v2.20 tag -- `TARGET_VOLTAGE_DIVIDER 158`, `CURRENT_OFFSET 1600`, `MILLIVOLT_PER_AMP 20`
+(scale still generic) -- flashed to all 4 ESCs via ArduPilot passthrough (`SERVO_BLH_AUTO=1`).
+Reproducible build env, patch, and hex: [`firmware/esc/` (coordinator)](../../firmware/esc/README.md). Full
+derivation in [coordinator#117](https://github.com/symmatree/coordinator/issues/117).
 
 **The first FC and the first ESC, now out of the vehicle, carry an unresolved current-sense
 fault.** Together, the FC's current input (PC1, `BATT_CURR_PIN` 11) read a fixed ~9.9 V, above
