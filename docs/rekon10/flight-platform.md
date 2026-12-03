@@ -13,8 +13,8 @@ Wheelbase **455 mm**, 30.5 mm FC pattern, 19 mm motor pattern. TPU in the kit fi
 ## FC / ESC mechanical stackup
 
 * **ESC orientation:** TBS Lucid Gorilla **long axis side-to-side** (option 1a). Mid plate drilled for **four Gorilla-pattern** through holes (2.2 mm carbide, drill press); adapters mounted **side-to-side** on the ESC.
-* **ESC to frame (final spacer tier):** **Two M2 washers + one M2 nut** between ESC and carbon **mid plate** (clears top plate without shims; room for motor wires soldered to **underside** ESC pads). Earlier **two M2 nuts + two M2 washers** tier was too tall (see build log).
-* **Load path (conceptually top to bottom):** M2 **countersunk** screws through upper 30.5 mm Gorilla adapter (unthreaded M2 holes), ESC board, **spacer tier (2x M2 washer + 1x M2 nut)**, **mid plate (carbon)**, then **washer + nut** on the threads below the plate. First dry-fit used **M2x14** countersunk screws with a taller spacer tier; the **final** stack uses the **reduced** ESC spacer tier above so the top plate clears.
+* **ESC to frame (final spacer tier):** **Two M2 washers + one M2 nut** between ESC and carbon **mid plate** (clears top plate without shims; room for motor wires soldered to **underside** ESC pads). The first, taller tier is in the build log.
+* **Load path (conceptually top to bottom):** M2 **countersunk** screws through upper 30.5 mm Gorilla adapter (unthreaded M2 holes), ESC board, **spacer tier (2x M2 washer + 1x M2 nut)**, **mid plate (carbon)**, then **washer + nut** on the threads below the plate.
 * **FC:** **M3x12** through isolation bobbins into **threaded** 30.5 mm adapters, with **two M3 washers** under each bobbin.
 * **Bulk cap:** **Rubycon YXJ** 50 V **1000 µF**, 16 x 25 mm, across ESC input with short leads and 28 AWG pigtails into battery pad joint.
 * **Dielectric:** **Kapton** on ESC motor pad regions (top and bottom), on mid plate under ESC footprint, on top plate underside over FC connector zone
@@ -25,18 +25,18 @@ Wheelbase **455 mm**, 30.5 mm FC pattern, 19 mm motor pattern. TPU in the kit fi
 
 **The flight FC, the former backup, is fitted from 2026-11-23**, wired through breakout daughterboards beside it
 ([fc-breakout.md](fc-breakout.md)): short whips from the FC pads to the boards, and the pigtails below
-leave from there. The firmware line and the measurements in this section are from the first unit.
+leave from there. The measurements in this section are from the first unit.
 
-**Firmware flashed (first unit):** Copter 4.7.2 (`fb773567`), `https://firmware.ardupilot.org/Copter/stable-4.7.2/TBS_LUCID_H7/arducopter_with_bl.hex`. Loaded 2026-10-24 as the fix for the FC reporting a flash error at every startup; [`ardupilot/ardupilot-4.7.2-sys/`](https://github.com/symmatree/coordinator/tree/852c8d8/ardupilot/ardupilot-4.7.2-sys) is the `@SYS` export taken right after. Reflashed with the same image on 2026-10-27 after the reboot loop ([build log](flight-platform-build-log.md#fc-reboot-loop-on-every-power-up-cleared-by-a-reflash-2026-10-27)). History: 4.6.3 to 4.7.0 on 2026-07-27, 4.7.0 to 4.7.2 on 2026-10-24.
+**Firmware:** the version it runs is in [ardupilot.md](ardupilot.md); the first unit's flash history is in the build log.
 
 Default UART to SERIAL mapping is in the Lucid manual (ArduPilot column). **This aircraft's wiring** is summarized in the serial table below and in [ardupilot.md](ardupilot.md).
 
 **VTX power:** Lucid **RELAY4** on **GPIO 83** controls the **9/12 V BEC** rail for HD VTX. Full ArduPilot relay / RC options: [ardupilot.md](ardupilot.md).
 
-**Servo pads S5-S12 are free, and TBS numbers them differently from ArduPilot.** The
+**Servo pads S5-S12 are the spare outputs, and TBS numbers them differently from ArduPilot.** The
 silkscreen says `S` for servo where ArduPilot's board page says `M` for motor, so "M11/M12"
 appears nowhere in the Lucid manual and a search for it reads as "those pads do not exist".
-All eight are exposed with nothing soldered to them; this is a quad using `S1`-`S4`.
+All eight are exposed; this is a quad using `S1`-`S4`, and `S12` carries PPS (below).
 
 | pad | STM32 | ArduPilot | I/O | | pad | STM32 | ArduPilot | I/O |
 |---|---|---|---|---|---|---|---|---|
@@ -50,8 +50,7 @@ input, so of the eight they are the least likely to be wanted for something else
 
 **`S12` is in use:** the PPS leg from the hub board's buffer tree, as a camera feedback
 input -- [time-base.md](../time-base.md) for what it is for, [ardupilot.md](ardupilot.md)
-for the parameters. The leg's 1k series resistor is on the hub board, not at this end; the FC end of
-the cable is bare wire to the pad. Against it, the FC's clock counts about 999,696 us per RTC second
+for the parameters; the leg's series resistor is at the source end ([central-hub.md, *PPS*](central-hub.md#pps)). Against it, the FC's clock counts about 999,696 us per RTC second
 (~304 ppm, on the FC side; 2026-11-07, 422 contiguous pulses); whether that is the FC's
 oscillator is not established.
 
@@ -68,62 +67,32 @@ pin 6 the users here are `PA6` (SPI1_MISO), `PB6` (I2C1_SCL), `PC6` (USART6_TX) 
 `PE6` (and `PE5`) gets a real hardware-timestamped interrupt. Visible on first use: ISR timestamps are
 microsecond-grained where the polling fallback lands on 1 ms boundaries.
 
-FC Connections (first unit; on the spare these leave from the breakout daughterboards):
+FC connections, each leaving from the breakout daughterboards ([fc-breakout.md](fc-breakout.md)):
 
-* RADIO pigtail
-  * green - T6
-  * yellow - R6
-  * red - 4V5 (moved from 5V; lets the RX power/link on USB)
-  * black - G
-* COORD pigtail
-  * green - T4
-  * yellow - R4
-  * red - N/C
-  * black - G
-* VTX pigtail
-  * red - 9V
-  * grey - R3
-  * white - T3
-  * black - G
-* GPS pigtail (4 pin)
-  * green - T2
-  * yellow - R2
-  * red - 4V5
-  * black - G
-* GPS pigtail (3 pin)
-  * red - DA1
-  * yellow - CL1
-  * black - N/C
-* BEEP pigtail
-  * red - 5V
-  * yellow - Buz-
-  * black - G
-* RANGE pigtail
-  * green - DA2
-  * yellow - CL2
-  * red - 5V
-  * black - G
-* SH1106 - 4-pin female Dupont; **inline AMS1117 LDO (5V -> 3.3V) on the VCC line**
-  * green - DA1 (I2C1 SDA, shared with GPS compass)
-  * yellow - CL1 (I2C1 SCL)
-  * orange - 3.3V (from the inline LDO, fed from FC 5V)
-  * brown - G
-  * Enabled in ArduPilot as `NTF_DISPLAY_TYPE = 2` (sh1106)
-* 470 µF 50V capacitor
-  * positive - Vbat
-  * negative - G
-* ESC - TBS-provided cable
+| peripheral | FC pads | power |
+|---|---|---|
+| GPS (F9P) | T2 / R2; compass on SDA2 / SCL2 | 4V5, on the serial lead |
+| ELRS R24-TD | T6 / R6 | 4V5 |
+| mLRS RP4TD | T7 / R7 | 4V5 |
+| VTX | T3 / R3 | 9V |
+| Coordinator | T4 / R4; PPS on S12 | none |
+| SH1106 (`NTF_DISPLAY_TYPE = 2`) | SDA2 / SCL2 | 3.3 V LDO from 4V5 |
+| Rangefinder | SDA1 / SCL1 | 3.3 V LDO from 5V |
+| PM02D | SDA1 / SCL1 | none; I2C only |
+| Buzzer | BUZ- | 5V |
+| ESC | TBS-provided ribbon | |
 
-### Power rails (measured 2026-07-27; 6S pack, VTX off unless noted)
+The first unit's pigtails, wire by wire, are in the build log.
+
+### Power rails (measured 2026-07-27 on the first FC; 6S pack, VTX off unless noted)
 
 | Rail | Measured | Feeds / notes |
 |------|----------|---------------|
 | Vbat | 23.74 V | pack (470 uF cap) |
-| 5V | 5.1 V | buzzer, RANGE pigtail, SH1106 LDO input |
-| 4V5 | 4.76 V | GPS, RADIO (RX) |
+| 5V | 5.1 V | buzzer, the I2C1 3.3 V LDO (rangefinder) |
+| 4V5 | 4.76 V | GPS, ELRS RX, mLRS, the I2C2 3.3 V LDO (SH1106) |
 | 3V3 | 3.268 V | logic breakout -- do not use for external device power |
 | 9V (VTX) | ~9 V on / 0.4 V off | RELAY4-switched |
-| PC1 (current sense) | 9.92 V, fixed | first FC with first ESC; both since replaced |
 
 **Battery monitor: Holybro PM02D (`BATT_MONITOR=21`).**
 [Product page](https://holybro.com/collections/power-modules-pdbs/products/pm02d-power-module),
@@ -133,8 +102,7 @@ version (2S-12S). ArduPilot's INA2XX driver (type 21) handles the INA226, INA228
 probes I2C addresses 0x41, 0x44 and 0x45. FC connector is a 6-pin Molex CLIK-Mate, 2.00 mm
 pitch; 5.2 V / 3 A regulated output. The supplied XT60s and 14 AWG leads are rated 30 A
 continuous, 60 A for under a minute (retailer listing). It is the source for pack voltage,
-current and consumed mAh, and so for the battery failsafes (`BATT_LOW_VOLT=18.6`,
-`BATT_CRT_VOLT=18`, `BATT_CAPACITY=8000`).
+current and consumed mAh, and so for the battery failsafes ([ardupilot.md](ardupilot.md)).
 
 **The FC's own analog inputs are a second battery monitor** (`BATT2_MONITOR=4`, VBAT on PC0
 and the ESC's current shunt on PC1), logged as `BAT` instance 1 beside the PM02D so the two
@@ -150,6 +118,7 @@ current are on AM32's generic constants for this target.
 | UART | SERIAL | Device | Protocol (ArduPilot) | Baud | Notes |
 |------|--------|--------|----------------------|------|-------|
 | USB | SERIAL0 | -- | MAVLink2 (2) | 115200 | USB console (bench Mission Planner) |
+| 1 | SERIAL1 | -- | -- | -- | free; pads T1/R1 |
 | 2 | SERIAL2 | Holybro F9P Rover Lite | GPS (5) | 115200 | also I2C compass |
 | 3 | SERIAL3 | Walksnail VTX | MSP DisplayPort (42) | 115200 | JST to **TX3/RX3** for data only; VTX power on other FC pads |
 | 4 | SERIAL4 | Coordinator (Pi 4B, VIO) | MAVLink2 (2) | 1500000 | Companion VIO link; cabled and active at 1.5 Mbaud (as-flown 2026-07-09) |
@@ -175,11 +144,8 @@ current are on AM32's generic constants for this target.
 
 **Flashed with stock AM32 v2.22** (2026-11-21), on the replacement ESC fitted after the
 2026-11-07 crash, identical to the first. Stock leaves the per-ESC voltage and current
-telemetry on the generic constants described below; nothing on the FC reads them, since the
+telemetry on generic constants; nothing on the FC reads them, since the
 battery monitor is the PM02D.
-
-The first ESC: self-reported as F421, EEPROM v2, TBS_6S_4IN1_F421, version 2.16. Flashed v2.20
-using the web configurator, pushed default config: EEPROM v3.
 
 Settings (non-default):
 
@@ -187,13 +153,8 @@ Settings (non-default):
 * Beeper volume 3
 * Running brake level 9 for all that propeller inertia
 
-**Calibrated current/voltage telemetry (custom build, first ESC only).** Stock `TBS_6S_4IN1_F421` leaves the
-current/voltage constants on generic fallbacks that read badly here (voltage ~1.44x low; a
-~80 A/ESC zero-throttle current phantom). Fixed with a 3-constant patch to `Inc/targets.h` built
-from the v2.20 tag -- `TARGET_VOLTAGE_DIVIDER 158`, `CURRENT_OFFSET 1600`, `MILLIVOLT_PER_AMP 20`
-(scale still generic) -- flashed to all 4 ESCs via ArduPilot passthrough (`SERVO_BLH_AUTO=1`).
-Reproducible build env, patch, and hex: [`firmware/esc/` (coordinator)](../../firmware/esc/README.md). Full
-derivation in [coordinator#117](https://github.com/symmatree/coordinator/issues/117).
+The first ESC ran a custom AM32 build with calibrated current and voltage telemetry:
+[`firmware/esc/`](../../firmware/esc/README.md), [coordinator#117](https://github.com/symmatree/coordinator/issues/117).
 
 ### Hardware
 
@@ -207,6 +168,8 @@ derivation in [coordinator#117](https://github.com/symmatree/coordinator/issues/
 **Props:** there is no single prop set -- several are on hand and swapped between flights. Which
 sets exist is in [props.md](props.md); which one flew is in that flight's notes. Rotation
 reference: [attachments/Multirotor_prop_direction_3DR.pdf](https://github.com/symmatree/fables/blob/main/Drones/rekon10/attachments/Multirotor_prop_direction_3DR.pdf).
+
+The motors are slightly soft mounted ([build log](flight-platform-build-log.md#imu-and-compass-recalibrated-check-flight-roll-and-pitch-autotune-2026-11-29)).
 
 ### Motor lead connectors
 
@@ -278,15 +241,14 @@ Test-flight read (arm -> throttle up -> hover): if pixelation **correlates with 
 ## GNSS and compass (Holybro F9P Rover Lite)
 
 * **Module:** Holybro **F9P Rover Lite** (ZED-F9P); **adapter board** to **4-pin UART + 5 V** and **2-pin I2C (SCL/SDA)**; optional **USB-UART** dongle or **Holybro USB-C** for u-center on the bench.
-* **FC UART:** **SERIAL2** (3.3 V RX/TX) -- match `SERIAL2_*` and module baud after bench (**A**). (The F9P sits on the old M100 port SERIAL2; the earlier SERIAL7 plan was abandoned. Matches the serial table above and [ardupilot.md](ardupilot.md).)
+* **FC UART:** **SERIAL2** (3.3 V RX/TX); the compass on I2C2 ([fc-breakout.md](fc-breakout.md), *I2C split*).
 * **RTCM corrections path:** Base station -> ntrip and mavproxy (tiles) -> RadioMaster Ranger on mLRS -> the FC's SERIAL7 -> ArduPilot -> `GPS_RTCM_DATA` forwarded to the F9P on SERIAL2. The path, the message set and the rates: coordinator [`docs/rtk-corrections-path.md`](../../docs/rtk-corrections-path.md).
 
 ## Rangefinder
 
-**Benewake TFS20-L, not installed.** When it was connected it was not detected and, as he
-recalls, took the I2C bus down with it. On the bench on 2026-11-29, wired as the table below with
-pins 5 and 6 to ground, it ranged over UART into Benewake's test app, and its firmware is at or
-above the version I2C needs. It is tied under the right-front arm, 75 mm forward, 150 mm right and 30 mm below the FC.
+**Benewake TFS20-L**, on I2C1 ([fc-breakout.md](fc-breakout.md), *I2C split*), tied under the
+right-front arm, 75 mm forward, 150 mm right and 30 mm below the FC. Its firmware is at or above
+the version I2C needs (checked 2026-11-29).
 ArduPilot params: [ardupilot.md](ardupilot.md).
 
 **Pins**, from the [Benewake datasheet](https://en.benewake.com/uploadfiles/2025/01/20250102154229309.pdf)
@@ -315,7 +277,7 @@ Connection path (to deal with tricky, small-pitch surface-mount interface):
 * A06SUR06SUR32W152B 6" 06SUR-32S - to - 06SUR32S jumper wire
 * BM06B-SURS-TF Conn Header SMD 6POS 0.8mm
 * PA0101 LGA-14 to DIP-14 SMT Adapter ([ProtoAdvantage](https://www.proto-advantage.com)) - cut in half to be a 6-pin 0.8mm to 2.54mm pitch changer
-* soldered patch cables to FC
+* soldered to the FC breakout daughterboard
 
 ## Buzzer and power accessories
 
