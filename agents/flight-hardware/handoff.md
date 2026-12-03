@@ -167,6 +167,11 @@ warning about battery leads in a tunnel they are nowhere near, restated where th
 sits wrongly, and re-raised the mounting holes and connector placement we had just settled. He
 wanted his description in the docs and any actual issue; there was none.
 
+**A record is of its moment; do not chase the vehicle's state between flights.** I asked whether
+the ESC still had its XT30s when weighed and whether the blackfly was on the vehicle. A weighing
+is of what was on the scale; each flight has its flown config, and neither of us can say what the
+next one carries. Correct what a doc gets wrong as written, not what may since have changed.
+
 **Cross-session messages are unreliable.** Four messages to another session's socket expired
 undelivered with no prompt shown to him, and he was attached at the time. A finding that needs
 to survive belongs in the repo, not in a message.
