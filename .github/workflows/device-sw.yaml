@@ -32,7 +32,7 @@ jobs:
           packaging/build-device-sw out
           tar -tvzf out/device-sw-*.tar.gz
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: device-sw-${{ github.sha }}
           path: out/device-sw-*.tar.gz
