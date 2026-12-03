@@ -19,3 +19,6 @@ KiCad is lost on a rerun. It needs KiCad 10 (`kicad-cli`, and `pcbnew` in the sy
 
 The order lists are `bom-mouser.csv` in each board's directory: Mouser part numbers, order
 quantity, per-board count and references.
+The cable-side rows (housings, crimp contacts and terminals) are ordered well beyond one cable
+per socket, for remade crimps, spare pigtails made up when a connection or part is suspect,
+and adapters for test harnesses.

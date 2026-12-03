@@ -17,8 +17,8 @@ The PCB's KiCad project is [fc-breakout/](fc-breakout/README.md).
 - **Moving a peripheral is harmless to the FC.** Relocating a radio, say, means replacing a
   pigtail at a socket.
 
-Not a HAT: it does not sit on the FC. It tacks down to the frame floor, probably just
-forward of the FC.
+Not a HAT: it does not sit on the FC. It tacks down to the frame floor in the region in front
+of the FC, where the two daughterboards are now.
 
 ## On the board
 
