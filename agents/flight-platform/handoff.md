@@ -41,7 +41,7 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-02)
+## Where things stand (2026-12-03)
 
 **The vehicle on the bench:** coordinator and four campods; cameras on ne, se and sw;
 accelerometers on sw only; no OAK; SH1106 off; blackfly waits for a bigger cheese plate.
@@ -88,9 +88,38 @@ flight), `GPS1_POS_Z` -0.225, the `MAV3` stream rates, roll/pitch autotune of 11
 AutoTune, the TFS20-L rangefinder (off the vehicle, so arming fails "Rangefinder 1: Not
 Detected" until it is fitted). Mission Planner over ELRS rewrites the `MAV3` rates.
 
+**Packages come from the image; no play runs apt** (coordinator#822, dotfiles-symm#122).
+`build-image.sh` runs `apt-get full-upgrade` at build and masks the maintenance timers. Seth
+updates a device in place by hand when he wants to: stop the stack, remount `/usr` rw, apt
+(dotfiles-symm `pi-image/README.md`). Devices provisioned before coordinator#822 had the
+Raspberry Pi archive removed from apt's sources, so a hand upgrade on one misses Pi kernel and
+firmware until it is reflashed. The next converge rewrites `chrony.conf` and `collectd.conf`
+(comment changes) and restarts chronyd and collectd.
+
+**New image bases, and a reflash of the whole fleet is next** (dotfiles-symm#124, #125).
+Raspberry Pi OS Lite 2026-12-02 (kernel 6.18.65) and Armbian 26.11.3 (vendor 6.1.172); all
+four roles build. The Armbian vendor kernel now builds IMX708 in, so the out-of-tree module
+build is gone. Armbian's archive keeps only the current release, so its pin stops resolving
+at their next release (that is what broke the 26.8.1 build). Seth is burning the cards. A
+reimage is a physical reflash with `Flash-Card.ps1` (fleet-control has no reimage; the tryboot
+flasher never booted), then `docs/fleet-bringup.md`. Proposed order: one campod first (not
+campod-nw, whose connector is still open), then the other campods, coordinator last since
+fleet-control reaches the campods through it. A reflash wipes the card's sessions.
+
+**A Radxa Zero 3W as a campod** is coordinator#824: Pi Zero 2 Ws cannot be bought. It follows
+campod-se's `rpi.sync` multicast as a client; the protocol and client rule, read from
+Raspberry Pi's `sync.cpp`, are in the issue. blackfly is the bench unit: a B0310 on its CSI
+ribbon beside the FLIR, `rampod-imx708` in its overlays. The first device check after its
+reflash is whether the IMX708 probes and the camera media graph comes up (a device read: ask
+first).
+
+**The docs in this lane were brought up to the tree on 12-02** (coordinator#813-#819).
+The VIO-only docs (`vio-*`, `ardupilot-vio`, `bench-*`, `calibration.md`) were left as they
+are and still describe compose and `coord start vio-*`; coordinator#313 keeps them until
+the upgrade/replace/abandon call.
+
 **Open, not decided:** coordinator#801 (run the fleet over the bus); IMU temperature
-calibration (described to Seth on 12-01); the FC's old logs left on its card; `pod-bus.md`
-says a 60 s MQTT keepalive where pod-link sets 10 s.
+calibration (described to Seth on 12-01); the FC's old logs left on its card.
 
 ## What must not be dropped
 
@@ -107,7 +136,8 @@ to a device quiesces it first, listings included. Read state off the bus.
 cannot capture and stops answering. Read `data_free_bytes` before theorising.
 
 **collectd answers most questions about a past boot.** `/var/log/collectd/<boot-id>/<node>/`,
-10 s raw counters, about 7 boots kept, written with nobody touching the device.
+7 s raw counters, kept until the boot's session is deleted (it rides in the session bundle),
+written with nobody touching the device.
 
 **chrony's reference is the RTC chip, never UTC.** A UTC reference drifts from the pulse at
 the chip's 2 ppm until chrony discards every pulse, silently, after about two days.
