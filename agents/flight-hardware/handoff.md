@@ -172,6 +172,10 @@ the ESC still had its XT30s when weighed and whether the blackfly was on the veh
 is of what was on the scale; each flight has its flown config, and neither of us can say what the
 next one carries. Correct what a doc gets wrong as written, not what may since have changed.
 
+**Write only the detail the reader needs.** A count of planned legs, a planning AUW, a "why"
+nobody asked for: each is an extra fact that goes stale and then reads as current. When in doubt,
+leave it out, or point at the doc that owns it.
+
 **Cross-session messages are unreliable.** Four messages to another session's socket expired
 undelivered with no prompt shown to him, and he was attached at the time. A finding that needs
 to survive belongs in the repo, not in a message.
