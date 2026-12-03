@@ -42,7 +42,7 @@ jobs:
       # digest, so it needs registry auth even on PR builds that don't push. Same-repo PRs get a
       # GITHUB_TOKEN with packages access; fork PRs (none here) would need the base made public.
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
