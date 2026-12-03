@@ -4,5 +4,5 @@
 # intentional tag bump. vio-tracker itself keeps only its own oak_d_vins_cpp pin.
 
 # renovate: datasource=github-tags depName=luxonis/depthai-core
-DEPTHAI_CORE_TAG=v2.25.0
-DEPTHAI_CORE_SHA=d150f133e0f4843372a3cbfd3ae7bc779ba059a5
+DEPTHAI_CORE_TAG=v3.13.0
+DEPTHAI_CORE_SHA=a0654097d56e1d9307a5d72d4fcb083e7ee79d19

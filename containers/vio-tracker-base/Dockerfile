@@ -18,7 +18,7 @@ FROM debian:bookworm-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bb
 
 ARG DEBIAN_FRONTEND=noninteractive
 # renovate: datasource=github-tags depName=luxonis/depthai-core
-ARG DEPTHAI_CORE_TAG=v2.25.0
+ARG DEPTHAI_CORE_TAG=v3.13.0
 ARG DEPTHAI_CORE_SHA
 
 # Build toolchain + depthai build deps (libusb/libudev are depthai's). Matches what
