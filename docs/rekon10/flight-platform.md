@@ -81,6 +81,7 @@ FC connections, each leaving from the breakout daughterboards ([fc-breakout.md](
 | PM02D | SDA1 / SCL1 | none; I2C only |
 | Buzzer | BUZ- | 5V |
 | ESC | TBS-provided ribbon | |
+| Bulk cap, 470 uF 35 V, the one supplied with the FC | Vbat / G | |
 
 The first unit's pigtails, wire by wire, are in the build log.
 

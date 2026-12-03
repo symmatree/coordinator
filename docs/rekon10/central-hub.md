@@ -110,8 +110,8 @@ VCC 4.5-5.5 V and is out of spec on this rail.
 
 **Topology: two tiers.** The '125's four channels are independent, each with its own input pin, so
 a fan-out is made by tying inputs together. U1 is the first tier, its four inputs tied to SQW; each
-of its outputs drives the four tied inputs of a second-tier '125. Four packages gives 16 outputs
-against the 12 planned (10 Zeros + Coordinator + FC). The Coordinator takes a buffered output like
+of its outputs drives the four tied inputs of a second-tier '125. Four packages gives 16 outputs.
+The Coordinator takes a buffered output like
 every other consumer rather than the raw SQW line, so it sees the same electrical and timing path
 as the pods.
 
