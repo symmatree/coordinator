@@ -220,9 +220,10 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         # gone, so the deploy costs one converge's wall time rather than three.
         conv = [i for i, c in enumerate(calls) if c[1].endswith("/converge")]
         first_watch = next(i for i, c in enumerate(calls) if c[1].startswith("/workflows/"))
+        # Sorted: the submits run on a thread pool, so they arrive in any order.
         check("deploy converges the coordinator and both pods",
-              [calls[i] for i in conv]
-              == [("POST", f"/nodes/{n}/converge") for n in bc.NODES])
+              sorted(calls[i] for i in conv)
+              == sorted(("POST", f"/nodes/{n}/converge") for n in bc.NODES))
         check("every converge is submitted before any is watched",
               max(conv) < first_watch, f"converges at {conv}, first watch at {first_watch}")
         check("deploy reboots all three",
