@@ -81,8 +81,9 @@ desktop, likely with a session of this role there under WSL2. Once he edits in K
 files are the source: `build.sh` overwrites them. KiCad holds an open file in memory, so take
 turns on a file with him rather than editing it while it is open.
 
-**The parts order is Mouser only**, the three `bom-mouser.csv` files together. coordinator#825
-(open) raises the cable-side housings and contacts. Whether the order is placed is not recorded.
+**The parts order is Mouser only**, the three `bom-mouser.csv` files together, with the
+cable-side housings and contacts well over one per socket. Whether the order is placed is not
+recorded.
 Pricing used the Mouser search API and the Digi-Key product API, with keys in
 `~/.config/mouser/credentials` and `~/.config/digikey/credentials`; the script was scratch.
 
