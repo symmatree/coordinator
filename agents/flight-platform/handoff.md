@@ -41,7 +41,7 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-02)
+## Where things stand (2026-12-03)
 
 **The vehicle on the bench:** coordinator and four campods; cameras on ne, se and sw;
 accelerometers on sw only; no OAK; SH1106 off; blackfly waits for a bigger cheese plate.
@@ -96,8 +96,22 @@ Raspberry Pi archive removed from apt's sources, so a hand upgrade on one misses
 firmware until it is reflashed. The next converge rewrites `chrony.conf` and `collectd.conf`
 (comment changes) and restarts chronyd and collectd.
 
-**The blackfly image does not build:** the pinned Armbian base download failed
-(dotfiles-symm#123, which also covers moving to a current Armbian).
+**New image bases, and a reflash of the whole fleet is next** (dotfiles-symm#124, #125).
+Raspberry Pi OS Lite 2026-12-02 (kernel 6.18.65) and Armbian 26.11.3 (vendor 6.1.172); all
+four roles build. The Armbian vendor kernel now builds IMX708 in, so the out-of-tree module
+build is gone. Armbian's archive keeps only the current release, so its pin stops resolving
+at their next release (that is what broke the 26.8.1 build). Seth is burning the cards. A
+reimage is a physical reflash with `Flash-Card.ps1` (fleet-control has no reimage; the tryboot
+flasher never booted), then `docs/fleet-bringup.md`. Proposed order: one campod first (not
+campod-nw, whose connector is still open), then the other campods, coordinator last since
+fleet-control reaches the campods through it. A reflash wipes the card's sessions.
+
+**A Radxa Zero 3W as a campod** is coordinator#824: Pi Zero 2 Ws cannot be bought. It follows
+campod-se's `rpi.sync` multicast as a client; the protocol and client rule, read from
+Raspberry Pi's `sync.cpp`, are in the issue. blackfly is the bench unit: a B0310 on its CSI
+ribbon beside the FLIR, `rampod-imx708` in its overlays. The first device check after its
+reflash is whether the IMX708 probes and the camera media graph comes up (a device read: ask
+first).
 
 **The docs in this lane were brought up to the tree on 12-02** (coordinator#813-#819).
 The VIO-only docs (`vio-*`, `ardupilot-vio`, `bench-*`, `calibration.md`) were left as they
