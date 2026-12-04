@@ -23,6 +23,13 @@
       groupName: "all non-major dependencies",
       groupSlug: "all-minor-patch",
     },
+    {
+      // vio-tracker-base builds depthai-core for oak_d_vins_cpp, which uses the v2 API
+      // (MonoCamera, XLinkOut) that v3 removed. oak-capture-base is on v3.
+      matchPackageNames: ["luxonis/depthai-core"],
+      matchFileNames: ["containers/vio-tracker-base/**"],
+      allowedVersions: "<3",
+    },
   ],
   customManagers: [
     {
