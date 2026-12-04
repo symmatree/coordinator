@@ -135,6 +135,13 @@ missed individual edges by up to 0.3 s while the clocks were settling, so anchor
 where the fit is steady and count edges from there: `pps.log` sequence numbers and the one-second
 `CAM` cadence both show a dropped edge, and a gap on either side needs a new anchor.
 
+`analysis/clock_join.py` is this method; `time-sync.ipynb` runs it once per flight and writes the
+pairs to `derived/time-sync-fc-map.csv`, which `clock_join.load_fc_map` reads. Past a machine's
+first or last paired edge the map carries on at the rate of its nearest 10 s of edges, for up to
+60 s: each pod's `pps.log` on 2026-11-07 ends 5-9 s before its last still, lost at the crash, and
+holding back each machine's last edges on that flight and extrapolating over them missed by at
+most 0.22 ms at 10 s and 0.71 ms at 60 s.
+
 The exchanges, which also cover a log without `CAM` rows:
 
 * **`VISP.RTimeUS` against FC `TimeUS`** -- the FC logs the coordinator's own timestamp next to its
