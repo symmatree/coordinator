@@ -41,8 +41,7 @@ The `custom.regex` managers cover:
 - **An annotated pin** in a `Dockerfile` or `upstream.lock`: a
   `# renovate: datasource=<datasource> depName=<depName>` comment on the line above
   `NAME=<version>` or `ARG NAME=<version>`. When the next line is `NAME_SHA=<commit>`,
-  Renovate updates that commit with the version. That covers depthai-core, the VINS and
-  `oak_d_vins_cpp` branches, and kubectl.
+  Renovate updates that commit with the version. That covers depthai-core and kubectl.
 - **The Raspberry Pi archive keyring**, by the version in its `RPI_KEYRING_DEB` pool path,
   from the trixie suite of `archive.raspberrypi.com`.
 - **`BASE_IMAGE=` in an `upstream.lock`**, which the build passes as a build-arg over the
