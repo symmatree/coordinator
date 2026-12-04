@@ -175,12 +175,25 @@ pods' common time base; reconciling with the FC is done afterwards from the mess
 stamped in each time base (`fc_time.jsonl`, `timesync.jsonl`, the FC's `CAM` rows). Each
 correction re-phases the pulse.
 
-The FC's UTC is its boot clock plus an offset set from GPS, and in the logs that offset
-did not move again while the FC was up, so the FC's UTC drifts at its oscillator's error:
-+1684 ppm against GPS on the FC fitted 2026-11-23, -148 to -329 ppm on the board before
-it (`analysis/time-sync.ipynb`). A disagreement inside 0.002 x the FC's uptime may be
-that drift and is left alone; one outside it is a chip that lost its time or an FC with a
-new time of day. The 1 s floor covers the measurement. At a fixed 100 ms the feed chased
+The FC's UTC is its boot clock plus a stored offset (`rtc_shift`, below). `AP_GPS` offers
+its time on every update with a 3D fix, and `AP_RTC::set_utc_usec` takes an offer only
+while disarmed and only if it moves the offset forward ("can't allow time to go backwards,
+ever"). Which way the FC's oscillator is wrong therefore decides what its UTC does:
+
+- **A fast oscillator** makes every later offer a smaller offset, so the offset is set
+  once, in the first moments of the fix, and the FC's UTC drifts from then on at the
+  oscillator's error. The current FC, fitted 2026-11-23, runs +1684 ppm against GPS;
+  2026-11-29-autotune's log has `RTC` rows, written whenever the offset changes, only
+  between 7.4 and 8.4 s, then none for the remaining 657 s.
+- **A slow oscillator** makes every offer a larger offset, so the FC's UTC follows GPS
+  while disarmed and freezes at arming. The board before ran -148 to -329 ppm; 2026-11-07's
+  log has 44 `RTC` rows through the disarmed time, ending 10 s before arming.
+
+Armed, either FC's UTC drifts at its oscillator's error, and a fast one drifts from its
+first fix on (`analysis/time-sync.ipynb` has the rates per flight). A disagreement inside
+0.002 x the FC's uptime may be that drift and is left alone; one outside it is a chip that
+lost its time or an FC with a new time of day. The 1 s floor covers the measurement. At a
+fixed 100 ms the feed chased
 the FC, rewriting the chip about once a minute (bench-20261201-accel-pool-1 and -2).
 Nothing else forces the threshold: `PPS_LOCK_LIMIT` compares the pulse against the
 reference, and the reference is the same chip, so the chip's error against UTC never
@@ -331,9 +344,10 @@ flight-analysis, measured on real flights:
 | FC `TimeUS` <-> `get_utc_usec()` | tight and tautological -- measures nothing outside the FC |
 | campod `wall_ns - boot_ns` | 0.1 ms over 315 s, and uninformative: wall is boot plus a constant |
 | campod <-> FC | **+/-0.4 s**, and the campod wall clock was 6.0 s fast against GPS on 260926 |
+| FC `CAM` edges <-> each machine's `pps.log` (2026-11-07) | **strong**: `CAM` intervals 27 us sd over 299 edges; every machine's asserts pair one-to-one with them (265-289 per machine). Placing a pod's time on the FC clock through the GPS fit instead was off from this by +57 to +245 ms |
 
-That last row is the loose link by four orders of magnitude, and it is what this subsystem
-exists to fix.
+The campod <-> FC row is the loose link by four orders of magnitude, and it is what this
+subsystem exists to fix; the `CAM` row is the fix, measured.
 
 A healthy FC RTC agrees with its own GPS to **median +18.7 ms, rms 18.5 ms** over 678
 samples -- so even when that route is working it has a ~19 ms floor, which is the accuracy
