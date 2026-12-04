@@ -18,13 +18,34 @@ Four, and they are not interchangeable.
 |---|---|---|
 | FC `TimeUS` | every `.bin` record | yes -- monotonic from FC boot, never steps. But it is **not a good second**: it runs fast against GPS by a flight-dependent amount, see below |
 | coordinator `CLOCK_MONOTONIC` | capture sidecars (`monotonic_ns`), `.feat` frame headers, `timesync.jsonl`, `telemetry.jsonl` | yes -- never steps |
-| coordinator wall clock | sidecar `wall_clock_unix` / `wall_clock_utc`, `.feat` frame headers | **no** -- see below |
+| coordinator and pod wall clock | sidecar `wall_clock_unix` / `wall_clock_utc` / `exposure_wall_ns`, `.feat` frame headers, `pps.log` | from 2026-10-18 the DS3234's time: near GPS, not GPS -- see below. Before that, **no** |
 | OAK-D device clock | sidecar `sensor_timestamp_ns`, `.feat` feature payloads | yes -- and it is the only one that says when a frame was *captured* |
 
-### The coordinator wall clock is not trustworthy, and how it fails depends on the network
+### The wall clock is the DS3234, and is a label, not a join key
 
-The coordinator has no RTC. Its wall clock starts wrong at boot and is corrected only if something
-corrects it.
+From 2026-10-18 the coordinator sets its system clock from the DS3234 at boot and chrony
+disciplines it to the chip's 1 Hz; the pods are chrony clients of the coordinator with the same
+pulse as a refclock ([time-base.md](time-base.md)). So wall time on every machine is the chip's.
+
+The chip is written from the FC's UTC ([time-base.md](time-base.md), "The FC sets the chip, while
+disarmed"), and the FC's UTC is GPS time only at the moment GPS last moved it; on the current FC,
+whose oscillator runs fast, that is the first moment of the fix, and it drifts at +1684 ppm from
+there. A wall stamp is therefore near GPS time, off by however far the FC's UTC had drifted when
+the chip was written, plus the machine's own offset from the pulse until it locks. Measured
+against the FC's `CAM` edges on 2026-11-07: +66 ms on the two pods that locked, about +230 ms on
+the two that never did.
+
+Wall stamps are sound for differences within a few seconds on one machine, and between machines
+locked to the pulse. Joining them to the FC goes through the PPS edges ("Getting to FC time",
+below), not through GPS.
+
+`RTC` rows in the dataflash are written each time the FC's UTC offset changes, so they show when
+GPS last moved it.
+
+### Before 2026-10-18 the coordinator wall clock is not trustworthy, and how it fails depends on the network
+
+Captures from before the DS3234 went live (coordinator#11) come from a coordinator with no RTC.
+Its wall clock starts wrong at boot and is corrected only if something corrects it.
 
 * **With house wifi**, `systemd-timesyncd` eventually reaches a time server and **steps** the clock.
   On 260814 that was **+184.288 s at monotonic 69.5 s**, after three NTP timeouts against the public
@@ -81,11 +102,11 @@ Even when the RTC is right it agrees with GPS to only **median +18.7 ms, rms 18.
 samples) -- so that route has a ~19 ms floor regardless.
 
 And `SYSTEM_TIME` **cannot measure the FC clock rate**: on the same flight it gives +2.0 ppm with a
-0.2 ms residual against the GPS route's +313.1 ppm. My reading is that `get_utc_usec()` returns
-`micros64()` plus a stored offset, so the message ships the same clock twice and their difference
-reveals the offset-refresh interval rather than the crystal. Consistent with a ~310 us sawtooth
-buried in `time_boot_ms`'s integer-millisecond quantisation, but **the mechanism is inferred from
-behaviour, not read from `AP_RTC`.** The 150x discrepancy is the established part.
+0.2 ms residual against the GPS route's +313.1 ppm. `get_utc_usec()` returns `micros64()` plus a
+stored offset (`rtc_shift` in `AP_RTC.cpp`; [time-base.md](time-base.md) has what moves it), so the
+message ships the same clock twice and their difference shows when the offset moved rather than
+the crystal. That fits the ~310 us sawtooth buried in `time_boot_ms`'s integer-millisecond
+quantisation.
 
 ### `vehicle.tlog` concatenates FC boot sessions with no marker
 
@@ -98,17 +119,40 @@ apart yields a 165,000,000 ppm clock error, which is how this was found.
 
 ### Getting to FC time
 
-Two independent routes; use both, because neither is self-validating.
+**Through the PPS edges, where the log has `CAM` rows.** The FC captures the DS3234's pulse on pad
+S12 as a `CAM` row, a hardware timestamp in `TimeUS`, and every machine logs its own system time at
+the same pulse in `pps.log`. A pulse seen in both is an instant known to be the same in both time
+bases, so a machine's timestamp goes to FC time by interpolating between the nearest such pairs,
+looked up in the machine's own time base. No GPS label is involved, and a machine that has not
+locked to the pulse is handled the same way, since its asserts carry its own clock. On 2026-11-07
+the `CAM` intervals were a second apart to 27 us sd over 299 edges, and the coordinator's and
+every pod's asserts paired one-to-one with them.
+
+**Which edge is which** needs a first alignment better than half a second, and the wall labels
+cannot be trusted to give it (the chip can be about a second from the FC's UTC). That comes from
+the exchanges below, which are good to milliseconds. On 2026-11-07 the `timesync.jsonl` fit still
+missed individual edges by up to 0.3 s while the clocks were settling, so anchor the numbering once
+where the fit is steady and count edges from there: `pps.log` sequence numbers and the one-second
+`CAM` cadence both show a dropped edge, and a gap on either side needs a new anchor.
+
+The exchanges, which also cover a log without `CAM` rows:
 
 * **`VISP.RTimeUS` against FC `TimeUS`** -- the FC logs the coordinator's own timestamp next to its
   own for every pose it received, so regressing one on the other gives coordinator -> FC time with no
   GPS arithmetic and no working NTP. On 260814 the fit residual is **1.2 ms rms, 3.8 ms max** over
   2652 samples (`capture_align.fc_time_from_visp`). Requires VIO to have been streaming --
   so this route is **unavailable from 260923 onward**, where `VISO_TYPE=0` and the log's `VISP`
-  count is 0. For those flights `timesync.jsonl` is the only route to FC time.
+  count is 0. For those flights `timesync.jsonl` is the only exchange.
 * **`timesync.jsonl`** (#167 / #208) -- every TIMESYNC exchange, pairing the FC's clock with our
   realtime and monotonic. Works whether or not VIO is running. Written from 2026-09-05 on, so flights
   before that do not have it.
+
+**A bench cycle has no exchanges inside its measured window.** `harness/bench_cycle.py` stops
+`coordinator-mavlink` at the arm stage so it can write the arm file itself, so `timesync.jsonl`,
+`fc_time.jsonl`, `vehicle.tlog` and the chip writes all end at arm, while the FC's `CAM` edges,
+captured in hardware, go on. The FC is never armed on the bench, and a log that never sees an arm
+is deleted at the next boot ("Log naming", below), so a bench run's `CAM` rows exist only if the
+FC's log is pulled before it next boots.
 
 A third route exists and is **not** recommended: fitting GPS week/ms from the `GPS` records to
 recover UTC. It works (9 ms rms on 260814) but needs `GWk > 1000` filtering to reject the pre-lock
