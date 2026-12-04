@@ -1,2 +1,2 @@
-ansible-core==2.18.18
+ansible-core==2.22.1
 ansible-runner==2.4.3

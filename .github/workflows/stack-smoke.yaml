@@ -29,7 +29,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.15"
 
       # Same pinned pymavlink the coordinator-mavlink image ships; pure-python
       # path (DISABLE_MAVNATIVE) so no compiler is needed.

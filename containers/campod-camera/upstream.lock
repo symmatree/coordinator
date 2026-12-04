@@ -2,7 +2,7 @@
 # picamera2 + libcamera come from the Raspberry Pi apt archive at build time
 # (no git SHA to pin); keep RPI_SUITE aligned with the host Pi OS release.
 
-BASE_IMAGE=debian:trixie-slim
+BASE_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 RPI_SUITE=trixie
 # The archive key comes from this keyring package rather than the raw .gpg.key
 # URL: same key and fingerprint, but re-signed with SHA-512. Load-bearing -- the

@@ -37,7 +37,7 @@ ENV PATH="/opt/ansible/bin:${PATH}"
 # the pod's ServiceAccount, which can read pods and exec in `mavproxy` and `ntrip` and nothing
 # else (tiles#793). Pinned and checksummed -- it is fetched from the network at build time.
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-ARG KUBECTL_VERSION=v1.32.9
+ARG KUBECTL_VERSION=v1.37.3
 RUN set -eux; \
       arch="$(dpkg --print-architecture)"; \
       curl -fsSLo /usr/local/bin/kubectl \
