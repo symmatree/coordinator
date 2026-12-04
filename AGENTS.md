@@ -27,6 +27,11 @@ the record later analysis depends on.
   `flight-analysis-<logstem>.ipynb`, from its agent-readable stats cell, not from a parse of
   the `.bin` written for the question. The notebook carries assumption checks that an ad-hoc
   script skips, such as marking a run's analysis unreliable when vibration or clipping is high.
+- **A machine's timestamp on FC time** -- a still, an accel sample, a frame -- comes from that
+  flight's `derived/time-sync-fc-map.csv`, through `analysis/clock_join.py`'s `load_fc_map`, not
+  from reading the wall time as UTC. `time-sync.ipynb` builds it from the PPS edges both sides
+  logged; the method is [docs/flight-data-interpretation.md](docs/flight-data-interpretation.md),
+  "Getting to FC time".
 - **FC configuration** changes are a PR editing a fragment in `ardupilot/inputs/`, see
   [ardupilot/README.md](ardupilot/README.md).
 
