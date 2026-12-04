@@ -17,7 +17,7 @@ jobs:
     runs-on: "ubuntu-latest"
     env:
       # renovate: datasource=npm depName=renovate
-      RENOVATE_VERSION: "45.3.2"
+      RENOVATE_VERSION: "45.15.1"
     permissions:
       contents: read # actions/checkout, for go.mod's Go version
     steps:
@@ -58,7 +58,7 @@ jobs:
           go-version-file: containers/pod-link/go.mod
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.15"
       - name: Install hashin
         shell: bash
         run: pip install -r .github/renovate-requirements.txt

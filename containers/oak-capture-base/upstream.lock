@@ -3,5 +3,5 @@
 # the camera's firmware version. Regenerate the SHA after an intentional tag bump.
 
 # renovate: datasource=github-tags depName=luxonis/depthai-core
-DEPTHAI_CORE_TAG=v3.11.0
-DEPTHAI_CORE_SHA=e9ead6536e1bf9842d91211fcf80f0b4ef119954
+DEPTHAI_CORE_TAG=v3.13.0
+DEPTHAI_CORE_SHA=a0654097d56e1d9307a5d72d4fcb083e7ee79d19
