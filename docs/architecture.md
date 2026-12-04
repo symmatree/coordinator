@@ -31,7 +31,7 @@ and outside the target, so stopping collection leaves the device on the bus
 | blackfly | `blackfly-camera` | yes | FLIR Blackfly S stills, on the campod file contract | [blackfly.md](blackfly.md) |
 | blackfly | `pod-link` | no | As on a campod, with no accelerometer | [pod-bus.md](pod-bus.md) |
 
-The VIO tracker and estimator (`containers/vio-*`) are VIO and in no stack
+The VIO tracker and estimator images were removed with VIO and are in the git history
 ([#313](https://github.com/symmatree/coordinator/issues/313)). Their design and bench docs
 are [vio-integration.md](vio-integration.md), [bench-tracker.md](bench-tracker.md),
 [bench-estimator.md](bench-estimator.md) and [ardupilot-vio.md](ardupilot-vio.md).

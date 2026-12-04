@@ -23,11 +23,9 @@ decision are [#145](https://github.com/symmatree/coordinator/issues/145).
 
 | Base | Arch | Carries | Consumed by | Ships to the Pi? |
 |------|------|---------|-------------|------------------|
-| [`vio-tracker-base`](vio-tracker-base/) | arm64 | Debian + C++ toolchain + a built **depthai-core** at `/opt/depthai` | `vio-tracker` **builder** stage | no (build-only) |
 | [`oak-capture-base`](oak-capture-base/) | arm64 | Debian trixie + gcc 14/CMake/Ninja + a built **depthai-core v3** at `/opt/depthai` | `oak-capture` **builder** stage (its runtime copies `/opt/depthai/lib`) | no (build-only) |
-| [`vio-runtime-base`](vio-runtime-base/) | arm64 + amd64 | Debian + the **OpenCV runtime** + libs common to both VIO runtime stages | `vio-tracker` + `vio-estimator` **runtime** stages | only inside the VIO images, which no stack runs |
 
-The two `vio-*` bases and their images are VIO, which is in no stack
+The VIO images and their two bases are in the git history; they were removed with VIO
 ([#313](https://github.com/symmatree/coordinator/issues/313)).
 
 Each base rebuilds only when **its own** directory changes (a base-digest bump or its dep list),
@@ -38,8 +36,6 @@ the app images, never an implicit move.
 
 | Image | Arch | Builder base | Runtime base | Notes |
 |-------|------|--------------|--------------|-------|
-| `vio-tracker` | arm64 | `vio-tracker-base@digest` | `vio-runtime-base@digest` | depthai from the build base, OpenCV from the runtime base; only `feature_tracker` + the small tracker-only libs build here |
-| `vio-estimator` | arm64 + amd64 | `debian@digest` (own Ceres/OpenCV-dev toolchain) | `vio-runtime-base@digest` | a dedicated build base is a possible future CI-time win; the runtime OpenCV is the layer that ships, and it comes from the shared base |
 | `sh1106-display` | arm64 | -- | `debian@digest` | small; no heavy shared content |
 | `coordinator-mavlink` | arm64 | -- | `debian@digest` | small; no heavy shared content |
 | `oak-capture` | arm64 | `oak-capture-base@digest` | `debian@digest` (same as coordinator-mavlink) | the runtime adds depthai's two shared libraries, ~23 MB |
@@ -49,19 +45,18 @@ the app images, never an implicit move.
 | `fleet-control` | amd64 | `node@digest` | `node@digest` | runs in the cluster, not on a device |
 
 The rule of thumb: **factor a base only for content that is both heavy and shared/expensive to
-rebuild** (the C++ depthai build; the OpenCV runtime). Small images, or ones on a self-contained
+rebuild** (the C++ depthai build). Small images, or ones on a self-contained
 dependency path (pip wheels), just pin Debian -- a base would be carrying cost for no pull saving.
 
 ## Adding or changing an image
 
-- **New heavy image sharing OpenCV/depthai?** `FROM` the relevant base by digest; keep only the
+- **New heavy image sharing depthai?** `FROM` the base by digest; keep only the
   image-specific layers in its own Dockerfile.
 - **New small image?** Just `FROM debian:trixie-slim`; Renovate pins the digest and keeps it
-  fresh. The `vio-*` images and their bases are on `bookworm-slim`.
+  fresh.
 - **Bumping a pinned upstream** (depthai, a base): Renovate edits the relevant `upstream.lock`
   or `FROM` line. Once the base rebuilds on `main`, Renovate bumps the consuming images'
   `FROM ...@sha256:` to its new digest.
 - The images in `.github/components.json` build from the one matrix workflow,
-  `.github/workflows/build-containers.yaml`; the `vio-*` images and the three bases
-  (`oak-capture-base`, `vio-tracker-base`, `vio-runtime-base`) each have their own
-  `build-<name>.yaml`. How the matrix works: [../docs/build-and-provenance.md](../docs/build-and-provenance.md).
+  `.github/workflows/build-containers.yaml`; `oak-capture-base` has its own
+  `build-oak-capture-base.yaml`. How the matrix works: [../docs/build-and-provenance.md](../docs/build-and-provenance.md).
