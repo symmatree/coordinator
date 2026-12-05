@@ -72,8 +72,7 @@ check("one pod missing is not a fresh boot, however fresh the others look",
 # The coordinator is rebooted with the campods and its session is collected, so its boot
 # has to be seen going backwards like the campods'.
 check("the count is every node in the cycle, the coordinator included",
-      len(bc.NODES) == 5 and "coordinator" in bc.NODES
-      and all(f"campod-{p}" in bc.NODES for p in ("se", "sw", "ne", "nw")))
+      bc.NODES == ("coordinator", *bc.CAMPODS))
 
 # ---- pod readiness --------------------------------------------------------------------
 # ONE FIELD, DECIDED ON THE POD. The pod's `ready` is pod-link's verdict over its detected
@@ -250,9 +249,7 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
     if stage == "collect":
         check("collect reboots every node",
               sorted(c[1] for c in calls if c[1].endswith("/reboot"))
-              == sorted(f"/nodes/{n}/reboot"
-                        for n in ("campod-se", "campod-sw", "campod-ne", "campod-nw",
-                                  "coordinator")))
+              == sorted(f"/nodes/{n}/reboot" for n in bc.NODES))
         # ONE submission carrying EVERY node, not one call per node: the offloads are
         # steps of a single workflow, which is what lets them run at the same time. The
         # coordinator's session is in it: the OAK's frames and IMU, the router's tlog and
