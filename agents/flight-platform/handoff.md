@@ -41,17 +41,29 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-03)
+## Where things stand (2026-12-05)
 
-**The vehicle on the bench:** coordinator and four campods; cameras on ne, se and sw;
-accelerometers on sw only; no OAK; SH1106 off; blackfly waits for a bigger cheese plate.
-campod-nw's camera is disconnected: on 12-01 it probed over I2C (module ID read) but the CSI
-frontend timed out ("Camera frontend has timed out! ... connector"), and one ZIF on the pods
-is missing its retainer. Seth is handling the connectors.
+**The vehicle (12-05):** coordinator and four campods, all reflashed on 12-04 from the
+12-02 images; no OAK; SH1106 off. Seth is reprinting the campod mounts, so the next flight
+carries the southern pair only, and the bench cycle runs on campod-se and campod-sw
+(`CAMPODS` in `harness/bench_cycle.py`, coordinator#856; put the other two back when their
+mounts are). campod-nw's camera is unmounted (flaky cable). The mounts are the open problem:
+stress and wiggle on solder joints and ribbon cables. Whether an OAK goes back aboard depends
+on them. blackfly is on Seth's desk, reflashed, off the bus.
 
-**The bench cycle is in good shape** (`bench-20261202-radio-closed-2`, 17 min): three
-cameras paired at a median 25-33 us, max about 60 us; 0 accel samples dropped; 0 chip writes.
-What changed to get there:
+**The coordinator's card was replaced on 12-05.** The first reflashed card went read-only
+minutes into a boot: btrfs counted 242 write I/O errors on `mmcblk0p2` and no read or
+corruption errors; `get_throttled` was `0x0`; the card reported "SD32G", manfid 0x27, 11/2021.
+It then did not come back from a reboot. Seth threw it out. The new card is larger (58 GB
+free) and was provisioned and rebooted on 12-05.
+
+**The bench cycle passed on the southern pair** (`bench-20261205-south`, 12-05): converge
+from `eba2c4b`, reboot, radios closed, se ready at 88 s and sw at 122 s, 248 frames from
+each in the 240 s window, collected. Their pairing has not been computed yet. The run before
+the reflash (`bench-20261202-radio-closed-2`, 17 min): three cameras paired at a median
+25-33 us, max about 60 us; 0 accel samples dropped; 0 chip writes. That median sits inside
+`rpi.sync`'s default 50 us `min_adjustment` deadband (coordinator#824 has the client rule).
+What got the cycle there:
 - campod-se is the sync leader (#793); the cycle skips a campod that detected nothing.
 - fleet-control reaches the campods through the coordinator over the gadget link (`via` in
   tiles `fleet-control/inventory.json`, #800, tiles#999). A converge opens a `via` pod's
@@ -72,9 +84,10 @@ What changed to get there:
   whose camera sync went bad (median 243-366 us) and 0 times in the good ones. Correlation,
   four runs; sync has been good in every run since #806.
 - This FC (fitted 2026-11-23) runs +1684 ppm against GPS (fc-log-34) and +1772 against the
-  pulse; the previous board ran -148 to -329 ppm against GPS. Its reported UTC stayed a fixed
-  offset from its boot clock in every log, GPS fix or not; AP_RTC refusing a backwards step
-  would explain that, not confirmed.
+  pulse; the previous board ran -148 to -329 ppm against GPS. `AP_RTC::set_utc_usec` (read at
+  `Copter-4.7.3`) takes GPS time only while disarmed and only if it moves the offset forward,
+  so a fast oscillator sets the FC's UTC once at first fix and then drifts. `docs/time-base.md`
+  has it (coordinator#852).
 - The DS3234 lost 41 s across the 12-01 power-off (backup supply: flight-hardware's).
 - Unexplained: on the 12-01 morning boot the feed's chip writes landed +160 ms late from 714 s
   to 1106 s of uptime, steady to a millisecond, then went back to +0.4 ms. Nothing in the
@@ -91,20 +104,33 @@ Detected" until it is fitted). Mission Planner over ELRS rewrites the `MAV3` rat
 **Packages come from the image; no play runs apt** (coordinator#822, dotfiles-symm#122).
 `build-image.sh` runs `apt-get full-upgrade` at build and masks the maintenance timers. Seth
 updates a device in place by hand when he wants to: stop the stack, remount `/usr` rw, apt
-(dotfiles-symm `pi-image/README.md`). Devices provisioned before coordinator#822 had the
-Raspberry Pi archive removed from apt's sources, so a hand upgrade on one misses Pi kernel and
-firmware until it is reflashed. The next converge rewrites `chrony.conf` and `collectd.conf`
-(comment changes) and restarts chronyd and collectd.
+(dotfiles-symm `pi-image/README.md`).
 
-**New image bases, and a reflash of the whole fleet is next** (dotfiles-symm#124, #125).
-Raspberry Pi OS Lite 2026-12-02 (kernel 6.18.65) and Armbian 26.11.3 (vendor 6.1.172); all
-four roles build. The Armbian vendor kernel now builds IMX708 in, so the out-of-tree module
-build is gone. Armbian's archive keeps only the current release, so its pin stops resolving
-at their next release (that is what broke the 26.8.1 build). Seth is burning the cards. A
-reimage is a physical reflash with `Flash-Card.ps1` (fleet-control has no reimage; the tryboot
-flasher never booted), then `docs/fleet-bringup.md`. Proposed order: one campod first (not
-campod-nw, whose connector is still open), then the other campods, coordinator last since
-fleet-control reaches the campods through it. A reflash wipes the card's sessions.
+**Image bases** (dotfiles-symm#124, #125): Raspberry Pi OS Lite 2026-12-02 (kernel 6.18.65)
+and Armbian 26.11.3 (vendor 6.1.172). The Armbian vendor kernel builds IMX708 in. Armbian's
+archive keeps only the current release, so its pin stops resolving at their next release
+(that is what broke the 26.8.1 build). A reimage is a physical reflash with `Flash-Card.ps1`
+(fleet-control has no reimage; the tryboot flasher never booted), then
+`docs/fleet-bringup.md`. A reflash wipes the card's sessions.
+
+**A fresh campod cannot be provisioned through the roster** (coordinator#855). The roster
+reaches campods through the coordinator's gadget link, which a fresh card does not have until
+it is provisioned and rebooted. On 12-04 the campods were switched to their WiFi names for
+the provision (tiles#1015) and back (tiles#1017). Two more things a fresh card does:
+- A reboot request to a pod that is not on the bus is dropped while fleet-control answers
+  "requested over the pod bus" (coordinator#857). Reboot a fresh pod over ssh.
+- Every reflashed card has new ssh host keys; `ssh-keygen -R <name>.local.symmatree.com`
+  before connecting by hand. fleet-control does not check host keys.
+
+**Watching the pods in flight: the mLRS panel line.** The coordinator sends one line to the
+FC as STATUSTEXT on change and every 30 s, and the FC forwards it down mLRS; fleet-control's
+`GET /fc/status` shows it (the ground's mLRS log, free). `SE`, `SW` upper case: camera synced
+and settled AND chrony on the PPS (`containers/sh1106-display/README.md` has the format).
+With no OAK the coordinator never reports ready, so the leading mark stays at `<*` and `co`
+stays lower case; Seth reads that as expected and takes off. Seth's ruling (12-05): do not
+fold more into composite decision rules; a composite hides what he already knows. The bus
+over WiFi (`GET /pods`, free; never `GET /status`) is the second channel: the coordinator's
+radio stays open.
 
 **A Radxa Zero 3W as a campod** is coordinator#824: Pi Zero 2 Ws cannot be bought. It follows
 campod-se's `rpi.sync` multicast as a client; the protocol and client rule, read from
