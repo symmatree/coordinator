@@ -91,8 +91,8 @@ does not plan to wait for the PCBs before flying; the daughterboards are what fl
   want more housing types in inventory.
 - One terminal family per connector type (Micro-Fit 43030-0007, 20-24 AWG; he will use 22 AWG
   wire), so there are no near-identical terminals to confuse.
-- Four DS3234s, three FC breakout boards (one for the rover's Blitz FC), five campod header
-  boards.
+- Four DS3234s, and three FC breakout boards (one for the rover's Blitz FC). The campod header
+  board's order is sized for five boards; that count was this role's, not his.
 - The campod header board fits the vertical GH sockets; the side-entry footprints stay on the
   edge, unfitted, so a stack-of-Zeros layout stays possible.
 
