@@ -75,11 +75,12 @@ mast, and a TFS20-L rangefinder. The pack rides underslung on the sensor raft
 A pod carries zero, one or two ADXL345s by flight; the flight's README says which and where.
 
 **Open, this role's:**
-- coordinator#874, #875, #876, #877 and dotfiles-symm#127 (see below), and issue coordinator#878.
+- coordinator#878: problems in how `time-sync.ipynb` presents things, from the operator's review.
+- **Not yet done:** `power-sensors.ipynb` joining the runner. The operator's rule: every
+  notebook that isn't flight-specific runs in the standard set (an autotune analysis, say, would
+  not); `power-sensors` is not flight-specific.
 - coordinator#644 (draft, SIFT + RANSAC between consecutive stills): the operator has not
   decided; the mapping pipeline is ODM, and it is the mapping role's lane now.
-- **Asked, not answered:** whether `power-sensors.ipynb` joins the runner, once per log like
-  link-map. Until it does, it has no runner output, only hand runs.
 
 **The runner** (tiles `tanka/environments/flight-analysis/`) is how every flight is analysed,
 including a new one the moment it is collected; `kubectl create job --from=cronjob/flight-analysis`
@@ -113,10 +114,9 @@ review of how `time-sync.ipynb` presents things.
 - **Vibration:** VIBE ran above 20 m/s^2 through the punch-out and the slow descent after it, and
   spiked at touchdown. `flight-analysis`'s VIBE statistics stop 5 s before touchdown, so its
   34 m/s^2 maximum is from the punch-out or descent. Its plot clips at about 21.
-- **Compass (coordinator#674):** test runs of the new compass section (coordinator#875) showed
-  the field changing little with current at payload draw and an 8.5 mG spread across a full
-  rotation. Those are test-run numbers; the result for the issue is the runner's output once #875
-  merges.
+- **Compass (coordinator#674):** test runs of `flight-analysis`'s compass section showed the field
+  changing little with current at payload draw and an 8.5 mG spread across a full rotation. Those
+  are test-run numbers; the result for the issue is the runner's compass output for this flight.
 
 **2026-11-29-autotune** (no payload): the FC's analog shunt reads 52% of the PM02D, implying
 `BATT2_AMP_PERVLT` about 77 against the 40 configured. ESC telemetry `Volt`/`Curr`/`Temp`/`CTot`
