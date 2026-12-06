@@ -14,6 +14,11 @@ PRs have landed in `containers/`. What is *not* in scope is owning the collectio
 ground platform files flights, the flight platform converges devices, and this role is their
 consumer.
 
+This role owns the analysis notebooks and the runner, and their failures. A problem it surfaces
+in another layer stays that layer's: camera sync is flight-platform's (it is that software's
+mechanism), and the vehicle's magnetic and electrical environment is flight-hardware's. This role
+observes, surfaces and confirms with analysis; it does not take those problems on.
+
 ## The charge on this file
 
 Update it at the END of a session, not during. A working period is not a place for small
@@ -79,6 +84,9 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 - **Not yet done:** `power-sensors.ipynb` joining the runner. The operator's rule: every
   notebook that isn't flight-specific runs in the standard set (an autotune analysis, say, would
   not); `power-sensors` is not flight-specific.
+- tiles#1022: run the standard set on one flight on demand, through the same workflow as the
+  nightly. The nightly is a backstop and a sync for older flights, not something to wait on;
+  results go into the flight directory from the job, not from an agent running notebooks.
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
 Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
