@@ -31,6 +31,7 @@ notebooks make up the per-flight set is analysis/README.md.
 Provenance sidecars use RO-Crate-compatible field names without the full JSON-LD context,
 per coordinator issue #40.
 """
+import csv
 import hashlib
 import json
 import os
@@ -356,6 +357,13 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
     # the per-pod notebooks place their samples on FC time through time-sync's map, so the map is
     # one of their inputs: a new map re-runs them
     fc_map = [{"name": f"derived/{FC_MAP}", "sha256": sha256_file(derived / FC_MAP)}] if (derived / FC_MAP).exists() else []
+    # (fc_log, "<node>/<session>") with at least one edge in the map; a session without one has
+    # nothing to place its samples on FC time with, so its notebooks are skipped, not run to fail
+    mapped = set()
+    if (derived / FC_MAP).exists():
+        with open(derived / FC_MAP, newline="") as f:
+            mapped = {(r["fc_log"], f"{r['node']}/{r['session']}") for r in csv.DictReader(f)}
+    failed = []
     for sess, bsha in sorted(sessions.items()) if bins else []:
         node, _, session = sess.partition("/")
         if not node.startswith("campod"):
@@ -368,6 +376,9 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
         fc_bin = next((b for b in bins if b.name == fc_log), None)
         if fc_bin is None:
             print(f"  skip {sess}: {fc_log} not among this flight's .bin")
+            continue
+        if (fc_log, sess) not in mapped:
+            print(f"  skip {sess}: {FC_MAP} has no edges for it on {fc_log} (time-sync.json fc_map says why)")
             continue
         bin_obj = next(o for o in bin_objs if o["name"] == fc_bin.name)
         sess_obj = {"name": f"captures/{sess}", "sha256": bsha}
@@ -388,9 +399,17 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
                 params["input_file"] = str(fc_bin)
             else:
                 params["fc_bin"] = str(fc_bin)
-            pdf = run_notebook(NOTEBOOK_DIR / nb_rel, out, params)
+            # one pod's failure does not keep the others from running; the flight still fails
+            try:
+                pdf = run_notebook(NOTEBOOK_DIR / nb_rel, out, params)
+            except Exception as exc:
+                print(f"  ERROR {key}: {exc}", file=sys.stderr, flush=True)
+                failed.append(key)
+                continue
             prov[key] = provenance(nb_rel, nb_shas[nb_rel], objs, [out, pdf], start)
             save()
+    if failed:
+        raise RuntimeError(f"{len(failed)} per-pod notebook(s) failed: {', '.join(failed)}")
 
 
 def main() -> None:

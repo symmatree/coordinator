@@ -55,7 +55,9 @@ A flight is `/volume2/datasets/flights/<platform>/<flight>/`, and only that leve
      `derived/<notebook>-<pod>.{ipynb,pdf}` plus whatever the notebook writes itself. A
      directory with bundles and no DataFlash log (a bench cycle) gets the extraction,
      `time-sync` and `vehicle-health` only, since link-map and the per-pod notebooks need a `.bin`. A session
-     time-sync could not pair is skipped and says so in the log.
+     time-sync could not pair, or one `time-sync-fc-map.csv` has no edges for, is skipped and says
+     so in the log; `time-sync.json`'s `fc_map` says why a session has none. A per-pod notebook
+     that fails does not stop the flight's other pods; the run still ends failed, naming it.
 
 ## Output layout
 
