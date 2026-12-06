@@ -59,84 +59,79 @@ where are that island's edges" terminates.
    collection writes `flights/<flight>` while this doc specifies
    `flights/<platform>/<flight>`, so three flights are currently misfiled and one flight
    exists as two directories.
-4. **`facts/fables/Datasets/experiments-house-model.md`** -- not in this repo, and the process
+4. **`fables/Datasets/experiments-house-model.md`** -- in the fables checkout, the process
    model the ledgers follow. Read it for the form: graded tiers, dead theories kept struck
    through with what killed them, a discriminating probe named per theory.
 5. **`docs/rekon10/vibration-testing.md`** -- instruments and method for the accel work. Kept
    deliberately free of interpretation; the arguments live in the theory ledger.
 6. **`analysis/README.md`** -- index of what each module and notebook does.
 
-## Where things stand (2026-11-16)
+## Where things stand (2026-12-06)
 
-**The vehicle changed after 2026-11-16** (flight-platform's handoff has the detail):
-- **Rebuilt:** new motors, slightly soft mounted; a replacement ESC on stock AM32 v2.22; the
-  flight FC is the former backup, on Copter 4.7.3. Taller GPS mast (`GPS1_POS_Z` -0.225).
-- **Recalibrated** IMU and compass on 2026-11-29 (coordinator#777), then a hover and a roll and
-  pitch autotune: flight `2026-11-29-autotune`, FC log 34, no payload aboard (coordinator#782).
-- **A TFS20-L rangefinder** is configured (`ardupilot/inputs/rangefinder.param`): `RFND` rows,
-  and the EKF takes height from it below 9.8 m during takeoff and landing.
-- **Log boundaries change with coordinator#785:** until it is applied a log runs boot to
-  power-off; after, it closes at disarm and a never-armed log is deleted at the next boot.
-  `docs/flight-data-interpretation.md`, "Log naming".
+**The vehicle** (flight-platform's handoff has the detail): rebuilt after 2026-11-16 with new
+motors, a replacement ESC on stock AM32 v2.22, the former backup FC on Copter 4.7.3, a taller GPS
+mast, and a TFS20-L rangefinder. The pack rides underslung on the sensor raft
+(`docs/rekon10/sensor-raft.md`), and on the current landing gear the airframe sits level at rest.
+A pod carries zero, one or two ADXL345s by flight; the flight's README says which and where.
 
-**Nothing of this role's is open except draft coordinator#644** (`feature-matching.ipynb`,
-SIFT + RANSAC between consecutive campod stills against the FC's motion). It answered the
-operator's "do the stills match at all" on 2026-10-27-ffocus (about 9k inliers per consecutive
-pair, rotation within about 1 deg of the FC). It is not in the runner. Closing it unmerged was
-recommended; the operator has not decided. The mapping pipeline is ODM (`analysis/mapping_sim/`,
-tiles `mapping-sim`), not this notebook.
+**Open, this role's:**
+- coordinator#874, #875, #876, #877 and dotfiles-symm#127 (see below), and issue coordinator#878.
+- coordinator#644 (draft, SIFT + RANSAC between consecutive stills): the operator has not
+  decided; the mapping pipeline is ODM, and it is the mapping role's lane now.
+- **Asked, not answered:** whether `power-sensors.ipynb` joins the runner, once per log like
+  link-map. Until it does, it has no runner output, only hand runs.
 
-**The nightly runner** (tiles `tanka/environments/flight-analysis/runner.py`):
-- **What it reads:** only `/mnt/flights/<platform>/<flight>/`. `rekon10/archive/` holds every
-  flight before 2026-10-30 and does not run (tiles#944).
-- **Per-pod notebooks** run only when the session has usable data: an accel file with a
-  `"t": "b"` batch row after its header, or a non-empty still (tiles#970).
-- **Logs that end armed** (power lost) have no disarm row; the per-pod notebooks use the log's
-  end (coordinator#733).
-- **State:** green from 2026-11-12 on. Two failed Job objects kept `KubeJobFailed` firing after
-  the fixes and were deleted by hand, with the operator's approval.
-- **Known gap:** 2026-11-07-crash's campod-sw is skipped ("time-sync.json names no .bin for
-  it"). The operator accepted running sw by hand if needed.
+**The runner** (tiles `tanka/environments/flight-analysis/`) is how every flight is analysed,
+including a new one the moment it is collected; `kubectl create job --from=cronjob/flight-analysis`
+is the manual run. The nightly is `0 4 * * *` UTC, 11 pm Eastern.
+- **Check for a running job first.** A manual job alongside the nightly writes the same files: on
+  2026-12-06 that left two `time-sync` notebooks empty and one output not matching its
+  provenance, which needed its `polisher.json` entry deleted and a rerun.
+- **Placement:** lancer, 6Gi request, 8Gi limit (tiles#1019). `vibration-spectrogram` peaks at
+  5.67 GiB on a 20-minute log; at 4Gi it was killed, and with a 1Gi request it was scheduled onto
+  a worker that then ran out of memory (tiles-wk-2, 2026-12-06).
+- **A failed notebook fails the job**, which restarts the container and then deletes the pod.
+  The logs are in Loki; tiles `docs/tiles-doctor.md` has the query (`pod` is structured
+  metadata).
+- **The per-pod notebooks** read `derived/time-sync-fc-map.csv`, and the runner counts it among
+  their inputs (tiles#1016).
 
-**Motors:** one table, `docs/rekon10/ardupilot.md`, "Which motor is which", checked against
-flight data; one lookup, `analysis/motors.py`; `AGENTS.md`, "Naming motors" (coordinator#738).
-Name motors by corner. Front against rear is the forward-CG split (coordinator#169), not a
-diagonal.
+**Time:** wall time on the coordinator and pods is the DS3234's, near GPS and not GPS. A machine's
+timestamp goes to FC time through the PPS edges both sides logged: `analysis/clock_join.py`, run
+once per flight by `time-sync.ipynb` into `derived/time-sync-fc-map.csv` (`AGENTS.md`;
+`docs/flight-data-interpretation.md`, "Getting to FC time"). What the FC's UTC does depends on
+which way its oscillator is wrong (`docs/time-base.md`). coordinator#878 holds the operator's
+review of how `time-sync.ipynb` presents things.
 
-**2026-10-30-auto** crashed after the last waypoint: the pack ran out, and the ESC-reported
-voltage hid it. coordinator#675 is closed with the operator's conclusion; the flight README has
-the timeline. Its `scripts/` (`descent.py`, `takeoff.py`, `magresid.py`) are on the NAS, not in
-the repo.
+**2026-12-05-rotation-canopy**, the first payload flight since the rebuild (two pods, se and sw):
+- **Regimes** with times and both pods' frame numbers are in the flight's `NOTES.md`.
+- **Camera sync (coordinator#862):** answered on the issue from `time-sync`'s camera-sync section.
+  The manual clock steps before arming moved sw off se; after its step sw logged no correction
+  for 82 s, then the offset decayed with a time constant of about 110 s, so in the armed window the
+  shutters were a median 12.4 ms apart. That the slow decay is libcamera's `ClockRecovery`
+  de-jitter is read from the source, not tested.
+- **Vibration:** VIBE ran above 20 m/s^2 through the punch-out and the slow descent after it, and
+  spiked at touchdown. `flight-analysis`'s VIBE statistics stop 5 s before touchdown, so its
+  34 m/s^2 maximum is from the punch-out or descent. Its plot clips at about 21.
+- **Compass (coordinator#674):** test runs of the new compass section (coordinator#875) showed
+  the field changing little with current at payload draw and an 8.5 mG spread across a full
+  rotation. Those are test-run numbers; the result for the issue is the runner's output once #875
+  merges.
 
-**2026-11-07-crash, the first four-camera flight to capture:** a front-left (NW) motor failure on
-the climb, a fall from about 14 m. The README has it, corrected. From the dataflash
-(`fc-log-13.bin`, pulled from the SD card):
-- **The NW motor:** RPM per command fell 36% against 16-19% for the others, its ESC temperature
-  rose fastest, and the controller drove it up.
-- **The 13 stills per pod are sharp in the air.** Gain was 16 at dusk. `analysis/tools/campod_mosaic_video.py`
-  made `derived/campod-mosaic.mp4`.
-- **The accel files are 0 bytes:** nothing reached disk before power was lost.
-- **The PM02D's current read failed in the air** (79 A, then 36.6, then about 0.5 A with the
-  motors turning), and its voltage froze for about 1 s.
-- **The FC logged PPS edges (`CAM`) in flight for the first time:** 304, FC -192 ppm against the
-  pulse and -176 against GPS. The edges sit -60 ms from the GPS second with 33 ms spread. That
-  spread has not been looked at.
-- **Pod PPS lock was slow:** ne and nw never locked. coordinator#728/#730/#734 (not this role's)
-  change chrony since then; the next time-sync report shows whether lock is faster.
+**2026-11-29-autotune** (no payload): the FC's analog shunt reads 52% of the PM02D, implying
+`BATT2_AMP_PERVLT` about 77 against the 40 configured. ESC telemetry `Volt`/`Curr`/`Temp`/`CTot`
+is unusable (interpretation doc, `ESC` row; coordinator#877).
 
-**Compass, coordinator#674 (open):**
-- **Theory:** the flight current through the pack and leads, after the battery moved on top.
-- **Test:** a longer mast.
-- **11-07 with the longer mast:**
-  - The in-flight field change is about half the 10-30 level per throttle (100-180 mG at
-    58-62 A, up to 360 mG at 79 A, about 4.5 mG/A).
-  - It now points mostly down, against mostly up on 10-30.
-  - The ground reading is 556 mG at 72 deg against about 490 mG at 66 deg before, so the
-    calibration likely no longer fits the new mast.
-  - Late in the climb its horizontal part passed the Earth's 170-200 mG. The EKF heading held
-    near 322 deg while the airframe turned 77 deg (from the 400 Hz rates), and the yaw
-    controller kept turning it. That is the spin the operator saw in AltHold.
-- **On #674:** these 11-07 numbers, and ArduPilot 4.7.2's reset logic and compensation modes.
+**Motors:** one table, `docs/rekon10/ardupilot.md`, "Which motor is which"; one lookup,
+`analysis/motors.py`; `AGENTS.md`, "Naming motors". Name motors by corner; front against rear is
+the forward-CG split (coordinator#169). ESC RPM is bi-directional DShot and good, apart from
+single-sample spikes (540800 on 2026-12-05) that nothing yet counts.
+
+**2026-11-07-crash:** a NW motor failure on the climb (RPM per command fell 36%), the first `CAM`
+PPS edges in flight, and the flight `time-sync`'s edge map was first tested on. The README has it.
+
+**The mapping role** (`agents/mapping/`) covers photogrammetry and the world observations; this
+role covers the flight, the capture mechanics and the vehicle.
 
 ## What must not be dropped
 
@@ -166,9 +161,9 @@ read is the normal case at mean n of about 2 into a 32-deep FIFO.
 order 2 blade-pass misplaces a named line by a third of its frequency.
 `docs/rekon10/props.md` is the ledger. A two-blade set is on hand and unflown.
 
-**`campod-sw` is on the rear-left arm**, motor2's. Nothing else in the repo recorded it, and
-every per-motor amplitude is read against it -- the loudest lines turn out to be the sensors'
-own motor, which is only interpretable once the mounting is known.
+**Accelerometer placement is the flight's README, never a label.** A pod carries zero, one or two
+ADXL345s by the operator's choice per flight, and `camera` / `arm` are only the reader's names for
+the chip selects. The pre-sensor-raft placements on the arms will not return.
 
 **The magnitude constraint determines an ellipsoid, not a full gain matrix.** `|a| = |g|`
 gives 9 parameters -- symmetric 3x3 plus bias -- and can never see the package rotation.
@@ -186,6 +181,16 @@ answering but still listing, and a registered link discards data requests silent
 symptoms from different causes is the trap.
 
 ## How to work here
+
+**Use the standard tools, and report only their outputs.** The runner analyses a flight; a
+hand run of a notebook only tests code, on one or two flights, and its numbers are not findings.
+On 2026-12-05/06 every result improvised outside them was wrong -- a track misaligned by a
+one-off parse, "one frame off" from still numbering, a gyro drift from the check's own method, a
+calibration error from a method that could not show one -- while the runner's outputs held. Read
+the docs of any system before using it; tiles and coordinator document Loki, the runner and the
+time base.
+
+**When something you said turns out wrong, say so first, before the right answer.**
 
 **He decides what to fly. Never phrase analysis as a requirement.** No "what I'd want from
 that flight", no wishlists, no next steps aimed at him. State what a measurement would show
