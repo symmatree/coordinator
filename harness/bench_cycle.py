@@ -69,6 +69,10 @@ NODES = ("coordinator", *CAMPODS)
 # attached for this flight, so it has nothing to be ready, but its session (the tlog,
 # timesync) is still converged, rebooted and collected with the rest.
 READY_NODES = CAMPODS
+# The coordinator last: the campods are reached through it, both the bus reboot (its broker)
+# and the ssh fallback (its hop), so a pod asked after it is gone cannot be reached
+# (bench-20261206-four-pods: campod-nw's reboot 502'd with the coordinator's ssh refused).
+REBOOT_ORDER = (*CAMPODS, "coordinator")
 ARM_FILE = "/var/lib/coordinator/ipc/fc_armed"
 # The unit that owns the arm file. Stopped by name, not by the bus quiesce: that stops
 # every unit in the coordinator's POD_LINK_COLLECTION_UNITS, which since #609 is the
@@ -311,7 +315,7 @@ def stage_deploy() -> None:
                     phase = "unknown -- the API did not answer"
                 log(f"{other} converge {other_name} is {phase} and no longer watched")
             raise
-    for node in NODES:
+    for node in REBOOT_ORDER:
         api(f"/nodes/{node}/reboot", method="POST", timeout=180)
         log(f"{node}: rebooting")
     wait_for("a fresh boot on every node",
@@ -362,7 +366,7 @@ def stage_disarm(key: str) -> None:
 
 def stage_collect(flight: str) -> None:
     before = oldest_boot()
-    for node in NODES:
+    for node in REBOOT_ORDER:
         api(f"/nodes/{node}/reboot", method="POST", timeout=180)
     log("every node rebooting -- this is what makes the data durable, since the router's "
         "own disarm sync() cannot run with the router stopped")

@@ -71,6 +71,8 @@ check("one pod missing is not a fresh boot, however fresh the others look",
       not bc.is_fresh(_FRESH[:-1], 7000.0))
 # The coordinator is rebooted with the campods and its session is collected, so its boot
 # has to be seen going backwards like the campods'.
+check("every node is rebooted, the coordinator last",
+      sorted(bc.REBOOT_ORDER) == sorted(bc.NODES) and bc.REBOOT_ORDER[-1] == "coordinator")
 check("the count is every node in the cycle, the coordinator included",
       bc.NODES == ("coordinator", *bc.CAMPODS))
 
