@@ -432,13 +432,13 @@ throttle from 0-100% to centre-is-altitude-hold, so a hover reached in Stabilize
 switch until throttle comes up to ~50%. An altitude excursion right after a mode change is expected
 behaviour, not a control fault.
 
-**The first seconds of a flight are not representative.** The airframe comes off the battery-strap
-buckle (it parks tilted) and then noses down until the standing pitch trim from the fore/aft CG
-imbalance is taken out ([#169](https://github.com/symmatree/coordinator/issues/169): front pair runs
-15-22% harder than the rear, yaw output ~0, pitch output standing positive).
+**The first seconds of a flight are not representative.** The airframe noses down until the
+standing pitch trim from the fore/aft CG imbalance is taken out
+([#169](https://github.com/symmatree/coordinator/issues/169): front pair runs 15-22% harder than the
+rear, yaw output ~0, pitch output standing positive).
 
-**An at-rest attitude is not level.** Same buckle. Do not calibrate a camera-to-body rotation off a
-ground segment.
+**On the current landing gear the airframe sits level at rest.** On the earlier gear it parked
+tilted on the battery-strap buckle, so a ground segment from those flights is not level.
 
 ---
 
