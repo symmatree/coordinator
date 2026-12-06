@@ -13,9 +13,11 @@
 # Housekeeping, kept from the vendor file because it is useful and uncontroversial.
 driftfile /var/lib/chrony/chrony.drift
 logdir /var/log/chrony
-# Step rather than slew for the first few updates, then slew. A device that boots with a
-# cold clock should jump once and settle, not crawl.
-makestep 1 3
+# Step whenever the offset exceeds 1 s, at any time, never slew it. An offset that large
+# comes from a cold boot or from coord-rtc setting the chip, and an intermediate clock
+# crawling toward the right time is wanted in neither case (Seth, 2026-12-06,
+# coordinator#860).
+makestep 1 -1
 # NOT rtcsync. It syncs the system clock to a KERNEL rtc, and there deliberately is none
 # -- binding rtc-ds3232 to the DS3234 would turn its 1 Hz output off. docs/time-base.md.
 {% if device_role == 'coordinator' %}
@@ -60,7 +62,13 @@ makestep 1 3
 # refclock below uses, where the observed dispersion is ~65 us; 1e-5 is declared rather
 # than measured, and is three orders better than the 2e-3 this line carried when the
 # boundary was found by polling the register at 2 ms.
-refclock SOCK {{ coord_rtc_chrony_sock }} refid DS32 precision 1e-5 poll 2
+#
+# maxdispersion drops a poll whose samples straddle coord-rtc setting the chip. Without it
+# that poll's variance (hundreds of s^2 for a 61 s correction) enters the filter's moving
+# average, which moves dof/(dof+50) per poll (samplefilt.c), and the PPS below refuses
+# every edge while that average is over 0.4 s (PPS_LOCK_LIMIT, refclock.c): about 20
+# minutes after the 2026-12-05 correction. A normal poll is ~10 us.
+refclock SOCK {{ coord_rtc_chrony_sock }} refid DS32 precision 1e-5 poll 2 maxdispersion 0.1
 
 # The buffered 1 Hz, and the reason the circuit exists. `lock DS32` pairs each edge with a
 # chip sample: the chip says which second, the edge says where the second starts.

@@ -105,9 +105,20 @@ is paced by the pulse rather than by a configured period, so this rate follows f
 signal rather than from two ends being kept in step by hand.
 
 ```
-refclock SOCK /run/chrony.ds3234.sock refid DS32 precision 1e-5 poll 2
+makestep 1 -1
+refclock SOCK /run/chrony.ds3234.sock refid DS32 precision 1e-5 poll 2 maxdispersion 0.1
 refclock PPS  /dev/pps0 refid PPS lock DS32 precision 1e-7 poll 2
 ```
+
+**A chip write over 1 s is a step, everywhere.** `makestep 1 -1` steps any offset over
+1 s at any time, so the clock jumps to the corrected chip rather than crawling to it. A
+locked PPS takes an edge only while the chip source's error is under 0.4 s
+(`PPS_LOCK_LIMIT`, `refclock.c`), and that error carries a moving average of the chip
+filter's variance which moves `dof/(dof+50)` per poll (`samplefilt.c`). A poll straddling a
+write puts hundreds of s^2 into that average: after the 61 s correction on 2026-12-05 the
+PPS refused every edge for minutes, and `makestep` does not reset the average.
+`maxdispersion 0.1` drops such a poll before it reaches the average; a normal poll is
+about 10 us (coordinator#860).
 
 **That is the whole of `chrony.conf` on the coordinator, not a drop-in.** Debian's file
 declares `pool 2.debian.pool.ntp.org`, `sourcedir /run/chrony-dhcp` and
@@ -200,8 +211,8 @@ reference, and the reference is the same chip, so the chip's error against UTC n
 enters that comparison.
 
 **The chip's error is measured on `CLOCK_MONOTONIC_RAW`, not on the system clock.** The
-system clock follows the chip, so after a write chrony slews it toward the new time at up
-to 83 ms/s. An FC offset taken against the system clock is then stale by that slew, which
+system clock follows the chip, so after a write under 1 s chrony slews it toward the new
+time at up to 83 ms/s (a larger one is stepped, below). An FC offset taken against the system clock is then stale by that slew, which
 reads as chip error on the next pass. Until
 [coordinator#593](https://github.com/symmatree/coordinator/issues/593) the router published
 the offset against realtime, and with a GPS fix the chip was rewritten every 3-10 s,
