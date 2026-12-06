@@ -122,6 +122,19 @@ Cur2 and RSSI, the four ADC candidates the issue could not confirm; coordinator#
 predates the 2026-11-29 recalibration; coordinator#169 -- no data point yet from the rebuilt
 airframe.
 
+**Battery monitors (2026-12-06):** on 2026-12-05 the FC analog channel (`BAT` 1, the hwdef's
+stock scale) counted 0.52x the PM02D while armed and read zero at ground-idle current; 11-29's
+fit was 0.48. Recharging took 4.21 Ah, an upper bound on that flight's use; the figures are in
+that flight's `NOTES.md` on the NAS. He suspects the PM02D is the correct one. In-flight current
+cannot be clamp-measured, so the charger bound is the check. `power-sensors.ipynb` on log 37
+(not yet run) fits the analog gain and offset against the PM02D over the 63 A punch-out.
+
+**Vibration (2026-12-06):** he reviewed the harmonic notch himself in ArduPilot's Filter Review
+web tool. The motor soft mounts are first recorded on 2026-10-25; the last flight before it with
+an FC log is `archive/260923-new-props`. The motors themselves changed after the 2026-11-07
+crash, so comparing 260923 with a recent flight changes both. A `vibration-spectrogram.ipynb`
+comparison of the two was offered, not yet run.
+
 **CAD:** he models in Fusion. A STEP round trip loses the timeline; a Fusion API script keeps
 it, and OpenSCAD (as `oak-d-mount.scad`) suits parts this role would own end to end.
 
