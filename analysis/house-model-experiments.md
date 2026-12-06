@@ -273,8 +273,8 @@ On the `-prune-min40-core` baseline; the runs are the `-mesh8m`, `-mesh16m`, `-d
 
 **Observed:**
 
-- **The mesh-size cap sets face size in the core run.** Poisson at depth 12 produced 31.85M faces, which ReconstructMesh decimated to 3.78M (`--mesh-size 2000000`; the target is twice the mesh size), per the run's `log.json`. The 2026-11-16 session measured, with a script not kept, median face edges of 5.7-7.1 cm on the porch, walls and roof against point spacings of about 0.7-1.3 cm.
-- **Texturing memory is the next limit.** The 15.7M-, 31.5M- and 171.3M-face runs each wrote `odm_meshing/odm_mesh.ply` and were then OOM-killed at the 56Gi limit; each `odm_texturing/` holds only the conf and an empty `tmp/`. Sampled peaks from Mimir (`resources/` in each run) are 51.7, 47.6 and 46.2 GiB; the samples miss the moment of the kill. The core run textured 3.78M faces in 338 s, with a sampled peak of 23.7 GiB for the whole ODM step.
+- **Mesh-size cap, core run.** Poisson at depth 12 produced 31.85M faces, which ReconstructMesh decimated to 3.78M (`--mesh-size 2000000`; the target is twice the mesh size), per the run's `log.json`. The 2026-11-16 session measured, with a script not kept, median face edges of 5.7-7.1 cm on the porch, walls and roof against point spacings of about 0.7-1.3 cm.
+- **Larger meshes, OOM-killed after meshing.** The 15.7M-, 31.5M- and 171.3M-face runs each wrote `odm_meshing/odm_mesh.ply` and were then OOM-killed at the 56Gi limit; each `odm_texturing/` holds only the conf and an empty `tmp/`, which places the kill in or at the start of texturing (inferred; the pod logs are gone). Sampled peaks from Mimir (`resources/` in each run) are 51.7, 47.6 and 46.2 GiB; the samples miss the moment of the kill. The core run textured 3.78M faces in 338 s, with a sampled peak of 23.7 GiB for the whole ODM step.
 - **Meshing time.** 510-523 s at depth 12 for all three cap settings; 1,997 s at depth 13. Octree cell size over the cloud's 83.9 m extent (as measured by the 2026-11-16 session) is 2.05 cm at depth 12 and 1.02 cm at depth 13. The depth-13 mesh's geometry has not been compared with depth 12.
 - **Ultra tiles, one at a time on lancer** (from `tile-NNNN.log` beside the scenes; points are after `--filter-point-cloud -20`):
 
@@ -296,7 +296,7 @@ On the `-prune-min40-core` baseline; the runs are the `-mesh8m`, `-mesh16m`, `-d
 **Current theories:**
 
 - **The porch clutter is thin, see-through or low-texture, which patch-match stereo does not resolve.** Through mesh chairs or the gazebo each view sees a different background, so the views disagree on depth and the consistency filter drops those points; tubes a few cm across are a few pixels at the depth-map resolution; the shaded black planters have little texture. Fits the sections (floor and planter tops present, chairs and gazebo absent) and the ultra result (4x the points, same bumps). Untested against the points.
-- **New viewpoints, not more of the same ones, would add solid thin objects.** Low views from the house side, which nothing covers now, would add agreeing pairs on tubes and legs and see past the edge planters. Wire thinner than a pixel at these ranges stays unresolved at any view count. OpenMVS densify is patch-match only and does not use silhouettes.
+- **New viewpoints, more than more of the same ones, may add solid thin objects.** Low views from the house side, which nothing covers now, would add agreeing pairs on tubes and legs and see past the edge planters. Wire thinner than a pixel at these ranges stays unresolved at any view count. OpenMVS densify is patch-match only and does not use silhouettes.
 
 **Next steps:**
 
