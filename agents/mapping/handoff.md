@@ -1,43 +1,57 @@
 # Mapping: handoff
 
-For whoever is the mapping agent next. This role covers photogrammetry and data analysis focused
-on the world observations: reconstructing the scene from the campod stills, and what those
-reconstructions show. Its neighbour is flight-analysis
-([`agents/flight-analysis/handoff.md`](../flight-analysis/handoff.md)), which covers the flight
-itself: the mechanics of capture, and the behaviour and well-being of the vehicle.
+For whoever is the mapping agent next. This role works on using the data the vehicle captures:
+the stills, and the maps and models built from them. Its neighbour is flight-analysis
+([`agents/flight-analysis/handoff.md`](../flight-analysis/handoff.md)), which works on the vehicle
+and the flight. The line between the two is not sharp and is not to be drawn: work follows the
+conversation, and either role reads the other's notebooks when a question needs them.
 
 ## The charge on this file
 
 Update it at the END of a session, not during. When something here becomes a durable fact it
-graduates to a doc (most of this role's go to `analysis/mapping-sim-experiments.md`); when it
-becomes work it becomes an issue. What is left is what would otherwise be re-learned by collision.
+graduates to a doc; when it becomes work it becomes an issue. What is left is what would otherwise
+be re-learned by collision. It points at docs; it does not restate them.
 
-## The goal
+## Read first
 
-The deliverable, in the operator's words: *"I would like to get stills that look like I used to
-get from the DJI, which I could feed to odm. Everything else is downstream of that."* Sharpness and
-trackability are the same question: ODM has to reconstruct poses from matched features before
-densification matters (`analysis/image-quality-experiments.md`, which flight-analysis keeps).
+**[`analysis/house-model-experiments.md`](../../analysis/house-model-experiments.md), all of it.**
+It is the record of what is understood, and what is not, about how capture and processing work. It
+sets the scope of the exercise (its levels of success) and the method for the whole of it. This
+file does not summarize it.
 
-## What to read, in this order
+## How to work
 
-1. **The previous session.** This role was a session called mapping-savant, 2026-11-04 to
-   2026-11-18, before roles existed, and it left no handoff. Its transcript is
-   `~/.claude/projects/-home-jovyan-coordinator/014243c7-7a12-47a7-9fab-18fee95f3882.jsonl` on the
-   notebook host. It starts from "help me figure out how we'll build maps from images once we
-   start capturing good ones", builds the synthetic-capture pipeline, and ends on ODM dense
-   reconstruction of the porch area and which reconstruction stacks put the 3D model first. Read
-   it, and fill in this handoff from it as this role's first PR.
-2. **`analysis/mapping-sim-experiments.md`** -- the ledger: the premise, the runs, the graded
-   topics, and the open list.
-3. **`analysis/mapping_sim/README.md`** -- the synthetic-capture tool, and what its render does
-   not model.
-4. **`tiles/tanka/environments/mapping-sim/README.md`** -- the WorkflowTemplate that renders, runs
-   ODM and scores on the cluster. Heavy reconstruction runs there, not on the notebook host.
-5. **`docs/campod.md`, "Aim geometry"**, with `analysis/campod-coverage.ipynb` -- what the four
-   campods see, by camera tilt.
-6. **`fables/Datasets/experiments-house-model.md`** (in the fables checkout) -- the form the
-   ledgers follow.
+- These are slow, complex operations being debugged. Use repeatable outputs, and the standard
+  analyses where a tool already exists (the flight-analysis runner's notebooks for a flight, the
+  `mapping-sim` workflows for ODM); an analysis worth repeating becomes code in the repo.
+- Frame questions and conclusions in careful, traceable, limited terms: what was observed, in
+  which run, by which method. "X caused Y" is a large claim and usually wrong.
+- The evidence is on the datasets share: flights under `flights/` (layout in
+  [`docs/flight-data-layout.md`](../../docs/flight-data-layout.md)), DJI imagesets under
+  `imagesets/bond_ave/`, map runs under `mapping-sim/runs/`. A run is cited where it is evidence for
+  or against a theory in the experiments doc, not listed for its own sake.
+
+## Three sources of imagery
+
+DJI Mini 3 Pro imagery and logs (2026-02), the rekon10 campods, and synthetic captures. Each shows
+something different about the pipeline: its practical state today, and its theoretical limits.
+Synthetic captures and what they test are in
+[`analysis/mapping-sim-experiments.md`](../../analysis/mapping-sim-experiments.md), with the tool in
+[`analysis/mapping_sim/README.md`](../../analysis/mapping_sim/README.md) and the cluster workflow
+in tiles `tanka/environments/mapping-sim/README.md`.
+
+## Reconstruction stacks other than ODM
+
+Seth is considering them and has talked through how that would work. For now one is a check on ODM,
+or a second look when ODM gives puzzling results; moving off ODM wholesale is an option. Hardware is
+not a reason to rule a tool out: say what it needs and what it might buy, and Seth decides.
+
+## Lancer
+
+Everything this role runs goes on lancer. The other nodes have 3-4 GB of RAM free and their own
+work to do. The session's own notebook pod is on lancer too, so a heavy job competes with it for
+memory. Ask Seth for the runs a
+piece of work needs, sized and sequenced against that.
 
 ## Real flights, and what to take from flight-analysis
 
