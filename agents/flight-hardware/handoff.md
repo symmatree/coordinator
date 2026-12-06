@@ -127,7 +127,8 @@ stock scale) counted 0.52x the PM02D while armed and read zero at ground-idle cu
 fit was 0.48. Recharging took 4.21 Ah, an upper bound on that flight's use; the figures are in
 that flight's `NOTES.md` on the NAS. He suspects the PM02D is the correct one. In-flight current
 cannot be clamp-measured, so the charger bound is the check. `power-sensors.ipynb` on log 37
-(not yet run) fits the analog gain and offset against the PM02D over the 63 A punch-out.
+has fitted it: coordinator#883 sets `BATT2_*` to match, taking the PM02D as the reference.
+Measuring the shunts directly is a later check.
 
 **Vibration (2026-12-06):** he reviewed the harmonic notch himself in ArduPilot's Filter Review
 web tool. The motor soft mounts are first recorded on 2026-10-25; the last flight before it with
@@ -142,9 +143,8 @@ it, and OpenSCAD (as `oak-d-mount.scad`) suits parts this role would own end to 
 ribbon between fixed points on it (`campod.md`, *Zero mounts*), and the Coordinator on the side
 of the battery holder with the cables through its tunnel (`sensor-raft.md`).
 
-**The rangefinder is tied under the right-front arm** (2026-11-29), after working on the bench
-over UART. Its fragment is `ardupilot/inputs/rangefinder.param`; coordinator#779 sets its position
-for this mount (merged). Its first run on the vehicle, over I2C, is the check.
+**The rangefinder is tied under the right-front arm** (2026-11-29). Seth wants its altitude
+compared with GPS and baro, first to confirm it, then to assess them: coordinator#884.
 
 ## How to work here
 
