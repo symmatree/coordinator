@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Flight-analysis runner: the per-flight notebook set over every flight on the NAS.
+"""Flight-analysis runner: the per-flight notebook set over every flight on the NAS, or over
+the one flight named as its argument (runner.py <platform>/<flight>).
 
-Runs from a checkout of this repo, which is where the notebooks come from; the CronJob that
+Runs from a checkout of this repo, which is where the notebooks come from; the workflow that
 runs it is tiles tanka/environments/flight-analysis/. Mechanics: docs/flight-analysis-runner.md.
 
 A flight is /mnt/flights/<platform>/<flight>/, and only that level is read, so a flight
@@ -203,12 +204,21 @@ def dataflash_logs(flight: Path) -> list:
     return out
 
 
-def flights() -> dict:
-    """Every <platform>/<flight>/ holding a DataFlash log or a session bundle, with its logs.
+def flights(only: str = "") -> dict:
+    """Every <platform>/<flight>/ holding a DataFlash log or a session bundle, with its logs;
+    with `only` ("<platform>/<flight>"), that one flight.
 
     Only that level is read. Anything deeper is not a flight: rekon10/archive/<flight>/ is
     where flights go to drop out of the nightly run, and captures/ and derived/ belong to the
     flight above them."""
+    if only:
+        flight = FLIGHTS_DIR / only
+        if flight.parent.parent != FLIGHTS_DIR or not flight.is_dir():
+            sys.exit(f"not a flight directory: {only} (expected <platform>/<flight> under {FLIGHTS_DIR})")
+        logs = dataflash_logs(flight)
+        if not (logs or any(flight.glob("*.tar.zst"))):
+            sys.exit(f"{only} holds no DataFlash log and no session bundle")
+        return {flight: logs}
     out = {}
     for platform in subdirs(FLIGHTS_DIR):
         for flight in subdirs(platform):
@@ -393,7 +403,7 @@ def main() -> None:
         print(f"notebook: {rel} blob {nb_shas[rel]}", flush=True)
 
     errors = 0
-    found = flights()
+    found = flights(sys.argv[1] if len(sys.argv) > 1 else "")
     for bin_path in [b for logs in found.values() for b in logs]:
         try:
             process(bin_path, NOTEBOOK_DIR / NOTEBOOK_REL, nb_shas[NOTEBOOK_REL])

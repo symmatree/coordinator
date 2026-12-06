@@ -3,13 +3,28 @@
 [`analysis/runner.py`](../analysis/runner.py) runs the per-flight notebook set from
 [`analysis/`](../analysis/) against every flight on the raconteur NAS. Which notebooks make up the
 set, and what each reads and writes, is [`analysis/README.md`](../analysis/README.md) (*What runs on
-every flight*); this page is the mechanics. The CronJob that runs it -- schedule, NAS mount, image,
-placement, memory -- is tiles
+every flight*); this page is the mechanics. The Argo workflow that runs it -- schedule, NAS mount,
+image, placement, memory -- is tiles
 [`tanka/environments/flight-analysis/`](https://github.com/symmatree/tiles/tree/main/tanka/environments/flight-analysis).
 
-The job clones this repo's `main` and runs `analysis/runner.py` from that checkout, with the
+The workflow clones this repo's `main` and runs `analysis/runner.py` from that checkout, with the
 checkout as the working directory so a notebook finds the `analysis/` modules. A merged change to
 the runner or a notebook takes effect on the next run.
+
+## One flight, now
+
+A flight just collected does not wait for the nightly. The same workflow takes a `flight`
+parameter, `<platform>/<flight>`, and the runner then does exactly what the nightly would do for
+that flight and nothing else, writing into its directory with the same provenance:
+
+```bash
+argo submit -n flight-analysis --from workflowtemplate/flight-analysis \
+  -p flight=rekon10/2026-12-06-four-no-cap --watch
+```
+
+Runs of the workflow take one lock, so a single-flight run and the nightly queue behind each other
+rather than writing the same files at once. The nightly is the backstop: it catches anything not
+run by hand, and reruns every flight whose notebook or inputs changed.
 
 ## What one run does
 

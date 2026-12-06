@@ -83,17 +83,15 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
   decided; the mapping pipeline is ODM, and it is the mapping role's lane now.
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
-CronJob) is how every flight is analysed,
-including a new one the moment it is collected; `kubectl create job --from=cronjob/flight-analysis`
-is the manual run. The nightly is `0 4 * * *` UTC, 11 pm Eastern.
-- **Check for a running job first.** A manual job alongside the nightly writes the same files: on
-  2026-12-06 that left two `time-sync` notebooks empty and one output not matching its
-  provenance, which needed its `polisher.json` entry deleted and a rerun.
+Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
+with the workflow's `flight` parameter (`docs/flight-analysis-runner.md`, "One flight, now"); the
+nightly, `0 4 * * *` UTC (11 pm Eastern), is the backstop. Runs share one lock, so two never
+write the same files at once; before the lock, on 2026-12-06, a manual job alongside the nightly
+left two `time-sync` notebooks empty and one output not matching its provenance.
 - **Placement:** lancer, 6Gi request, 8Gi limit (tiles#1019). `vibration-spectrogram` peaks at
   5.67 GiB on a 20-minute log; at 4Gi it was killed, and with a 1Gi request it was scheduled onto
   a worker that then ran out of memory (tiles-wk-2, 2026-12-06).
-- **A failed notebook fails the job**, which restarts the container and then deletes the pod.
-  The logs are in Loki; tiles `docs/tiles-doctor.md` has the query (`pod` is structured
+- **A failed notebook fails the run.** The logs are in Loki; tiles `docs/tiles-doctor.md` has the query (`pod` is structured
   metadata).
 - **The per-pod notebooks** read `derived/time-sync-fc-map.csv`, and the runner counts it among
   their inputs (tiles#1016).
