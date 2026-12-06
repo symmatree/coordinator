@@ -79,8 +79,6 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 - **Not yet done:** `power-sensors.ipynb` joining the runner. The operator's rule: every
   notebook that isn't flight-specific runs in the standard set (an autotune analysis, say, would
   not); `power-sensors` is not flight-specific.
-- coordinator#644 (draft, SIFT + RANSAC between consecutive stills): the operator has not
-  decided; the mapping pipeline is ODM, and it is the mapping role's lane now.
 
 **The runner** (tiles `tanka/environments/flight-analysis/`) is how every flight is analysed,
 including a new one the moment it is collected; `kubectl create job --from=cronjob/flight-analysis`
