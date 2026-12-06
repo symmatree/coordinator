@@ -15,7 +15,7 @@ import (
 // the sensors the pod detected, and adds chrony on the 1 Hz, which the camera cannot see.
 func TestPodReady(t *testing.T) {
 	cam := func(ready bool) json.RawMessage {
-		return json.RawMessage(fmt.Sprintf(`{"warm":true,"sync_ready":true,"ready":%t}`, ready))
+		return json.RawMessage(fmt.Sprintf(`{"warm":true,"sync_settled":true,"ready":%t}`, ready))
 	}
 	accel := func(present ...bool) json.RawMessage {
 		parts := make([]string, 0, len(present))

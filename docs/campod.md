@@ -435,7 +435,7 @@ workstation), in this order:
    Analysing a bundle without checking which code wrote it produced two wrong conclusions in
    one day, in both directions.
 2. `journal.log` -- whether the capturers started, and the tracebacks if they did not.
-3. the sidecars -- `sync_ready`, `second_offset_us`, `frame_wall_clock_ns`, `clk`.
+3. the sidecars -- `second_offset_us`, `frame_wall_clock_ns`, `frame_duration_us`, `clk`.
 
 The collect stage picks each node's session by `last_activity_utc`; why not by frame count
 or sidecar times is `pick_session`'s docstring.
@@ -449,7 +449,9 @@ or sidecar times is `pick_session`'s docstring.
 - The camera and the accelerometers are separate units, so a session with samples and no
   images is a camera that died or never started, and the reverse is the accel reader; the
   journal says which.
-- The sidecars carry `sync_mode`, `sync_ready` and `sync_timer_us`, so whether libcamera sync
-  converged is answered from the bundle rather than from a live pod. `sync_ready` is on the
-  bus as well, armed or not: it is part of the pod's `ready`, which the cycle waits on before
-  arming.
+- Whether the pods' cameras were paired is answered from the bundle: each frame's
+  `frame_wall_clock_ns` against the other pod's, and `frame_duration_us`, which is off the
+  pinned value on a frame the sync corrected. libcamera's SyncReady and SyncTimer are a
+  countdown to a shared start frame, not a measure of alignment, and are not recorded
+  (coordinator#862). The bus carries `sync_settled`, part of the pod's `ready`, which the
+  cycle waits on before arming.

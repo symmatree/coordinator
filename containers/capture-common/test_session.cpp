@@ -149,8 +149,8 @@ int main() {
     CHECK(led[0]["exposure_us"] == 1000);
     CHECK(led[0]["clk"].contains("boot_ns"));
 
-    // A synced session: warm is not ready, nothing is kept until sync, and one stream's
-    // names carry no kind -- the campods' layout.
+    // A synced session: warm is not ready until the sync settles, frames are kept while it
+    // corrects, and one stream's names carry no kind -- the campods' layout.
     {
         const fs::path sdir = dir / "synced";
         fs::create_directories(sdir);
@@ -161,19 +161,17 @@ int main() {
         c.ledger_file = "frames.jsonl";
         capture::Session s(std::move(c));
         s.begin("campod-se");
-        CHECK(json::parse(slurp(status))["sync_ready"].is_null());
+        CHECK(json::parse(slurp(status))["sync_settled"].is_null());
+        CHECK(!json::parse(slurp(status)).contains("sync_ready"));
         s.frame(frame("still", 0), ".jpg", encode);
         s.tick(20.0);
         auto st = json::parse(slurp(status));
         CHECK(st["warm"] == true);
+        // Warm and armed but the sync not yet settled: kept, not ready.
         CHECK(st["ready"] == false);
-        CHECK(!s.capturing());
-        s.set_sync_ready(false);
-        CHECK(json::parse(slurp(status))["sync_ready"] == false);
+        CHECK(s.capturing());
         s.frame(frame("still", 1), ".jpg", encode);
-        s.set_sync_ready(true);
         st = json::parse(slurp(status));
-        // Synced and still correcting: kept, but not ready.
         CHECK(st["sync_settled"].is_null());
         CHECK(st["ready"] == false);
         CHECK(st["capturing"] == true);
@@ -189,12 +187,13 @@ int main() {
         s.stop();
         auto sled = lines(sdir / "frames.jsonl");
         CHECK(sled.size() == 3);
-        CHECK(sled[1]["decision"] == "sync_wait");
+        CHECK(sled[1]["decision"] == "kept");
+        CHECK(sled[1]["kept_seq"] == 0);
         CHECK(sled[2]["decision"] == "kept");
-        CHECK(sled[2]["kept_seq"] == 0);
-        CHECK(count_ext(sdir, ".jpg") == 1);
+        CHECK(sled[2]["kept_seq"] == 1);
+        CHECK(count_ext(sdir, ".jpg") == 2);
         for (const auto& e : fs::directory_iterator(sdir))
-            if (e.path().extension() == ".jpg") CHECK(e.path().filename().string().rfind("campod-se_00000000_", 0) == 0);
+            if (e.path().extension() == ".jpg") CHECK(e.path().filename().string().rfind("campod-se_0000000", 0) == 0);
     }
 
     // An encode that throws costs that frame, not the session.

@@ -208,10 +208,10 @@
     }
     // Ready is the one that matters, so it reads as ready or not-ready and is the cell's
     // colour. WHY NOT, though, is worth a word here where there is room: the panel on the
-    // coordinator can only afford the verdict, and "warm, waiting for sync" is the state a
-    // pod sits in for about 80 s of every start.
+    // coordinator can only afford the verdict, and "warm, sync correcting" is the state a
+    // pod sits in for a while at every start.
     const why = p.ready === true ? null
-      : p.warm === true ? (p.syncReady === false ? 'warm, waiting for sync' : 'warm')
+      : p.warm === true ? (p.syncSettled === false ? 'warm, sync correcting' : 'warm')
       : (p.phase ?? 'not ready');
     row.append(cell('camera', p.ready === true ? (p.phase ?? 'ready') : why,
                     p.ready === true ? 'ok' : 'stale'));
