@@ -15,7 +15,7 @@ fleet-control does it; this page says where each part is described.
   manifest, and the manifest's `journal` key) and `device-sw/cli/coord-fc-log` (the dataflash
   transfer), with [device-sw/README.md](../device-sw/README.md).
 - **Where it lands:** [flight-data-layout.md](flight-data-layout.md).
-- **Unpacking and the per-flight analysis:** the flight-analysis runner in `tiles`,
-  `tanka/environments/flight-analysis/runner.py`.
+- **Unpacking and the per-flight analysis:** the flight-analysis runner,
+  [flight-analysis-runner.md](flight-analysis-runner.md).
 - **What the streams mean, and which clock each is on:**
   [flight-data-interpretation.md](flight-data-interpretation.md).

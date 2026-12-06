@@ -9,7 +9,7 @@ exist because a notebook or a script here got it wrong first.
 
 | file | what |
 |------|------|
-| [`flight-analysis.ipynb`](flight-analysis.ipynb) | the per-flight FC-log notebook: sortie timeline, modes and arm events, GPS, vibration, ESC, attitude and EKF summaries, and the agent-readable `manifest.json` the other notebooks consume. Parameterized by `input_file` (the `.bin`). Run nightly by the tiles CronJob (below). |
+| [`flight-analysis.ipynb`](flight-analysis.ipynb) | the per-flight FC-log notebook: sortie timeline, modes and arm events, GPS, vibration, ESC, attitude and EKF summaries, and the agent-readable `manifest.json` the other notebooks consume. Parameterized by `input_file` (the `.bin`). Run by the flight-analysis runner (below). |
 | [`time-sync.ipynb`](time-sync.ipynb) | every clock pairing on the vehicle for one flight, each against the figure `docs/time-base.md` advertises: FC `TimeUS` vs GPS (rate, residual, boot epoch), `CAM` PPS edges, each machine's `pps.log` (lock after boot, phase once locked), chrony per source from collectd, `timesync.jsonl` and `fc_time.jsonl` (the FC against the coordinator's PPS-disciplined clock, two routes), `frames.jsonl` and still sidecars (where in its second each exposure sat, pod against pod), and the closure -- a still's UTC label against GPS through the chain. Every DS3234 write `coord-rtc` made, from the coordinator's `journal.log`: the time written, how far off the chip was, and where the write landed. Pairs each `.bin` to a coordinator session and FC boot by boot epoch rather than assuming one per session. Also the three observers of the MAVLink link over the armed window (coordinator#229): the FC's per-channel `MAV.txp` against the frames in `vehicle.tlog` and the ground tlog, with each tlog's own sequence-number loss and per-message-type rate and gaps. Builds the reference map from each machine's wall time to FC time through the PPS edges (`clock_join.py`), written to `derived/time-sync-fc-map.csv` with each session's pairing and a check against the GPS-label route. Parameterized by `flight_dir`; emits `derived/time-sync.json`, `derived/time-sync-fc-map.csv` and figures. |
 | [`tlog_read.py`](tlog_read.py) | read a MAVLink tlog (8-byte BE microsecond stamp, then the frame) as a frame table: dispatches on content not suffix, slices a long file by byte offset before decoding, decodes only headers so unknown ids still count, steps over and counts junk bytes. `seq_loss` per sender from the 8-bit sequence numbers; `message_table` per type with rate and gap stats. CLI: `python3 analysis/tlog_read.py <tlog> [--t0 --t1]`. |
 | [`ardupilot_log.py`](ardupilot_log.py) | canonical `parse_log()` + ArduPilot message-type constants. Imported by the notebooks. |
@@ -42,22 +42,15 @@ exist because a notebook or a script here got it wrong first.
 | [`tools/vio_param_sweep.py`](tools/vio_param_sweep.py) | offline VINS hyperparameter sweep + scoring ([#63](https://github.com/symmatree/coordinator/issues/63)): regenerates pose per config value via `vins_fusion_offline` in the estimator image (hermetic -> reproducible), scores each vs FC EKF with `vio_ekf_compare`, writes a provenance-stamped `<fixture>.<param>-sweep.json` in the flight dir. Runs on the dev/bench box (needs docker + the analysis deps). |
 | [`tools/campod_mosaic_video.py`](tools/campod_mosaic_video.py) | the four campods' stills from one flight as a 2x2 4K video, NW/NE on top and SW/SE below rotated 180 degrees so the layout reads as seen from above, nose up; stills grouped by exposure second, each step labelled with UTC and (given `--fc-bin`) altitude. Writes `derived/campod-mosaic.mp4`. Needs ffmpeg and Pillow, plus pymavlink/pandas with `analysis/` on `PYTHONPATH` for `--fc-bin`. |
 
-## The flight-analysis notebook runs as a nightly CronJob — it lives in `tiles`, not here
+## The flight-analysis runner
 
-**Don't go looking for a runner in this repo.** The per-flight analysis
-([`flight-analysis.ipynb`](flight-analysis.ipynb), source in **this** repo) is executed by a
-Kubernetes **CronJob** defined in the **`tiles`** repo:
-
-> **`tiles/tanka/environments/flight-analysis/`** — [`main.jsonnet`](https://github.com/symmatree/tiles/blob/main/tanka/environments/flight-analysis/main.jsonnet), [`runner.py`](https://github.com/symmatree/tiles/blob/main/tanka/environments/flight-analysis/runner.py), [`README.md`](https://github.com/symmatree/tiles/blob/main/tanka/environments/flight-analysis/README.md) ← the authoritative doc.
-
-The runner clones this repo and reads the notebook at the path in its `NOTEBOOK_REL`
-(default `analysis/flight-analysis.ipynb`; it was `docs/rekon10/flight-analysis.ipynb`
-until 2026-10-27). `instrument.sha` in `polisher.json` is the notebook's git blob hash, so
-provenance follows the file, not the directory. The runner and its notebook set are
-flight-analysis's responsibility; they are checked into `tiles` because that is where the
-cluster's environments live, not because another role owns them.
-
-Locally (this machine): `~/tiles/tanka/environments/flight-analysis/`.
+[`runner.py`](runner.py) runs the per-flight set below over every flight on the NAS, or over one
+named flight; its mechanics -- extraction, outputs, provenance and freshness -- are
+[docs/flight-analysis-runner.md](../docs/flight-analysis-runner.md). An Argo workflow in
+**`tiles`**, [`tanka/environments/flight-analysis/`](https://github.com/symmatree/tiles/tree/main/tanka/environments/flight-analysis),
+clones this repo's `main` and runs it, nightly over every flight and on demand for one; that
+environment holds the schedule, the NAS mount, the image and the placement. `instrument.sha` in `polisher.json` is the notebook's git
+blob hash, so provenance follows the file, not the directory.
 
 ### What runs on every flight
 
@@ -99,29 +92,29 @@ Not per flight: the `vio-*` notebooks and `estimator-input-audit.ipynb` (VIO is 
 ### Trigger a run (don't reinvent it locally)
 
 ```bash
-kubectl create job --from=cronjob/flight-analysis \
-  flight-analysis-manual-$(date +%Y%m%d-%H%M%S) -n flight-analysis
-kubectl logs -n flight-analysis -l job-name=<name> -c runner -f
+argo submit -n flight-analysis --from workflowtemplate/flight-analysis \
+  -p flight=<platform>/<flight> --watch
 ```
 
-New flights land on the NAS; the next nightly picks them up automatically. Use the manual trigger only
-when you don't want to wait for 04:00 UTC.
+Run it for a flight as soon as it is collected; the nightly is the backstop
+([docs/flight-analysis-runner.md](../docs/flight-analysis-runner.md), "One flight, now").
 
 ### Local papermill is a fallback, not the cron
 
 You *can* run the notebook by hand (any venv with papermill):
 `papermill analysis/flight-analysis.ipynb <out>.ipynb -p input_file <bin> -p debug false`.
-But note it is **not** equivalent to the CronJob: it does **not** write `polisher.json`, and if you name
+But note it is **not** equivalent to the runner: it does **not** write `polisher.json`, and if you name
 outputs differently (`flight-analysis.html` / the notebook's own `manifest.json`) they will sit *next to*
-the cron's `flight-analysis-<stem>.{ipynb,pdf}` rather than replace them. Prefer the `kubectl` trigger so
-provenance and naming stay consistent.
+the runner's `flight-analysis-<stem>.{ipynb,pdf}` rather than replace them. Run the flight through the
+workflow (above) so provenance and naming stay consistent.
 
 ## Repo split (who owns what)
 
 | lives in | what |
 |----------|------|
 | **`coordinator`** `analysis/flight-analysis.ipynb` (here) | the per-flight FC-log analysis notebook (source of truth) |
-| **`tiles`** `tanka/environments/flight-analysis/` | the nightly CronJob that executes it (schedule, NFS PV, runner, provenance) |
+| **`coordinator`** `analysis/runner.py` (here) | the runner: the per-flight set, its ordering, inputs, provenance and freshness |
+| **`tiles`** `tanka/environments/flight-analysis/` | the nightly CronJob that runs it (schedule, NFS PV, placement) |
 | **`tiles`** `containers/datascience-notebook-ssh/` | the runner image (papermill, playwright/Chromium, LaTeX) |
 | **`coordinator`** `analysis/` (here) | `parse_log()` helper + VIO-specific analysis (`vio-input-alignment.ipynb`) |
 
