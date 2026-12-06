@@ -386,9 +386,9 @@ int main() {
         session.begin(node);
         Jpeg jpeg(quality);
         bool probed = false;
-        bool sync_seen = false;
+        bool sync_heard = false;
         campod::SyncSettle settle;
-        int64_t sync_waits = 0, unstamped = 0;
+        int64_t unstamped = 0;
         int exit_code = 0;
 
         try {
@@ -401,27 +401,16 @@ int main() {
                 const auto& md = r->metadata();
                 const lc::FrameBuffer* buf = r->findBuffer(stream);
                 const auto ts = md.get(lc::controls::SensorTimestamp);
-                const auto sync_ready = md.get(lc::controls::rpi::SyncReady);
-                const auto sync_timer = md.get(lc::controls::rpi::SyncTimer);
-
-                // SyncReady stays true for the rest of the session once set, so it is
-                // latched. SyncTimer at the crossing is how closely the client believes it
-                // is synchronised with the server: the one frame where that reading means
-                // anything.
-                if (!sync_seen && sync_ready.value_or(false)) {
-                    sync_seen = true;
-                    std::cout << "capture: SYNC READY as " << sync_mode << " after " << sync_waits
-                              << " waiting frames; SyncTimer at the crossing is " << opt(sync_timer).dump() << " us"
-                              << std::endl;
-                    session.set_sync_ready(true);
-                } else if (!sync_seen) {
-                    if (++sync_waits == 1 || sync_waits % 50 == 0)
-                        std::cout << "capture: waiting for sync as " << sync_mode << ", " << sync_waits
-                                  << " frames so far, SyncTimer " << opt(sync_timer).dump() << " us" << std::endl;
-                    session.set_sync_ready(false);
+                // Settled is counted once SyncTimer appears, which is when a client has heard
+                // the server (sync.cpp's timerKnown; the server always has it). Before that
+                // no correction can happen, so quiet frames would read as settled. SyncTimer's
+                // value and SyncReady are libcamera's countdown to a ready frame, not a
+                // measure of alignment, and are neither used nor recorded (coordinator#862).
+                if (!sync_heard && md.get(lc::controls::rpi::SyncTimer)) {
+                    sync_heard = true;
+                    std::cout << "capture: heard the sync server as " << sync_mode << std::endl;
                 }
-                // Counted from SyncReady: before it the client is converging by design.
-                if (sync_seen)
+                if (sync_heard)
                     session.set_sync_settled(settle.frame(md.get(lc::controls::FrameDuration), pinned_us));
 
                 if (!ts) {
@@ -459,8 +448,6 @@ int main() {
                         {"af_state", opt(md.get(lc::controls::AfState))},
                         {"focus_commanded", focus_commanded},
                         {"sync_mode", sync_mode},
-                        {"sync_ready", opt(sync_ready)},
-                        {"sync_timer_us", opt(sync_timer)},
                         {"frame_duration_us", opt(md.get(lc::controls::FrameDuration))},
                         {"size", {w, h}},
                     };

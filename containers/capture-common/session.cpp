@@ -34,7 +34,6 @@ Session::Session(SessionConfig cfg) : cfg_(std::move(cfg)), writer_(cfg_.dir.str
     // Null until the backend has looked, so "not evaluated yet" never reads as an answer.
     // Present only on a synced session, where the panel's upper-case C needs both.
     if (cfg_.sync) {
-        state_["sync_ready"] = nullptr;
         state_["sync_settled"] = nullptr;
     }
 }
@@ -42,14 +41,6 @@ Session::Session(SessionConfig cfg) : cfg_(std::move(cfg)), writer_(cfg_.dir.str
 Session::~Session() { stop(); }
 
 void Session::set_status(const std::string& key, nlohmann::json value) { state_[key] = std::move(value); }
-
-void Session::set_sync_ready(bool ready) {
-    if (state_["sync_ready"] == ready) return;
-    sync_ready_ = ready;
-    state_["sync_ready"] = ready;
-    state_["capturing"] = capturing();
-    publish();
-}
 
 void Session::set_sync_settled(bool settled) {
     if (state_["sync_settled"] == settled) return;
@@ -60,8 +51,8 @@ void Session::set_sync_settled(bool settled) {
 
 void Session::publish() {
     // Will arming now produce usable frames: every stream has delivered its warmup, and
-    // the camera is synced and settled if this session needs it.
-    state_["ready"] = warm_ && (!cfg_.sync || (sync_ready_ && sync_settled_));
+    // the camera's sync has stopped correcting if this session needs it.
+    state_["ready"] = warm_ && (!cfg_.sync || sync_settled_);
     if (state_["ready"] == true && state_["ready_at_mono_s"].is_null()) state_["ready_at_mono_s"] = round3(mono_s());
     last_publish_ = mono_s();
     state_["as_of_mono_s"] = round3(last_publish_);
@@ -140,7 +131,6 @@ void Session::frame(const Frame& f, const char* ext, const std::function<std::ve
     };
     if (!warm_) return ledger("warmup");
     if (!armed_) return ledger("paused");
-    if (cfg_.sync && !sync_ready_) return ledger("sync_wait");
 
     char seqbuf[24];
     std::snprintf(seqbuf, sizeof(seqbuf), "%08lld", static_cast<long long>(c.kept));

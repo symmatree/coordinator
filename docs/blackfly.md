@@ -92,5 +92,5 @@ out for the 2026-10-29 four-campod flight, which blackfly is not mounted for.
 - **No accelerometer reader.** The campod reader is hard-wired to `spidev0.0`/`0.1`.
 - **Frame time is host receipt, not exposure.** No trigger or `ExposureActive` line is wired;
   the sidecar fields are in the capture README.
-- **No `sync_ready`.** blackfly's `camera.ready` is warm and frames arriving; a campod's is
-  warm, synced and settled.
+- **No `sync_settled`.** blackfly's `camera.ready` is warm and frames arriving; a campod's is
+  warm and its sync settled.

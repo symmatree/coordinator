@@ -24,13 +24,12 @@ own loop, while libcamera completes requests on its own thread, so campod-captur
 completed request onto its loop's thread before handing it over. `Session` is not
 thread-safe.
 
-A session configured with `sync` (the campods) adds camera sync to `ready` and to what is
-kept: the backend reports it with `set_sync_ready()`, the status carries `sync_ready`, and
-frames before it are ledgered as `sync_wait`. `set_sync_settled()` reports whether the sync
-has stopped correcting; the status carries `sync_settled`, and it is part of `ready` but not
-of what is kept.
+A session configured with `sync` (the campods) adds camera sync to `ready`:
+`set_sync_settled()` reports whether the sync has stopped correcting, and the status carries
+`sync_settled`. It is not part of what is kept. libcamera's SyncReady is not used: it is a
+frame countdown that is wrong in both directions (Seth, 2026-12-06; coordinator#862).
 
-Every frame retrieved gets one ledger line with its `decision`: `warmup`, `paused`,
-`sync_wait`, `kept`, `dropped` (the writer's queue was full) or `encode_failed`. Files are
+Every frame retrieved gets one ledger line with its `decision`: `warmup`, `paused`, `kept`,
+`dropped` (the writer's queue was full) or `encode_failed`. Files are
 `<prefix>_<kind>_<seq>_<utc>`; a session of one stream leaves out the kind, which with the
 node as the prefix is the campods' `<node>_<seq>_<utc>`.

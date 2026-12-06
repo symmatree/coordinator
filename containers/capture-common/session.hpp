@@ -35,10 +35,8 @@ struct SessionConfig {
     std::optional<std::filesystem::path> flag_path;
     std::optional<std::filesystem::path> status_path;
     std::string log_name;  // prefix for log lines, e.g. "oak-capture"
-    // Camera sync is part of `ready`, and nothing is kept until it is reached: a campod's
-    // frames are only usable with its partner's. The backend reports it with
-    // set_sync_ready(), and whether the sync has stopped correcting with
-    // set_sync_settled(), which is part of `ready` but not of what is kept. Without this,
+    // Camera sync is part of `ready`: the backend reports whether the sync has stopped
+    // correcting with set_sync_settled(). It is not part of what is kept. Without this,
     // ready is warm.
     bool sync = false;
     // The ledger's file name in `dir`. Empty means <prefix>_<session>.frames.jsonl; the
@@ -86,7 +84,7 @@ class Session {
     // Every frame retrieved goes through here. If it is kept, `encode` is called for its
     // bytes and the file and sidecar are queued to the writer; otherwise it is not called,
     // so a paused session never pays for an encode. Its ledger line says which, as
-    // `decision`: warmup, paused, sync_wait, kept, dropped (the writer's queue was full) or
+    // `decision`: warmup, paused, kept, dropped (the writer's queue was full) or
     // encode_failed.
     //
     // Files are <prefix>_<kind>_<seq>_<utc><ext>, with its .json sidecar beside it. A
@@ -94,17 +92,14 @@ class Session {
     // names always have.
     void frame(const Frame& f, const char* ext, const std::function<std::vector<uint8_t>()>& encode);
 
-    // Camera sync as the backend last saw it. Published, and part of `ready` and of
-    // capturing(), when the session was configured with `sync`.
-    void set_sync_ready(bool ready);
     // Whether the sync has stopped correcting the frame timing, as the backend judges it.
     // Published, and part of `ready` -- not of capturing(): a correction mid-flight is a
     // pod still aligning, not a reason to drop its frames.
     void set_sync_settled(bool settled);
 
-    // Warm, armed and (if configured) synced: whether anything is being written, for
-    // streams the backend writes itself (the OAK's IMU).
-    bool capturing() const { return warm_ && armed_ && (!cfg_.sync || sync_ready_); }
+    // Warm and armed: whether anything is being written, for streams the backend writes
+    // itself (the OAK's IMU).
+    bool capturing() const { return warm_ && armed_; }
 
     // Drain the writer, close the ledger, publish the stopped state. Idempotent.
     void stop();
@@ -131,7 +126,6 @@ class Session {
     std::string prefix_;
     bool warm_ = false;
     bool armed_ = false;
-    bool sync_ready_ = false;
     bool sync_settled_ = false;
     bool stopped_ = false;
     bool failed_ = false;

@@ -24,7 +24,7 @@ RTC_NONE = {"boot_id": "b", "edge": False, "pps_selected": False}
 
 def pod(ready=True, warm=True, settled=True, rtc=RTC_ON, accels=(True, True)):
     doc = {"node": "campod-se", "state": "ok", "ready": ready,
-           "camera": {"phase": "capture", "warm": warm, "sync_ready": True,
+           "camera": {"phase": "capture", "warm": warm,
                       "sync_settled": settled, "ready": warm and settled, "frames": 12},
            "accel": {"devices": [{"label": "camera", "present": accels[0]},
                                  {"label": "arm", "present": accels[1]}]}}

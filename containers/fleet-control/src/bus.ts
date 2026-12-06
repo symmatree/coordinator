@@ -54,8 +54,11 @@ export interface PodStatus {
   ready?: boolean;
   /** Camera started and buffers allocated, the part #434 is about. */
   warm?: boolean;
-  /** This pod believes it is aligned with the pair. Absent until it has evaluated. */
-  syncReady?: boolean;
+  /**
+   * The camera's sync has stopped correcting (five frames without a correction). Absent
+   * until the pod has heard the sync server.
+   */
+  syncSettled?: boolean;
   phase?: string;
   frames?: number;
   /** The whole document, so nothing is lost by this interface being narrower than it. */
@@ -84,7 +87,7 @@ function parse(node: string, payload: string): PodStatus {
     dataFreeBytes: typeof d.data_free_bytes === 'number' ? d.data_free_bytes : undefined,
     ready: typeof cam.ready === 'boolean' ? cam.ready : undefined,
     warm: typeof cam.warm === 'boolean' ? cam.warm : undefined,
-    syncReady: typeof cam.sync_ready === 'boolean' ? cam.sync_ready : undefined,
+    syncSettled: typeof cam.sync_settled === 'boolean' ? cam.sync_settled : undefined,
     phase: typeof cam.phase === 'string' ? cam.phase : undefined,
     frames: typeof cam.frames === 'number' ? cam.frames : undefined,
     raw: d,
