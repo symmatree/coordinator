@@ -26,7 +26,7 @@ over 2592 rows. This section is what that means for mapping.
 
 ### "Has RS" vs "has RS problems"
 
-The DJI Mini 3 Pro also has a rolling shutter sensor. It was flown at 5.6 m/s (20 km/h) at 25 m AGL for house-mapping experiments documented in [experiments-house-model.md](https://github.com/symmatree/fables/blob/main/Datasets/experiments-house-model.md). The best result (house-2) reconstructed 400/446 shots with 0.86 px reprojection error, **without rolling shutter correction enabled in ODM**. The problems identified exhaustively in that document -- autofocus locking on treetops, nearfield parallax, turnaround gimbal instability, boundary tuning -- are not rolling shutter artifacts. RS correction was never enabled because there was no evidence it was needed.
+The DJI Mini 3 Pro also has a rolling shutter sensor. It was flown at 5.6 m/s (20 km/h) at 25 m AGL for house-mapping experiments documented in [house-model-experiments.md](../../analysis/house-model-experiments.md). The best result (house-2) reconstructed 400/446 shots with 0.86 px reprojection error, **without rolling shutter correction enabled in ODM**. The problems identified exhaustively in that document -- autofocus locking on treetops, nearfield parallax, turnaround gimbal instability, boundary tuning -- are not rolling shutter artifacts. RS correction was never enabled because there was no evidence it was needed.
 
 How the Rekon array at 3-5 m/s compares with the DJI at 5.6 m/s depends on the two readout times; the DJI's is not recorded here.
 
@@ -56,7 +56,7 @@ The post-hoc endpoint-constrained reconstruction is being prototyped as an **off
 
 ## Design rationale (synchronized multi-camera vs single-camera baseline)
 
-Why the Rekon's mapping architecture is multi-camera synchronized rather than a single gimballed camera making repeated passes is framed in [rekon-design.md](rekon-design.md) and grounded in the single-camera DJI Mini 3 Pro experiments in [`../../Datasets/experiments-house-model.md`](https://github.com/symmatree/fables/blob/main/Datasets/experiments-house-model.md).
+Why the Rekon's mapping architecture is multi-camera synchronized rather than a single gimballed camera making repeated passes is framed in [rekon-design.md](rekon-design.md) and grounded in the single-camera DJI Mini 3 Pro experiments in [`analysis/house-model-experiments.md`](../../analysis/house-model-experiments.md).
 
 ### Multi-camera spatial advantage
 

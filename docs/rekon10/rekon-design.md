@@ -12,7 +12,7 @@ The Rekon 10 Pro is a forestry/property mapping platform producing dense 3D poin
 
 The primary operational challenge is flying under tree canopy where RTK GPS signal degrades or drops entirely. When the RTK GPS loses "Fixed" status, ArduPilot falls back on visual/inertial odometry to maintain dead-reckoning and position hold.
 
-**Photogrammetry baseline:** Single-camera DJI Mini 3 Pro mapping experiments are documented in the [experiments-house-model](https://github.com/symmatree/fables/blob/main/Datasets/experiments-house-model.md) log. They identify autofocus, nearfield parallax, and turnaround gimbal instability as the dominant problems -- not rolling shutter. The Rekon's architecture is a response to those single-camera limitations.
+**Photogrammetry baseline:** Single-camera DJI Mini 3 Pro mapping experiments are documented in the [house-model-experiments](../../analysis/house-model-experiments.md) log. They identify autofocus, nearfield parallax, and turnaround gimbal instability as the dominant problems -- not rolling shutter. The Rekon's architecture is a response to those single-camera limitations.
 
 ## Navigation architecture (roles)
 
@@ -32,7 +32,7 @@ All camera geometry (aim angles, pod assignment, FOV overlap, vibration analysis
 
 ### Key rationale: synchronized capture
 
-The fundamental design bet is that **bursts of simultaneous images across many cameras** produce better photogrammetric feature matching than repeated passes with a single camera, because transient scene features (moving twigs and leaves, shifting shadows) are identical across a synchronized burst but differ minutes apart across passes. This is the principal response to the single-camera limitations documented in the [DJI experiments](https://github.com/symmatree/fables/blob/main/Datasets/experiments-house-model.md). Timing mechanisms and measured / assumed precision live in [campod.md](../campod.md); the corresponding post-processing path lives in [mapping.md](mapping.md).
+The fundamental design bet is that **bursts of simultaneous images across many cameras** produce better photogrammetric feature matching than repeated passes with a single camera, because transient scene features (moving twigs and leaves, shifting shadows) are identical across a synchronized burst but differ minutes apart across passes. This is the principal response to the single-camera limitations documented in the [DJI experiments](../../analysis/house-model-experiments.md). Timing mechanisms and measured / assumed precision live in [campod.md](../campod.md); the corresponding post-processing path lives in [mapping.md](mapping.md).
 
 ## Operational requirements
 

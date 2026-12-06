@@ -1,7 +1,7 @@
 # Experiments: image quality
 
 *Why the stills are not usable. Open topics, each with what has actually been observed and what
-would decide it. Form follows `fables/Datasets/experiments-house-model.md`.*
+would decide it. Form follows `analysis/house-model-experiments.md`.*
 
 **Nothing here is marked confirmed.** There are two powered flights with instrumented arms (260923
 and 2026-10-25) and two bench runs (260926, bench-20261023-simflight-21). A thing that happened once in one flight is
