@@ -1,0 +1,4 @@
+{
+  "autoMemoryDirectory": "~/roles/mapping/memory",
+  "enabledMcpjsonServers": ["github", "grafana-tiles", "kubernetes-mcp-server"]
+}

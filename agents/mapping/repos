@@ -1,0 +1,4 @@
+# Repos this role checks out besides coordinator and dotfiles-symm, one per line.
+tiles
+facts
+fables
