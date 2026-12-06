@@ -53,6 +53,23 @@ int main() {
         CHECK(!s.settled());
     }
 
+    // After the clock is set: Off on the next request, the mode on the one after, then
+    // nothing. A second set during a restart starts it over.
+    {
+        campod::SyncRestart r;
+        CHECK(!r.next(0, 2));
+        r.clock_set();
+        CHECK(r.next(0, 2) == 0);
+        CHECK(r.next(0, 2) == 2);
+        CHECK(!r.next(0, 2));
+        r.clock_set();
+        CHECK(r.next(0, 2) == 0);
+        r.clock_set();
+        CHECK(r.next(0, 2) == 0);
+        CHECK(r.next(0, 2) == 2);
+        CHECK(!r.next(0, 2));
+    }
+
     CHECK(campod::second_offset_ns(5'250'000'000) == 250'000'000);
     CHECK(campod::second_offset_ns(5'000'000'000) == 0);
     CHECK(campod::second_offset_ns(-250'000'000) == 750'000'000);
