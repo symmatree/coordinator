@@ -41,111 +41,85 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-05)
+## Where things stand (2026-12-06)
 
-**The vehicle (12-05):** coordinator and four campods, all reflashed on 12-04 from the
-12-02 images; no OAK; SH1106 off. Seth is reprinting the campod mounts, so the next flight
-carries the southern pair only, and the bench cycle runs on campod-se and campod-sw
-(`CAMPODS` in `harness/bench_cycle.py`, coordinator#856; put the other two back when their
-mounts are). campod-nw's camera is unmounted (flaky cable). The mounts are the open problem:
-stress and wiggle on solder joints and ribbon cables. Whether an OAK goes back aboard depends
-on them. blackfly is on Seth's desk, reflashed, off the bus.
+**The vehicle:** coordinator and four campods, cameras on all four (B0310s), campod-se the sync
+leader; no OAK; SH1106 off. The campod mounts were reprinted and all four are back; one ZIF
+socket (campod-nw's) is suspect but its camera has probed on every boot since. The mounts are
+the open hardware problem (stress and wiggle on solder joints and ribbons), and whether an
+OAK flies again depends on them. The coordinator is on a new, larger card since 12-05 (the
+first reflashed card went read-only with 242 btrfs write I/O errors, not throttled; Seth threw
+it out). Every node was last converged by the bench cycle from `269e9e1`.
 
-**The coordinator's card was replaced on 12-05.** The first reflashed card went read-only
-minutes into a boot: btrfs counted 242 write I/O errors on `mmcblk0p2` and no read or
-corruption errors; `get_throttled` was `0x0`; the card reported "SD32G", manfid 0x27, 11/2021.
-It then did not come back from a reboot. Seth threw it out. The new card is larger (58 GB
-free) and was provisioned and rebooted on 12-05.
+**First flight without a crash in a while:** `2026-12-05-rotation-canopy` (southern pair,
+fc-log-37; Seth's description of the regimes is its `NOTES.md`). Collected. campod-sw never
+paired with se in it: the pods' clocks moved after the cameras had synced (they slewed toward
+the coordinator's 61 s wrong time, then two `makestep`s I ran 4 s apart), and the libcamera
+sync kept stale state across the steps. Fixed below; the record is coordinator#862.
 
-**The bench cycle passed on the southern pair** (`bench-20261205-south`, 12-05): converge
-from `eba2c4b`, reboot, radios closed, se ready at 88 s and sw at 122 s, 248 frames from
-each in the 240 s window, collected. Their pairing has not been computed yet. The run before
-the reflash (`bench-20261202-radio-closed-2`, 17 min): three cameras paired at a median
-25-33 us, max about 60 us; 0 accel samples dropped; 0 chip writes. That median sits inside
-`rpi.sync`'s default 50 us `min_adjustment` deadband (coordinator#824 has the client rule).
-What got the cycle there:
-- campod-se is the sync leader (#793); the cycle skips a campod that detected nothing.
-- fleet-control reaches the campods through the coordinator over the gadget link (`via` in
-  tiles `fleet-control/inventory.json`, #800, tiles#999). A converge opens a `via` pod's
-  radio first; the cycle closes them after the reboot and waits for `radio: closed` (#808).
-  Closing never worked before #810 (pod-link sent `Properties.Set` as `ssb`). Radios stay
-  closed after a cycle: NetworkManager keeps the setting, the broker does not.
-- Collect runs at about 4.5 MB/s per pod, three at once, through the coordinator, with or
-  without pod WiFi. That is probably the coordinator's own link; Seth is considering Ethernet.
-- campod-accel fsyncs every 10 s while writing, at disarm and at close (#795), with a 4096-batch
-  pool (#799). At 256 the pool ran out at every fsync; at 4096, 0 drops in three runs.
+**Fixed on 12-05/06, on the devices:**
+- chrony steps any offset over 1 s at any time (`makestep 1 -1`), and the chip refclock has
+  `maxdispersion 0.1`, so a `coord-rtc` chip correction no longer leaves the coordinator off
+  the PPS for minutes (coordinator#865, from #860). Read in chrony 4.6.1: a poll straddling the
+  jump poisons the filter's variance average that gates the locked PPS.
+- The campods ignore libcamera's SyncReady and SyncTimer value: SyncReady is a countdown to a
+  shared start frame, not alignment, and was wrong in both directions (coordinator#869, Seth's
+  ruling). `ready` is warm and `sync_settled`.
+- The capture restarts the camera sync when the wall clock is set: a `timerfd` with
+  `TFD_TIMER_CANCEL_ON_SET`, then `SyncMode` off and on (sync.cpp's documented restart;
+  coordinator#871). Verified on campod-sw: two sets, two restarts, the IPA applying both.
+- The bench cycle runs all four pods again (coordinator#867) and reboots the coordinator last
+  (coordinator#873); with it first, campod-nw's reboot 502'd once the coordinator was going
+  down. The four-pod cycle passed on 12-06 (`bench-20261206-four-pods-2`).
 
-**Time:**
-- coord-rtc corrects the chip from the FC only when |chip - FC| > 1 s + 0.002 x FC uptime
-  (#806; the router now writes the FC's uptime into the time file). Seth's requirement: agree
-  with the FC to the second, do not follow its crystal. Every write is a journal line, and
-  `analysis/time-sync.ipynb` tabulates them per session (#807).
-- At the old 0.1 s threshold the chip was rewritten 10 and 14 times in the two bench runs
-  whose camera sync went bad (median 243-366 us) and 0 times in the good ones. Correlation,
-  four runs; sync has been good in every run since #806.
-- This FC (fitted 2026-11-23) runs +1684 ppm against GPS (fc-log-34) and +1772 against the
-  pulse; the previous board ran -148 to -329 ppm against GPS. `AP_RTC::set_utc_usec` (read at
-  `Copter-4.7.3`) takes GPS time only while disarmed and only if it moves the offset forward,
-  so a fast oscillator sets the FC's UTC once at first fix and then drifts. `docs/time-base.md`
-  has it (coordinator#852).
-- The DS3234 lost 41 s across the 12-01 power-off (backup supply: flight-hardware's).
-- Unexplained: on the 12-01 morning boot the feed's chip writes landed +160 ms late from 714 s
-  to 1106 s of uptime, steady to a millisecond, then went back to +0.4 ms. Nothing in the
-  journal lines up with either edge.
+**Open, with an owner here:**
+- **coordinator#880: camera sync converges slowly from a cold start** with every clock locked
+  to microseconds and no chip write. Clients start ~100 ms off the leader and creep in over
+  minutes while correcting at every packet. Take it slowly: several source-reading conclusions
+  about it were stated and withdrawn on 12-06, and the issue lists them. Its next checks are
+  measurements, written up before any conclusion.
+- coordinator#872 (open): after a clock set, count settled from the restarted session. Seth
+  does not mind either way; the bench cycle's 900 s ready wait bounds any hang.
+- coordinator#863: fleet-control's top-level `ready` is the camera's only; read the pod's own
+  `raw.ready`.
+- coordinator#857: a reboot to a pod that is not on the bus is dropped and reported as sent.
+- coordinator#855: a fresh campod cannot be provisioned through the `via` roster (tiles#1015
+  and #1017 swapped it by hand on 12-04).
+- coordinator#859: the ground collect cannot reach the mLRS tlogs (`mlrs/` on the share);
+  copy by hand into `ground/` meanwhile.
+- coordinator#861: the chip came up 61 s ahead after a power-off; probably written from a
+  long-running FC's drifted UTC, not the backup cell. Seth: not worth chasing.
+- coordinator#824: a Radxa Zero 3W as a campod. blackfly is the bench unit, on Seth's desk:
+  a Camera Module 3 (IMX708) is probed and the rkisp media graph is up; `v4l-utils` is
+  installed by hand (not in the image yet); a raw stream started but no frame arrived in 30 s,
+  and the driver logs `invalid GPIO` for a `reset` GPIO the overlay does not define. The
+  overlay also has no focus-motor node.
 
-**pod-link reports the card's read/write rate and load** (`card_read_bytes_per_s`, ...,
-#803), so a stop's settle should be visible from `GET /pods`. Not yet watched across a stop.
+**Image changes collected, not yet built** (Seth: batch them, no rebuild each): `v4l-utils` in
+the blackfly image; a `dw9807` focus node in `rampod-imx708.dtso` if the CM3 autofocus module
+stays; possibly `reset-gpios` for the IMX708 node.
 
-**FC configuration on the FC** (export #792): `LOG_DISARMED` 3, `LOG_REPLAY` 0 (one log per
-flight), `GPS1_POS_Z` -0.225, the `MAV3` stream rates, roll/pitch autotune of 11-29, SC =
-AutoTune, the TFS20-L rangefinder (off the vehicle, so arming fails "Rangefinder 1: Not
-Detected" until it is fitted). Mission Planner over ELRS rewrites the `MAV3` rates.
+**Image bases** (dotfiles-symm#122, #124, #125): packages come from the image, which runs
+`apt-get full-upgrade` at build; no play runs apt. Raspberry Pi OS Lite 2026-12-02, Armbian
+26.11.3 (vendor 6.1.172, IMX708 built in). Armbian's archive keeps only the current release,
+so its pin breaks at their next release. A reimage is a physical reflash (`Flash-Card.ps1`),
+then `docs/fleet-bringup.md`.
 
-**Packages come from the image; no play runs apt** (coordinator#822, dotfiles-symm#122).
-`build-image.sh` runs `apt-get full-upgrade` at build and masks the maintenance timers. Seth
-updates a device in place by hand when he wants to: stop the stack, remount `/usr` rw, apt
-(dotfiles-symm `pi-image/README.md`).
+**FC configuration on the FC** (export #792): `LOG_DISARMED` 3, `LOG_REPLAY` 0, `GPS1_POS_Z`
+-0.225, roll/pitch autotune of 11-29, SC = AutoTune, the TFS20-L rangefinder (arming fails
+"Rangefinder 1: Not Detected" until fitted). The FC's dataflash logs were erased on 12-05
+after fc-log-37 was collected (pymavlink `LOG_ERASE` from the coordinator-mavlink image with
+the stack stopped). This FC's UTC runs +1684 ppm and only moves forward while disarmed
+(`AP_RTC::set_utc_usec` at `Copter-4.7.3`; `docs/time-base.md`, coordinator#852).
 
-**Image bases** (dotfiles-symm#124, #125): Raspberry Pi OS Lite 2026-12-02 (kernel 6.18.65)
-and Armbian 26.11.3 (vendor 6.1.172). The Armbian vendor kernel builds IMX708 in. Armbian's
-archive keeps only the current release, so its pin stops resolving at their next release
-(that is what broke the 26.8.1 build). A reimage is a physical reflash with `Flash-Card.ps1`
-(fleet-control has no reimage; the tryboot flasher never booted), then
-`docs/fleet-bringup.md`. A reflash wipes the card's sessions.
-
-**A fresh campod cannot be provisioned through the roster** (coordinator#855). The roster
-reaches campods through the coordinator's gadget link, which a fresh card does not have until
-it is provisioned and rebooted. On 12-04 the campods were switched to their WiFi names for
-the provision (tiles#1015) and back (tiles#1017). Two more things a fresh card does:
-- A reboot request to a pod that is not on the bus is dropped while fleet-control answers
-  "requested over the pod bus" (coordinator#857). Reboot a fresh pod over ssh.
-- Every reflashed card has new ssh host keys; `ssh-keygen -R <name>.local.symmatree.com`
-  before connecting by hand. fleet-control does not check host keys.
-
-**Watching the pods in flight: the mLRS panel line.** The coordinator sends one line to the
-FC as STATUSTEXT on change and every 30 s, and the FC forwards it down mLRS; fleet-control's
-`GET /fc/status` shows it (the ground's mLRS log, free). `SE`, `SW` upper case: camera synced
-and settled AND chrony on the PPS (`containers/sh1106-display/README.md` has the format).
-With no OAK the coordinator never reports ready, so the leading mark stays at `<*` and `co`
-stays lower case; Seth reads that as expected and takes off. Seth's ruling (12-05): do not
-fold more into composite decision rules; a composite hides what he already knows. The bus
-over WiFi (`GET /pods`, free; never `GET /status`) is the second channel: the coordinator's
-radio stays open.
-
-**A Radxa Zero 3W as a campod** is coordinator#824: Pi Zero 2 Ws cannot be bought. It follows
-campod-se's `rpi.sync` multicast as a client; the protocol and client rule, read from
-Raspberry Pi's `sync.cpp`, are in the issue. blackfly is the bench unit: a B0310 on its CSI
-ribbon beside the FLIR, `rampod-imx708` in its overlays. The first device check after its
-reflash is whether the IMX708 probes and the camera media graph comes up (a device read: ask
-first).
-
-**The docs in this lane were brought up to the tree on 12-02** (coordinator#813-#819).
-The VIO-only docs (`vio-*`, `ardupilot-vio`, `bench-*`, `calibration.md`) were left as they
-are and still describe compose and `coord start vio-*`; coordinator#313 keeps them until
-the upgrade/replace/abandon call.
+**Watching a flight:** the coordinator's panel line arrives over mLRS as STATUSTEXT and
+`GET /fc/status` shows it (free). `SE SW NE NW` upper case is camera settled and chrony on the
+PPS. With no OAK the mark stays `<*` and `co` lower case; Seth arms when he chooses. Seth's
+ruling: no more composite decision rules. `GET /pods` (free) is the second channel; read each
+pod's `raw.ready`, not fleet-control's top-level field.
 
 **Open, not decided:** coordinator#801 (run the fleet over the bus); IMU temperature
-calibration (described to Seth on 12-01); the FC's old logs left on its card.
+calibration; coordinator#313 (VIO docs left as they are).
 
 ## What must not be dropped
 
@@ -186,6 +160,22 @@ the FC (`Copter-4.7.3` now). Every FC failure in this repo's history was us viol
 protocol; `AP_Logger_MAVLinkLogTransfer.cpp` answers the log-transfer questions, and
 `MAVProxy/modules/mavproxy_log.py` is the shape of a download that works.
 
+**Flight data is read where the runner puts it.** The flight-analysis runner extracts the
+bundles into the flight's `captures/<node>/<session>/` and writes `derived/` (time-sync and the
+rest); run it with tiles `tanka/environments/flight-analysis/README.md`, "Trigger a manual
+run". Never untar a bundle into scratch: it leaves no record and the next agent repeats it.
+History of anything on the cluster is in Loki, through Grafana, not `kubectl logs`.
+
+**`date -s` reads local time.** On 12-06 `sudo date -s "<UTC string>"` set campod-sw 5 h
+forward. Use `date -u -s`. Files written in a future-dated moment make the bench cycle's
+session pick (latest activity) choose that junk session.
+
+**A reflashed card has new ssh host keys**; `ssh-keygen -R <name>` before a manual ssh.
+fleet-control does not check host keys.
+
+**The bench cycle's stages run in fleet-control's image.** After a `harness/` merge, wait for
+`GET /build` to show the merge and `current: true` before submitting `bench-simflight`.
+
 ## How to work here
 
 These are specific to the vehicle; `conduct.md` and `AGENTS.md` carry the general rules.
@@ -213,3 +203,24 @@ standing there.
 **FC changes are a fragment PR, then apply, then export.** `python3 ardupilot/verify.py` shows
 what the FC does not yet carry. A fragment comment says what the value does and why, and points
 at the document it came from when there is one.
+
+**Dig into a tactical bug myself, from the standard data, with Seth.** Use the notebooks'
+`derived/` for what they report (the time base above all) and `captures/` for the rest. Hand
+another role only a new standing need, and never put words in Seth's mouth when asking.
+
+**Source reading is not a finding.** On camera sync, four conclusions read from libcamera's
+source were stated and withdrawn in one day (coordinator#880 lists them). State what was read
+as a reading, measure before concluding, and record the measurement on the issue.
+
+**A query window is not the data's extent.** Report the window you asked for as yours.
+
+## Done, and worth keeping
+
+- 2026-12-05-rotation-canopy: the first flight without a crash in a while, collected whole.
+- The four-pod bench cycle passing end to end on 12-06, coordinator last.
+- The camera-sync restart on a clock set, seen working on hardware (two sets, two restarts).
+- The chrony PPS-lock behaviour after a chip correction, found in chrony's source and fixed
+  (coordinator#865).
+- The lane's docs brought up to the tree (coordinator#813-#819), the ansible comments to what
+  each role does (#819), and `bootstrap`/`no-scheduled-maintenance` retired into the image
+  (#822, dotfiles-symm#122).
