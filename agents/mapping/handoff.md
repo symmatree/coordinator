@@ -46,7 +46,7 @@ densification matters (`analysis/image-quality-experiments.md`, which flight-ana
   time but are not a join key.
 - **The vehicle's state at each still** (rates, speed, vibration, motors) is in
   `derived/image-sharpness-vs-motion-<pod>.json`, written by the nightly runner.
-- **A new flight** gets the runner (tiles `tanka/environments/flight-analysis/`) as soon as it is
+- **A new flight** gets the flight-analysis runner (`analysis/runner.py`) as soon as it is
   collected; start from its outputs in the flight's `derived/`.
 - **2026-12-05-rotation-canopy** is the first flight flown for camera calibration: a slow stepped
   rotation at about 10 m, then a short one near a wall for targets in the frame corners, which

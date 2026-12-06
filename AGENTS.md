@@ -19,8 +19,8 @@ the record later analysis depends on.
 - **Collecting a flight:** `GET /nodes/<node>/sessions` for each node, then one
   `POST /flights/<flight>/collect` naming the sessions and FC logs. Bundles land in the
   flight's directory on the NAS.
-- **Unpacking and analysing:** the flight-analysis runner in `tiles`
-  (`tanka/environments/flight-analysis/runner.py`) owns extraction (`extract_bundles`) and
+- **Unpacking and analysing:** the flight-analysis runner
+  ([`analysis/runner.py`](analysis/runner.py)) owns extraction (`extract_bundles`) and
   the per-flight notebook set; layout is [docs/flight-data-layout.md](docs/flight-data-layout.md).
 - **A per-flight FC metric** -- GPS and RTK state, vibration, IMU clipping, EKF variances,
   arm and mode events, battery, altitude -- comes from that flight's

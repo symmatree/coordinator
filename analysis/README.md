@@ -42,22 +42,15 @@ exist because a notebook or a script here got it wrong first.
 | [`tools/vio_param_sweep.py`](tools/vio_param_sweep.py) | offline VINS hyperparameter sweep + scoring ([#63](https://github.com/symmatree/coordinator/issues/63)): regenerates pose per config value via `vins_fusion_offline` in the estimator image (hermetic -> reproducible), scores each vs FC EKF with `vio_ekf_compare`, writes a provenance-stamped `<fixture>.<param>-sweep.json` in the flight dir. Runs on the dev/bench box (needs docker + the analysis deps). |
 | [`tools/campod_mosaic_video.py`](tools/campod_mosaic_video.py) | the four campods' stills from one flight as a 2x2 4K video, NW/NE on top and SW/SE below rotated 180 degrees so the layout reads as seen from above, nose up; stills grouped by exposure second, each step labelled with UTC and (given `--fc-bin`) altitude. Writes `derived/campod-mosaic.mp4`. Needs ffmpeg and Pillow, plus pymavlink/pandas with `analysis/` on `PYTHONPATH` for `--fc-bin`. |
 
-## The flight-analysis notebook runs as a nightly CronJob — it lives in `tiles`, not here
+## The flight-analysis runner
 
-**Don't go looking for a runner in this repo.** The per-flight analysis
-([`flight-analysis.ipynb`](flight-analysis.ipynb), source in **this** repo) is executed by a
-Kubernetes **CronJob** defined in the **`tiles`** repo:
-
-> **`tiles/tanka/environments/flight-analysis/`** — [`main.jsonnet`](https://github.com/symmatree/tiles/blob/main/tanka/environments/flight-analysis/main.jsonnet), [`runner.py`](https://github.com/symmatree/tiles/blob/main/tanka/environments/flight-analysis/runner.py), [`README.md`](https://github.com/symmatree/tiles/blob/main/tanka/environments/flight-analysis/README.md) ← the authoritative doc.
-
-The runner clones this repo and reads the notebook at the path in its `NOTEBOOK_REL`
-(default `analysis/flight-analysis.ipynb`; it was `docs/rekon10/flight-analysis.ipynb`
-until 2026-10-27). `instrument.sha` in `polisher.json` is the notebook's git blob hash, so
-provenance follows the file, not the directory. The runner and its notebook set are
-flight-analysis's responsibility; they are checked into `tiles` because that is where the
-cluster's environments live, not because another role owns them.
-
-Locally (this machine): `~/tiles/tanka/environments/flight-analysis/`.
+[`runner.py`](runner.py) runs the per-flight set below over every flight on the NAS; its
+mechanics -- extraction, outputs, provenance and freshness -- are
+[docs/flight-analysis-runner.md](../docs/flight-analysis-runner.md). A Kubernetes CronJob in
+**`tiles`**, [`tanka/environments/flight-analysis/`](https://github.com/symmatree/tiles/tree/main/tanka/environments/flight-analysis),
+clones this repo's `main` and runs it nightly; that environment holds the schedule, the NAS
+mount, the image and the placement. `instrument.sha` in `polisher.json` is the notebook's git
+blob hash, so provenance follows the file, not the directory.
 
 ### What runs on every flight
 
@@ -121,7 +114,8 @@ provenance and naming stay consistent.
 | lives in | what |
 |----------|------|
 | **`coordinator`** `analysis/flight-analysis.ipynb` (here) | the per-flight FC-log analysis notebook (source of truth) |
-| **`tiles`** `tanka/environments/flight-analysis/` | the nightly CronJob that executes it (schedule, NFS PV, runner, provenance) |
+| **`coordinator`** `analysis/runner.py` (here) | the runner: the per-flight set, its ordering, inputs, provenance and freshness |
+| **`tiles`** `tanka/environments/flight-analysis/` | the nightly CronJob that runs it (schedule, NFS PV, placement) |
 | **`tiles`** `containers/datascience-notebook-ssh/` | the runner image (papermill, playwright/Chromium, LaTeX) |
 | **`coordinator`** `analysis/` (here) | `parse_log()` helper + VIO-specific analysis (`vio-input-alignment.ipynb`) |
 

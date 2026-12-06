@@ -82,7 +82,8 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 - coordinator#644 (draft, SIFT + RANSAC between consecutive stills): the operator has not
   decided; the mapping pipeline is ODM, and it is the mapping role's lane now.
 
-**The runner** (tiles `tanka/environments/flight-analysis/`) is how every flight is analysed,
+**The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
+CronJob) is how every flight is analysed,
 including a new one the moment it is collected; `kubectl create job --from=cronjob/flight-analysis`
 is the manual run. The nightly is `0 4 * * *` UTC, 11 pm Eastern.
 - **Check for a running job first.** A manual job alongside the nightly writes the same files: on

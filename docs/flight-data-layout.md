@@ -1,7 +1,7 @@
 # Flight-data layout on the NAS
 
 The shared datasets NAS holds one directory per flight. fleet-control writes what a flight
-collected into it, and the flight-analysis runner in `tiles` unpacks that and writes derived
+collected into it, and the flight-analysis runner ([analysis/runner.py](../analysis/runner.py)) unpacks that and writes derived
 products beside it. Every artifact lives at a path a consumer can compute from the flight
 directory plus, where relevant, a node and a session id -- so a consumer resolves a path
 rather than globbing for a file.
@@ -20,7 +20,7 @@ What the streams mean and which clock each is on is
 ```
 
 The runner reads only `<platform>/<flight>/` (`flights()` in
-`tanka/environments/flight-analysis/runner.py`), so a flight moved under `archive/` drops out of
+`analysis/runner.py`), so a flight moved under `archive/` drops out of
 the nightly run. Rendered outputs are derived data on the NAS, not source-controlled; the
 source of truth for code is the repos.
 
@@ -100,8 +100,8 @@ Each owner describes its own outputs; this file only places them.
 - **tlog-split** -- the ground tlogs, on the `ground-tlogs` share before fleet-control copies them:
   tiles `tanka/environments/mavproxy/TLOG-SPLIT.md`.
 - **The flight-analysis runner** -- extraction into `captures/`, the per-`.bin` notebook and the
-  per-flight set under `derived/`, with their provenance and freshness rules: the docstring of
-  tiles `tanka/environments/flight-analysis/runner.py`. Which notebooks make up the set is
+  per-flight set under `derived/`, with their provenance and freshness rules:
+  [flight-analysis-runner.md](flight-analysis-runner.md). Which notebooks make up the set is
   [analysis/README.md](../analysis/README.md).
 
 ## Finding a flight's sessions
