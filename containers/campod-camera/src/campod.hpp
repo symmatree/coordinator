@@ -64,6 +64,39 @@ class SyncSettle {
     int quiet_ = 0;
 };
 
+// Restarting the camera sync after the wall clock is set. libcamera's sync works on the
+// frame's wall-clock time, and after a step its state is stale: a backwards step clamps every
+// frame to half a period after the last until real time catches up, and the server's frame
+// period estimate averages over up to 99 frames (sync.cpp). On 2026-12-05 that kept campod-sw
+// off campod-se for the whole flight (coordinator#862). Turning SyncMode off and on again
+// is sync.cpp's documented restart (setMode(Off) calls reset()), and the IPA takes SyncMode
+// from each request's controls, so it is Off on one request and the pod's mode on the next.
+//
+// Values are the caller's SyncMode control values, so this needs no camera library.
+class SyncRestart {
+   public:
+    // The wall clock was set. Restarts from the beginning if one is already under way.
+    void clock_set() { stage_ = Stage::Off; }
+    // The SyncMode to put on the request about to be queued, if any.
+    std::optional<int32_t> next(int32_t off, int32_t mode) {
+        switch (stage_) {
+            case Stage::Off:
+                stage_ = Stage::On;
+                return off;
+            case Stage::On:
+                stage_ = Stage::Idle;
+                return mode;
+            case Stage::Idle:
+                break;
+        }
+        return std::nullopt;
+    }
+
+   private:
+    enum class Stage { Idle, Off, On };
+    Stage stage_ = Stage::Idle;
+};
+
 // How far into its wall-clock second an exposure fell, flooring, so every exposure belongs
 // to the second it happened in. A field, not a decision: capture.py _boundary_offset_ns.
 inline int64_t second_offset_ns(int64_t wall_ns) {

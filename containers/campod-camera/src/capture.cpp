@@ -10,8 +10,13 @@
 // control loop -- warmup, the arm gate, the ledger, what is written and the status -- is
 // capture::Session (containers/capture-common), shared with oak-capture. See README.md.
 #include <sys/mman.h>
+#include <sys/timerfd.h>
 #include <turbojpeg.h>
 #include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+#include <limits>
 
 #include <algorithm>
 #include <array>
@@ -173,6 +178,39 @@ class Jpeg {
    private:
     int quality_;
     tjhandle tj_;
+};
+
+// Whether CLOCK_REALTIME has been set since the last look: a timerfd armed with
+// TFD_TIMER_CANCEL_ON_SET, which the kernel cancels when the clock is set -- chrony's step
+// included (adjtimex ADJ_SETOFFSET) -- and not when it is slewed. The kernel's own notice,
+// so nothing is inferred from timestamps.
+class ClockSetWatch {
+   public:
+    ClockSetWatch() : fd_(timerfd_create(CLOCK_REALTIME, TFD_NONBLOCK | TFD_CLOEXEC)) {
+        if (fd_ < 0) throw std::runtime_error(std::string("timerfd_create: ") + std::strerror(errno));
+        arm();
+    }
+    ~ClockSetWatch() { close(fd_); }
+    ClockSetWatch(const ClockSetWatch&) = delete;
+    ClockSetWatch& operator=(const ClockSetWatch&) = delete;
+
+    bool was_set() {
+        uint64_t expirations = 0;
+        if (read(fd_, &expirations, sizeof(expirations)) >= 0 || errno != ECANCELED) return false;
+        arm();
+        return true;
+    }
+
+   private:
+    // A deadline that never arrives; the timer exists only to be cancelled. Re-arming is
+    // what clears the cancelled state.
+    void arm() {
+        itimerspec spec{};
+        spec.it_value.tv_sec = std::numeric_limits<int32_t>::max();
+        if (timerfd_settime(fd_, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &spec, nullptr) != 0)
+            throw std::runtime_error(std::string("timerfd_settime: ") + std::strerror(errno));
+    }
+    int fd_;
 };
 
 }  // namespace
@@ -388,6 +426,10 @@ int main() {
         bool probed = false;
         bool sync_heard = false;
         campod::SyncSettle settle;
+        campod::SyncRestart restart;
+        ClockSetWatch clock_watch;
+        const int32_t sync_on =
+            sync_mode == "server" ? lc::controls::rpi::SyncModeServer : lc::controls::rpi::SyncModeClient;
         int64_t unstamped = 0;
         int exit_code = 0;
 
@@ -395,6 +437,15 @@ int main() {
             while (!g_stop) {
                 lc::Request* r = completed.pop(std::chrono::milliseconds(100));
                 session.tick(mono_s());
+                // The wall clock was set: restart the sync session, and the pod is not settled
+                // until it has heard the server again and gone quiet (coordinator#862).
+                if (clock_watch.was_set()) {
+                    restart.clock_set();
+                    sync_heard = false;
+                    settle = campod::SyncSettle{};
+                    session.set_sync_settled(false);
+                    std::cout << "capture: the wall clock was set; restarting the sync session" << std::endl;
+                }
                 if (!r) continue;
                 if (r->status() == lc::Request::RequestCancelled) continue;
 
@@ -476,6 +527,8 @@ int main() {
 
                 // Encoded from the camera's own buffer, so it goes back only now.
                 r->reuse(lc::Request::ReuseBuffers);
+                if (const auto m = restart.next(lc::controls::rpi::SyncModeOff, sync_on))
+                    r->controls().set(lc::controls::rpi::SyncMode, *m);
                 camera->queueRequest(r);
             }
         } catch (const std::exception& e) {
