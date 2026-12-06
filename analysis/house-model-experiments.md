@@ -269,13 +269,13 @@ A concrete form of frozen-skeleton localization (Reconstruction quality, theory 
 
 ### Dense cloud and mesh resolution (2026-11 cluster runs)
 
-On the `-prune-min40-core` baseline; the runs are the `-mesh8m`, `-mesh16m`, `-d13` and `-ultra-tiles` rows of the experiments log. Each was run once. Coordinates below are house axes (u along grid azimuth 29.73 deg, v at +90 deg) in the ODM frame, z absolute.
+On the `-prune-min40-core` baseline; the runs are the `-mesh8m`, `-mesh16m`, `-d13` and `-ultra-tiles` rows of the experiments log. Each was run once.
 
 **Observed:**
 
-- **Mesh-size cap, core run.** Poisson at depth 12 produced 31.85M faces, which ReconstructMesh decimated to 3.78M (`--mesh-size 2000000`; the target is twice the mesh size), per the run's `log.json`. The 2026-11-16 session measured, with a script not kept, median face edges of 5.7-7.1 cm on the porch, walls and roof against point spacings of about 0.7-1.3 cm.
+- **Mesh-size cap, core run.** Poisson at depth 12 produced 31.85M faces, which ReconstructMesh decimated to 3.78M (`--mesh-size 2000000`; the target is twice the mesh size), per the run's `log.json`. Face size against point spacing on the surfaces has not been measured with code in the repo.
 - **Larger meshes, OOM-killed after meshing.** The 15.7M-, 31.5M- and 171.3M-face runs each wrote `odm_meshing/odm_mesh.ply` and were then OOM-killed at the 56Gi limit; each `odm_texturing/` holds only the conf and an empty `tmp/`, which places the kill in or at the start of texturing (inferred; the pod logs are gone). Sampled peaks from Mimir (`resources/` in each run) are 51.7, 47.6 and 46.2 GiB; the samples miss the moment of the kill. The core run textured 3.78M faces in 338 s, with a sampled peak of 23.7 GiB for the whole ODM step.
-- **Meshing time.** 510-523 s at depth 12 for all three cap settings; 1,997 s at depth 13. Octree cell size over the cloud's 83.9 m extent (as measured by the 2026-11-16 session) is 2.05 cm at depth 12 and 1.02 cm at depth 13. The depth-13 mesh's geometry has not been compared with depth 12.
+- **Meshing time.** 510-523 s at depth 12 for all three cap settings; 1,997 s at depth 13. Poisson's octree spans the cloud's bounding box, so each extra level halves the cell size. The depth-13 mesh's geometry has not been compared with depth 12.
 - **Ultra tiles, one at a time on lancer** (from `tile-NNNN.log` beside the scenes; points are after `--filter-point-cloud -20`):
 
   | Tile | Images | Densify | VmPeak densify / filter | Points, ultra | Points, core | Ratio |
@@ -289,17 +289,17 @@ On the `-prune-min40-core` baseline; the runs are the `-mesh8m`, `-mesh16m`, `-d
   | 0004 | 172 | 45 min 26 s | 36.2 / 13.6 GB | 79,021,523 | 21,131,015 | 3.74 |
 
   The job ran 112 min. Each tile's run computes depth maps for its own images, so images in both 0003 and 0004 are computed twice; ODM's own tiled path computes them once for the scene. The tiles have not been merged or meshed.
-- **Porch, ultra against core.** In the box u -12.2 to -6.4, v 8.6 to 11.7, z 325.5 to 329.5, summed over the tiles, the 2026-11-16 session counted 1,622,968 ultra points against 402,396 core points (script not kept). In sections through the porch, floor, walls and step land on the same lines in both; the tiles 0003 and 0004 agree where they overlap. The clutter appears as the same 10-30 cm bumps, filled in more densely. The ultra surfaces read as thicker bands by eye; not measured.
-- **Porch coverage.** Core porch points have a median of 4 views. The closest close-orbit view in each 60 deg sector is 71-85 deg off vertical at 9-26 m; two of those six do not see the porch (0683 sees the wall, 0628 the roof), and the ones that do are from the yard side, where the edge planters hide the floor behind them. An earlier count of 117 core shots with the porch in frame had no occlusion test.
-- **What is on the porch** (from image crops): a black metal gazebo frame of thin tubes, mesh and wire chairs and round wire tables, black raised planters on thin legs along the edge, a tarp, a white cabinet, buckets and crates.
+- **The back porch (SE corner, above the one-car garage)** reads as polygon-starved or low-coverage in the core run's textured mesh (Seth, viewing the GLB). No density, view-count or section measurement of it exists in the repo.
+- **What is on the porch** (by eye, in close-orbit DJI_0657, 0661, 0663 and 0671 and grid DJI_0928): a black metal gazebo frame of thin tubes, mesh and wire chairs and round wire tables, black raised planters on thin legs along the edge, a tarp, a white cabinet, buckets and crates.
 
 **Current theories:**
 
-- **The porch clutter is thin, see-through or low-texture, which patch-match stereo does not resolve.** Through mesh chairs or the gazebo each view sees a different background, so the views disagree on depth and the consistency filter drops those points; tubes a few cm across are a few pixels at the depth-map resolution; the shaded black planters have little texture. Fits the sections (floor and planter tops present, chairs and gazebo absent) and the ultra result (4x the points, same bumps). Untested against the points.
+- **The porch clutter is thin, see-through or low-texture, which patch-match stereo does not resolve.** Through mesh chairs or the gazebo each view sees a different background, so the views disagree on depth and the consistency filter drops those points; tubes a few cm across are a few pixels at the depth-map resolution; the shaded black planters have little texture. Untested: it rests on what the objects are, not on a measurement of the points.
 - **New viewpoints, more than more of the same ones, may add solid thin objects.** Low views from the house side, which nothing covers now, would add agreeing pairs on tubes and legs and see past the edge planters. Wire thinner than a pixel at these ranges stays unresolved at any view count. OpenMVS densify is patch-match only and does not use silhouettes.
 
 **Next steps:**
 
+- [ ] A porch-region tool in the repo (box in the house frame, point density, per-point view count, sections) run on the core and ultra-tile clouds, so the porch comparison has a source.
 - [ ] Sections through the mesh16m and d13 meshes on the porch, against the core mesh.
 - [ ] An occlusion-tested view count per porch point, with the core mesh as the depth buffer.
 - [ ] Sections through the gazebo and chairs, to see whether those points are missing or present but scattered.
