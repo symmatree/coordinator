@@ -84,9 +84,6 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 - **Not yet done:** `power-sensors.ipynb` joining the runner. The operator's rule: every
   notebook that isn't flight-specific runs in the standard set (an autotune analysis, say, would
   not); `power-sensors` is not flight-specific.
-- tiles#1022: run the standard set on one flight on demand, through the same workflow as the
-  nightly. The nightly is a backstop and a sync for older flights, not something to wait on;
-  results go into the flight directory from the job, not from an agent running notebooks.
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
 Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
