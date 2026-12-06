@@ -425,6 +425,9 @@ int main() {
         Jpeg jpeg(quality);
         bool probed = false;
         bool sync_heard = false;
+        // Set by a clock set and cleared by the first frame the restarted session made. The
+        // frames already in flight at the set still carry the old session's SyncTimer.
+        bool awaiting_restart = false;
         campod::SyncSettle settle;
         campod::SyncRestart restart;
         ClockSetWatch clock_watch;
@@ -442,6 +445,7 @@ int main() {
                 if (clock_watch.was_set()) {
                     restart.clock_set();
                     sync_heard = false;
+                    awaiting_restart = true;
                     settle = campod::SyncSettle{};
                     session.set_sync_settled(false);
                     std::cout << "capture: the wall clock was set; restarting the sync session" << std::endl;
@@ -457,7 +461,14 @@ int main() {
                 // no correction can happen, so quiet frames would read as settled. SyncTimer's
                 // value and SyncReady are libcamera's countdown to a ready frame, not a
                 // measure of alignment, and are neither used nor recorded (coordinator#862).
-                if (!sync_heard && md.get(lc::controls::rpi::SyncTimer)) {
+                //
+                // After a clock set, the restart has reached the camera at the first frame
+                // with no SyncTimer: the one processed with SyncMode off, which sync.cpp
+                // returns from before reporting anything, and the IPA clears each frame's
+                // metadata (ipa_base.cpp prepareIsp).
+                const bool has_timer = md.get(lc::controls::rpi::SyncTimer).has_value();
+                if (awaiting_restart && !has_timer) awaiting_restart = false;
+                if (!awaiting_restart && !sync_heard && has_timer) {
                     sync_heard = true;
                     std::cout << "capture: heard the sync server as " << sync_mode << std::endl;
                 }
