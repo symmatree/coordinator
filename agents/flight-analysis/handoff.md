@@ -80,7 +80,12 @@ mast, and a TFS20-L rangefinder. The pack rides underslung on the sensor raft
 A pod carries zero, one or two ADXL345s by flight; the flight's README says which and where.
 
 **Open, this role's:**
-- coordinator#878: problems in how `time-sync.ipynb` presents things, from the operator's review.
+- **Not yet done:** `image-sharpness-vs-motion.ipynb`'s `in_flight` regime runs from liftoff to
+  disarm, not to touchdown, so the last frames on the ground count as flight (2026-12-06-four-no-cap:
+  the three least sharp "in flight" stills were on the ground, vibe 2-3).
+- **Not yet done:** a pod session with accel and no stills never gets `vibration-spectrogram`:
+  `time-sync.ipynb` pairs a pod session to a `.bin` by its exposures (`pod_session_fc_log`), so a
+  session with none is paired to nothing (campod-sw on 2026-12-06-four-no-cap).
 - **Not yet done:** `power-sensors.ipynb` joining the runner. The operator's rule: every
   notebook that isn't flight-specific runs in the standard set (an autotune analysis, say, would
   not); `power-sensors` is not flight-specific.
@@ -103,8 +108,7 @@ left two `time-sync` notebooks empty and one output not matching its provenance.
 timestamp goes to FC time through the PPS edges both sides logged: `analysis/clock_join.py`, run
 once per flight by `time-sync.ipynb` into `derived/time-sync-fc-map.csv` (`AGENTS.md`;
 `docs/flight-data-interpretation.md`, "Getting to FC time"). What the FC's UTC does depends on
-which way its oscillator is wrong (`docs/time-base.md`). coordinator#878 holds the operator's
-review of how `time-sync.ipynb` presents things.
+which way its oscillator is wrong (`docs/time-base.md`).
 
 **2026-12-05-rotation-canopy**, the first payload flight since the rebuild (two pods, se and sw):
 - **Regimes** with times and both pods' frame numbers are in the flight's `NOTES.md`.
