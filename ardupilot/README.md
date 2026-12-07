@@ -18,7 +18,8 @@ ground truth `verify.py` checks the fragments against. Hardware/build narrative 
 | `ardupilot-sys/` | The FC's `@SYS` files (threads, UARTs, DMA, timers, flash and storage images), captured right after the current firmware was flashed. |
 | `verify.py` | Round-trip check: every fragment value matches the export (see [Verifying](#verifying)). |
 | `gen_defaults_sitl.py` | Dumps a firmware version's code-defaults from SITL -- used on a firmware bump to tell "the default changed" from "our value changed." |
-| `*.waypoints` | Missions, QGC WPL 110 as Mission Planner saves them. Loaded with `coord fc-mission push` (see [Loading a mission](#loading-a-mission)). |
+| `*.waypoints` | Missions, QGC WPL 110 as Mission Planner saves them. Loaded with `coord fc-mission push` (see [Loading a mission](#loading-a-mission)). The file format, what each command does in Copter, and what has been checked in SITL: [missions.md](missions.md). |
+| `rotation_mission.py` | Writes `stepped-rotation.waypoints`: a full turn in place in fixed yaw steps, holding after each (see [missions.md](missions.md)). |
 | `scripts/*.lua` | Lua that runs on the FC. Deployed by copying to `APM/scripts/` on the FC's SD card (`SCR_ENABLE` is 1); the firmware loads the directory at boot. One file today, `pps-feedback-arm.lua`, which arms the PPS feedback pin each boot -- see `docs/rekon10/ardupilot.md`, "Camera feedback pin". |
 
 The fragments are hand-curated: they carry the rationale and provenance behind the

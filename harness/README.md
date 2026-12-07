@@ -39,6 +39,7 @@ router's vision lane and replay recorded estimator input. The design is coordina
 | `input_replayer.py` | Decodes a `vio-ipc-record` fixture (`<ddHI>` frames + `.json` manifest), sorts by `t_mono`, and re-sends the raw `chobits_imu`/`chobits_features` payload bytes into a running real `vins_fusion`. |
 | `test_input_replayer.py` | Hardware-free test for `input_replayer`: a synthetic fixture into fake input sockets, asserting byte-exact, correctly-routed, `t_mono`-ordered delivery. Runs in CI. |
 | `sitl_extnav/` | ArduPilot SITL with ExtNav as the position source, fed through the real router: EKF3's response to the VINS `reset_counter`. Its own [README](sitl_extnav/README.md). |
+| `sitl_mission/fly_mission.py` | flies a mission file in ArduCopter SITL with the FC's values for the named parameters, and reports per item how long it was current, its headings, the time turning and still, and the drift. Used for [`ardupilot/missions.md`](../ardupilot/missions.md). |
 
 ### Router half
 
