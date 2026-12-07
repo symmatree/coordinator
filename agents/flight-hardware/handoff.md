@@ -127,8 +127,9 @@ stock scale) counted 0.52x the PM02D while armed and read zero at ground-idle cu
 fit was 0.48. Recharging took 4.21 Ah, an upper bound on that flight's use; the figures are in
 that flight's `NOTES.md` on the NAS. He suspects the PM02D is the correct one. In-flight current
 cannot be clamp-measured, so the charger bound is the check. `power-sensors.ipynb` on log 37
-has fitted it: coordinator#883 sets `BATT2_*` to match, taking the PM02D as the reference.
-Measuring the shunts directly is a later check.
+has fitted it: coordinator#883 (merged 2026-12-07) sets `BATT2_*` to match, taking the PM02D
+as the reference; it is on the FC once that fragment is applied and re-exported. Measuring the
+shunts directly (four-wire, at a known bench current) is a later check.
 
 **Vibration (2026-12-06):** he reviewed the harmonic notch himself in ArduPilot's Filter Review
 web tool. The motor soft mounts are first recorded on 2026-10-25; the last flight before it with
@@ -143,8 +144,12 @@ it, and OpenSCAD (as `oak-d-mount.scad`) suits parts this role would own end to 
 ribbon between fixed points on it (`campod.md`, *Zero mounts*), and the Coordinator on the side
 of the battery holder with the cables through its tunnel (`sensor-raft.md`).
 
-**The rangefinder is tied under the right-front arm** (2026-11-29). Seth wants its altitude
-compared with GPS and baro, first to confirm it, then to assess them: coordinator#884.
+**Altitude (2026-12-07):** the rangefinder works (coordinator#884, first results there); RTK-fixed
+GPS tracks it within about 0.3 m and baro drifts by metres. `docs/flight-data-interpretation.md`,
+*Altitude*, holds the method and what to trust. coordinator#898 is moving the EKF's height source
+from baro to GPS, with Seth's criteria in its comments: routinely getting and holding RTK fixed,
+and/or relying on the rangefinder near the ground. The comparison script is in each flight's
+`scripts/rangefinder_alt.py`; the next pass belongs in a notebook.
 
 ## How to work here
 
