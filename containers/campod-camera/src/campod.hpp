@@ -77,6 +77,8 @@ class SyncRestart {
    public:
     // The wall clock was set. Restarts from the beginning if one is already under way.
     void clock_set() { stage_ = Stage::Off; }
+    // The leader's frames are back at the pinned period (LeaderSteady). Same restart.
+    void steady() { stage_ = Stage::Off; }
     // The SyncMode to put on the request about to be queued, if any.
     std::optional<int32_t> next(int32_t off, int32_t mode) {
         switch (stage_) {
@@ -95,6 +97,38 @@ class SyncRestart {
    private:
     enum class Stage { Idle, Off, On };
     Stage stage_ = Stage::Idle;
+};
+
+// When the leader should restart its own sync session: the first frame interval back at the
+// pinned period after one or more that were not, counting the camera's start as not.
+//
+// The leader's sync sends clients its frame-period estimate, and a client lines up on
+// `leader frame + k * estimate` (sync.cpp). The estimate is seeded from the first measured
+// interval and averaged over up to 99 frames, so a short or long interval at the camera's
+// start -- 918.6 and 974.9 ms on bench-20261206-four-pods-2 -- holds every client off the
+// leader by the estimate's error for minutes (coordinator#880). A restart (setMode(Off) ->
+// reset()) re-seeds it from the pinned duration and the intervals after it. Restarting moves
+// none of the leader's frames: the server never adjusts its own timing.
+//
+// Interval from SensorTimestamp, in ns; "at the pinned period" is within libcamera's 50 us
+// floor (SyncSettle::kMinAdjustmentUs). A dropped frame is an interval that is not.
+class LeaderSteady {
+   public:
+    // One frame's SensorTimestamp; returns whether to restart the sync at this frame.
+    bool frame(int64_t sensor_ns, std::optional<int64_t> pinned_us) {
+        const std::optional<int64_t> last = last_ns_;
+        last_ns_ = sensor_ns;
+        if (!last || !pinned_us) return false;
+        const int64_t interval_us = (sensor_ns - *last) / 1000;
+        const bool steady = std::llabs(interval_us - *pinned_us) <= SyncSettle::kMinAdjustmentUs;
+        const bool restart = steady && !was_steady_;
+        was_steady_ = steady;
+        return restart;
+    }
+
+   private:
+    std::optional<int64_t> last_ns_;
+    bool was_steady_ = false;
 };
 
 // How far into its wall-clock second an exposure fell, flooring, so every exposure belongs
