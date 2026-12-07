@@ -6,9 +6,9 @@ For each still:
   `derived/time-sync-fc-map.csv` (`clock_join.load_fc_map`), the map time-sync.ipynb builds from the
   PPS edges both sides logged. A still the map does not cover is left out and counted.
 - **Where the antenna was:** the receiver's fix (`GPS` instance 0, fix status 3 or better),
-  interpolated linearly to that FC time. A fix's epoch is its GPS week and ms; it is logged later,
-  by the receiver's latency. The boot clock is tied to GPS time by a straight line (its rate is not
-  GPS's), placed on the least-latency fixes. Altitude is the receiver's `Alt`.
+  interpolated linearly to that FC time. A fix's epoch is its GPS week and ms, put on the FC clock
+  by the per-flight straight-line fit of GPS time against `TimeUS`
+  (`docs/flight-data-interpretation.md`). Altitude is the receiver's `Alt`.
 - **Where the camera was:** antenna + R(ATT at that time) . (camera - antenna), offsets in metres FRD
   from the FC origin. The antenna offset is the log's own `GPS1_POS_X/Y/Z`. Camera offsets come from
   a rig config's mounts (`configs/as-built.yaml` by default: FLU, converted to FRD); those are the
@@ -77,7 +77,10 @@ def main() -> None:
     ap.add_argument("--pods", default="", help="comma-separated corners (ne,nw,se,sw); default every pod with stills")
     ap.add_argument("--rig", type=Path, default=Path(__file__).parent / "configs" / "as-built.yaml")
     ap.add_argument("--fc-bin", default="", help="the FC log's file name; default the one .bin at the flight root or under fc/")
+    ap.add_argument("--map-from", default="", help="pod=other,...: place a pod's stills through another pod's map, "
+                    "for a pod the map has no edges for; recorded in priors.json")
     a = ap.parse_args()
+    map_from = dict(kv.split("=") for kv in a.map_from.split(",") if kv)
 
     D = a.flight
     bins = [Path(a.fc_bin)] if a.fc_bin else sorted(list(D.glob("*.bin")) + list((D / "fc").glob("*.bin")))
@@ -88,15 +91,11 @@ def main() -> None:
     gps = F["GPS"]
     gps = gps[(gps.I == 0) & (gps.Status >= 3) & (gps.GWk > 0)].sort_values("TimeUS")
     assert len(gps) > 10, "fewer than 10 GPS fixes at status 3 or better"
-    # Each fix's epoch on the FC clock. The FC clock's rate is not GPS's (on 2026-12-05 epoch - TimeUS
-    # drifted 2 s over the log), so the tie is vehicle_health's straight-line fit, shifted to the
-    # upper envelope of its residuals: a fix is logged after its epoch by the receiver's latency, and
-    # the least-latency fixes mark the clock. p99 rather than max, past the 0.06 s step of GMS rounding.
+    # Each fix's epoch on the FC clock, by the per-flight straight-line fit of GPS time against
+    # TimeUS (docs/flight-data-interpretation.md, "FC TimeUS runs hundreds of ppm fast").
     slope, intercept = fc_utc_fit(gps)
     utc = GPS_EPOCH_UNIX + gps.GWk.to_numpy(float) * 604800 + gps.GMS.to_numpy(float) / 1000 - GPS_LEAP_S
-    resid = utc - (slope * gps.TimeUS.to_numpy(float) + intercept)
-    envelope = float(np.percentile(resid, 99))
-    fix_fc = (utc - intercept - envelope) / slope / 1e6  # s, on TimeUS / 1e6
+    fix_fc = (utc - intercept) / slope / 1e6  # s, on TimeUS / 1e6
     fix_lla = gps[["Lat", "Lng", "Alt"]].to_numpy(float)
     gpa = F["GPA"]
     gpa = gpa[gpa.I == 0].sort_values("TimeUS")
@@ -115,7 +114,12 @@ def main() -> None:
         sessions = sorted(d for d in (D / "captures" / node).iterdir() if any(d.glob("*.jpg")))
         assert len(sessions) == 1, f"{node}: {len(sessions)} sessions with stills; this tool takes one"
         sess = sessions[0]
-        fmap = cj.load_fc_map(D / "derived", fc_bin.name, node, sess.name)
+        if pod in map_from:
+            other = f"campod-{map_from[pod]}"
+            other_sess = sorted(d for d in (D / "captures" / other).iterdir() if any(d.glob("*.jpg")))[0]
+            fmap = cj.load_fc_map(D / "derived", fc_bin.name, other, other_sess.name)
+        else:
+            fmap = cj.load_fc_map(D / "derived", fc_bin.name, node, sess.name)
         for jpg in sorted(sess.glob("*.jpg")):
             side = json.loads(jpg.with_suffix(".json").read_text())
             wall = side["exposure_wall_ns"] / 1e9
@@ -142,7 +146,8 @@ def main() -> None:
         "rig": {"file": str(a.rig), "sha256": sha256(a.rig),
                 "note": "camera offsets are the rig model's values, not a measurement of the optical centres"},
         "antenna_frd_m": antenna.tolist(), "cameras_frd_m": {k: v.tolist() for k, v in cams.items()},
-        "fc_to_utc": {"slope": slope, "intercept_s": intercept, "least_latency_shift_s": envelope}, "pods": pods, "skipped_outside_map_or_log": skipped, "stills": records,
+        "fc_to_utc": {"slope": slope, "intercept_s": intercept},
+        "map_from": {f"campod-{k}": f"campod-{v}" for k, v in map_from.items()}, "pods": pods, "skipped_outside_map_or_log": skipped, "stills": records,
     }, indent=1))
     print(f"{len(records)} priors written, skipped {skipped}")
 
