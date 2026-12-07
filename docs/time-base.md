@@ -298,6 +298,28 @@ and read back, the loop would be self-sustaining and would look like a well-sync
 source. The damage would be a wrong *label*, since nothing in the alignment goes through
 UTC.
 
+## The clock at boot
+
+A Pi has no clock that survives a power-off, so a boot starts wherever systemd puts it.
+PID 1 sets the clock forward to the latest of its compiled-in epoch and the mtimes of
+`/usr/lib/clock-epoch` and `/var/lib/systemd/timesync/clock` (`clock_apply_epoch`,
+systemd `src/core/clock-warp.c`). systemd-timesyncd keeps the second file current; chrony
+replaces timesyncd here, so `coord-clock-stamp.timer` (roles/chrony) touches it every
+minute once chrony reports the clock synchronised. A boot therefore starts at most about a
+minute behind the time its predecessor last saved, and chrony steps it forward from there.
+
+Without it, every boot started on the same built-in epoch -- "System time advanced to
+built-in epoch: Mon 2026-04-13 15:38:05" on every campod boot -- and journald broke on it.
+Every boot here ends in a power pull, so journald renames each boot's last file
+`*.journal~` at the next start, stamped with the clock at that moment; with no sequence
+number, the size-cap vacuum orders those files by that stamp (`vacuum_info_compare`,
+`journal-vacuum.c`). With all of them on one epoch, the order was sub-second boot jitter,
+and on 2026-12-06 the pps namespace's vacuum deleted the newest boot -- the flight --
+before it was collected (coordinator#889).
+
+The saved time is a lower bound, not a clock: two boots' timestamps before chrony's step
+still cannot be compared to better than the gap since the last save.
+
 ## Recording the edges, at both ends
 
 The FC's clock is free-running, so its edges must be logged -- `CAM1_FEEDBAK_PIN` on pad
