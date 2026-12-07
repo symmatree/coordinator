@@ -31,18 +31,20 @@ run by hand, and reruns every flight whose notebook or inputs changed.
 A flight is `/volume2/datasets/flights/<platform>/<flight>/`, and only that level is read.
 `<platform>/archive/` holds flights that are kept but no longer run; nothing beneath it is a flight.
 
-1. For every DataFlash log at a flight's root or under its `fc/` -- a `.bin` whose first bytes are the
-   DataFlash header, so a firmware image or a fixture with that suffix is named in the log and
-   skipped (coordinator#193): `analysis/flight-analysis.ipynb`, rendered `.ipynb` and `.pdf` beside
-   the log, and `flight-analysis-<stem>.polisher.json` beside them, one per log. A directory's older
-   per-directory `polisher.json` still counts as fresh for the one log it names.
-2. For every flight directory (one holding a `.bin`, at its root or under `fc/`, or a session
-   bundle):
+For every flight directory (one holding a `.bin`, at its root or under `fc/`, or a session bundle),
+in this order:
    - **extract** each `<node>_<session>.tar.zst` at the flight root into `captures/`. The tar
      paths are `<node>/<session>/...`, so the result is the canonical `captures/<node>/<session>/`
      tree. A `.bundle-sha256` marker in the session directory (the sha from
      `collected/<node>_<session>.json`, or computed) makes this idempotent; the bundle stays.
    - **`analysis/time-sync.ipynb`** once -> `derived/time-sync.{ipynb,pdf,json}`.
+   - **per DataFlash log** at the flight's root or under its `fc/` -- a `.bin` whose first bytes are
+     the DataFlash header, so a firmware image or a fixture with that suffix is named in the log and
+     skipped (coordinator#193): **`analysis/flight-analysis.ipynb`**, rendered `.ipynb` and `.pdf`
+     beside the log, with `flight-analysis-<stem>.polisher.json`. It runs after `time-sync` because
+     its links section takes the coordinator session paired with the log, and the armed window in
+     UTC, from `time-sync.json`; its inputs are the `.bin`, that session's `vehicle.tlog` and
+     `ground/*.tlog*`, so a newly collected tlog re-runs it.
    - **`analysis/vehicle-health.ipynb`** once -> `derived/vehicle-health.{ipynb,pdf,json}`, on
      every `.bin` and every session; a bench cycle gets it too.
    - **per `.bin`**, `analysis/link-map.ipynb` -> `derived/link-map-<log>.{ipynb,pdf,html,png,json}`,
@@ -56,8 +58,10 @@ A flight is `/volume2/datasets/flights/<platform>/<flight>/`, and only that leve
      directory with bundles and no DataFlash log (a bench cycle) gets the extraction,
      `time-sync` and `vehicle-health` only, since link-map and the per-pod notebooks need a `.bin`. A session
      time-sync could not pair, or one `time-sync-fc-map.csv` has no edges for, is skipped and says
-     so in the log; `time-sync.json`'s `fc_map` says why a session has none. A per-pod notebook
-     that fails does not stop the flight's other pods; the run still ends failed, naming it.
+     so in the log; `time-sync.json`'s `fc_map` says why a session has none.
+
+A notebook that fails does not stop the flight's other notebooks; the run still ends failed,
+naming it.
 
 ## Output layout
 
@@ -93,7 +97,8 @@ digest, and output file hashes. `derived/polisher.json` is a map keyed by produc
 ## Freshness / incremental runs
 
 A product is **skipped** when its provenance entry already records the current notebook blob sha
-and the same input shas: the `.bin` for flight-analysis; every `.bin` and every session bundle for
+and the same input shas: the `.bin`, the paired coordinator session's `vehicle.tlog` and the ground
+tlogs for flight-analysis; every `.bin` and every session bundle for
 time-sync; the paired `.bin`, the session bundle and `derived/time-sync-fc-map.csv` for a per-pod notebook,
 which places its samples on FC time through that map.
 

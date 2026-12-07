@@ -8,22 +8,22 @@ runs it is tiles tanka/environments/flight-analysis/. Mechanics: docs/flight-ana
 A flight is /mnt/flights/<platform>/<flight>/, and only that level is read, so a flight
 moved under <platform>/archive/ drops out of the run.
 
-Per .bin at a flight's root or under its fc/: papermill + nbconvert of the FC-log notebook,
-rendered .ipynb and PDF next to the log, skipped when polisher.json already records this
-notebook blob and this .bin's sha256 (unchanged from the original runner).
-
-Per flight directory, after that:
+Per flight directory, in order:
   1. extract every <node>_<session>.tar.zst at the flight root into captures/ -- the tar paths
      are <node>/<session>/..., so the result is the canonical captures/<node>/<session>/ tree;
      a .bundle-sha256 marker in the session dir makes it idempotent;
-  2. analysis/time-sync.ipynb once -> derived/time-sync.{ipynb,pdf,json}, and
-     analysis/vehicle-health.ipynb once -> derived/vehicle-health.{ipynb,pdf,json};
-  3. per .bin, analysis/link-map.ipynb -> derived/link-map-<log>.{ipynb,pdf,html,png,json};
-  4. per campod session, analysis/vibration-spectrogram.ipynb (when the session has
+  2. analysis/time-sync.ipynb once -> derived/time-sync.{ipynb,pdf,json};
+  3. per .bin at the flight's root or under its fc/, the FC-log notebook
+     (analysis/flight-analysis.ipynb), rendered .ipynb and PDF next to the log with its own
+     flight-analysis-<log>.polisher.json; its inputs are the .bin, the vehicle.tlog of the
+     coordinator session time-sync.json pairs with it, and the ground tlogs;
+  4. analysis/vehicle-health.ipynb once -> derived/vehicle-health.{ipynb,pdf,json};
+  5. per .bin, analysis/link-map.ipynb -> derived/link-map-<log>.{ipynb,pdf,html,png,json};
+  6. per campod session, analysis/vibration-spectrogram.ipynb (when the session has
      accel-*.jsonl) and analysis/image-sharpness-vs-motion.ipynb (when it has stills), on the
      .bin that time-sync.json names for that session -> derived/<notebook>-<pod>.{ipynb,pdf};
-  each with its own entry in derived/polisher.json, skipped when the notebook blob and every
-  input sha already match.
+  each derived product with its own entry in derived/polisher.json; every product is skipped
+  when its notebook blob and every input sha already match.
 
 Outputs live on the NAS; they are derived data products, not source-controlled. Which
 notebooks make up the per-flight set is analysis/README.md.
@@ -104,18 +104,15 @@ def notebook_blob_sha(repo_dir: Path, rel: str) -> str:
     ).strip()
 
 
-def is_fresh(sidecar: Path, bin_name: str, bin_sha: str, notebook_sha: str) -> bool:
-    """The sidecar records this notebook blob and this .bin -- by name as well as sha, because
-    the legacy per-directory polisher.json (coordinator#193) could only describe one log."""
+def is_fresh(sidecar: Path, objects: list, notebook_sha: str) -> bool:
+    """The sidecar records this notebook blob and exactly these inputs, by name and sha."""
     if not sidecar.exists():
         return False
     try:
         data = json.loads(sidecar.read_text())
-        obj = data.get("object", [{}])[0]
         return (
             data.get("instrument", {}).get("sha") == notebook_sha
-            and obj.get("name") == bin_name
-            and obj.get("sha256") == bin_sha
+            and [{"name": o.get("name"), "sha256": o.get("sha256")} for o in data.get("object", [])] == objects
         )
     except Exception:
         return False
@@ -164,25 +161,21 @@ def provenance(nb_rel: str, nb_sha: str, objects: list, results: list, start: st
     }
 
 
-def process(bin_path: Path, notebook_path: Path, notebook_sha: str) -> None:
+def process(bin_path: Path, objects: list, flight: Path, notebook_sha: str) -> None:
+    """flight-analysis for one log. objects: the .bin first, then the tlogs its links section
+    reads, so a newly collected tlog re-runs it."""
     stem = bin_path.stem.replace(" ", "-")
     out_ipynb = bin_path.parent / f"flight-analysis-{stem}.ipynb"
-    # one sidecar per log, named like the log's outputs; the per-directory polisher.json that
-    # preceded it still counts as fresh for the one log it names, so nothing re-runs on the switch
+    # one sidecar per log, named like the log's outputs
     sidecar = bin_path.parent / f"flight-analysis-{stem}.polisher.json"
-    legacy = bin_path.parent / "polisher.json"
-
-    bin_sha = sha256_file(bin_path)
-    if is_fresh(sidecar, bin_path.name, bin_sha, notebook_sha) or is_fresh(legacy, bin_path.name, bin_sha, notebook_sha):
+    if is_fresh(sidecar, objects, notebook_sha):
         print(f"  skip (fresh): {bin_path.name}")
         return
 
     print(f"  run: {bin_path.name}", flush=True)
     start = datetime.now(timezone.utc).isoformat()
-    out_pdf = run_notebook(notebook_path, out_ipynb, {"input_file": str(bin_path)})
-    sidecar.write_text(json.dumps(provenance(
-        NOTEBOOK_REL, notebook_sha, [{"name": bin_path.name, "sha256": bin_sha}],
-        [out_ipynb, out_pdf], start), indent=2) + "\n")
+    out_pdf = run_notebook(NOTEBOOK_DIR / NOTEBOOK_REL, out_ipynb, {"input_file": str(bin_path), "flight_dir": str(flight)})
+    sidecar.write_text(json.dumps(provenance(NOTEBOOK_REL, notebook_sha, objects, [out_ipynb, out_pdf], start), indent=2) + "\n")
     print(f"  done: {out_pdf.name}", flush=True)
 
 
@@ -304,6 +297,9 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
     def save():
         sidecar.write_text(json.dumps(prov, indent=2) + "\n")
 
+    # one notebook's failure does not keep the others from running; the flight still fails
+    failed = []
+
     # 1. time-sync, once per flight: every .bin, every session
     key = "time-sync"
     objs = bin_objs + sess_objs
@@ -313,10 +309,29 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
         print(f"  run: {key}", flush=True)
         start = datetime.now(timezone.utc).isoformat()
         out = derived / "time-sync.ipynb"
-        pdf = run_notebook(NOTEBOOK_DIR / TIME_SYNC_NB, out, {"flight_dir": str(flight)})
-        prov[key] = provenance(TIME_SYNC_NB, nb_shas[TIME_SYNC_NB], objs,
-                               [out, pdf, derived / "time-sync.json", derived / FC_MAP], start)
-        save()
+        try:
+            pdf = run_notebook(NOTEBOOK_DIR / TIME_SYNC_NB, out, {"flight_dir": str(flight)})
+            prov[key] = provenance(TIME_SYNC_NB, nb_shas[TIME_SYNC_NB], objs,
+                                   [out, pdf, derived / "time-sync.json", derived / FC_MAP], start)
+            save()
+        except Exception as exc:
+            print(f"  ERROR {key}: {exc}", file=sys.stderr, flush=True)
+            failed.append(key)
+
+    # 2. flight-analysis, per .bin, after time-sync: its links section takes the coordinator session
+    # paired with the log, and the armed window in UTC, from time-sync.json, and reads that
+    # session's vehicle.tlog and the ground tlogs
+    ts = json.loads((derived / "time-sync.json").read_text()) if (derived / "time-sync.json").exists() else {}
+    ground_tlogs = [{"name": f"ground/{g.name}", "sha256": sha256_file(g)} for g in sorted((flight / "ground").glob("*.tlog*"))]
+    for b, bin_obj in zip(bins, bin_objs):
+        sess = (((ts.get("fc_logs") or {}).get(b.name) or {}).get("pairing") or {}).get("session")
+        vt = flight / "captures" / "coordinator" / sess / "vehicle.tlog" if sess else None
+        vt_obj = [{"name": f"captures/coordinator/{sess}/vehicle.tlog", "sha256": sha256_file(vt)}] if vt and vt.exists() else []
+        try:
+            process(b, [bin_obj] + vt_obj + ground_tlogs, flight, nb_shas[NOTEBOOK_REL])
+        except Exception as exc:
+            print(f"  ERROR flight-analysis {b.name}: {exc}", file=sys.stderr, flush=True)
+            failed.append(f"flight-analysis-{b.stem}")
 
     # vehicle-health, once per flight: every .bin, every session; a bench cycle too
     key = "vehicle-health"
@@ -363,7 +378,6 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
     if (derived / FC_MAP).exists():
         with open(derived / FC_MAP, newline="") as f:
             mapped = {(r["fc_log"], f"{r['node']}/{r['session']}") for r in csv.DictReader(f)}
-    failed = []
     for sess, bsha in sorted(sessions.items()) if bins else []:
         node, _, session = sess.partition("/")
         if not node.startswith("campod"):
@@ -399,7 +413,6 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
                 params["input_file"] = str(fc_bin)
             else:
                 params["fc_bin"] = str(fc_bin)
-            # one pod's failure does not keep the others from running; the flight still fails
             try:
                 pdf = run_notebook(NOTEBOOK_DIR / nb_rel, out, params)
             except Exception as exc:
@@ -409,7 +422,7 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
             prov[key] = provenance(nb_rel, nb_shas[nb_rel], objs, [out, pdf], start)
             save()
     if failed:
-        raise RuntimeError(f"{len(failed)} per-pod notebook(s) failed: {', '.join(failed)}")
+        raise RuntimeError(f"{len(failed)} notebook(s) failed: {', '.join(failed)}")
 
 
 def main() -> None:
@@ -423,13 +436,6 @@ def main() -> None:
 
     errors = 0
     found = flights(sys.argv[1] if len(sys.argv) > 1 else "")
-    for bin_path in [b for logs in found.values() for b in logs]:
-        try:
-            process(bin_path, NOTEBOOK_DIR / NOTEBOOK_REL, nb_shas[NOTEBOOK_REL])
-        except Exception as exc:
-            print(f"  ERROR {bin_path.name}: {exc}", file=sys.stderr, flush=True)
-            errors += 1
-
     for flight in found:
         print(f"flight: {flight.relative_to(FLIGHTS_DIR)}", flush=True)
         try:
