@@ -94,10 +94,11 @@ def _camera_lens(c: dict) -> KannalaBrandt:
     )
 
 
-def load(opensfm: Path, exclude_shots: str = "", gate_px: float = 20.0, cameras: str = "",
+def load(opensfm: Path, exclude_shots: str = "", gate_px: float = 20.0, cameras: str = "", include_shots: str = "",
          max_points: int = 0, keep_beyond_deg: float = 45.0, seed: int = 0) -> Problem:
     """The largest reconstruction in `reconstruction.topocentric.json` and its observations.
 
+    - `include_shots`: a regex; only matching shots are kept (e.g. one part of a flight); "" keeps all.
     - `exclude_shots`: a regex; matching shots are left out (e.g. stills on the ground).
     - `cameras`: a regex on the camera labels to keep; "" keeps every camera present.
     - `gate_px`: an observation further than this from where the reconstruction projects its point
@@ -118,7 +119,8 @@ def load(opensfm: Path, exclude_shots: str = "", gate_px: float = 20.0, cameras:
         label_of[c] = max(set(pre), key=pre.count) if pre else c
     keep_cam = [c for c in cam_ids if not cameras or re.search(cameras, label_of[c])]
     shots = sorted(n for n, s in rec["shots"].items()
-                   if s["camera"] in keep_cam and not (exclude_shots and re.search(exclude_shots, n)))
+                   if s["camera"] in keep_cam and not (include_shots and not re.search(include_shots, n))
+                   and not (exclude_shots and re.search(exclude_shots, n)))
     dropped = {"shots_in_reconstruction": len(rec["shots"]), "shots_kept": len(shots)}
 
     cam_index = {c: i for i, c in enumerate(keep_cam)}
