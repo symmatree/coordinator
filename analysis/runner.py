@@ -18,7 +18,8 @@ Per flight directory, in order:
      flight-analysis-<log>.polisher.json; its inputs are the .bin, the vehicle.tlog of the
      coordinator session time-sync.json pairs with it, and the ground tlogs;
   4. analysis/vehicle-health.ipynb once -> derived/vehicle-health.{ipynb,pdf,json};
-  5. per .bin, analysis/link-map.ipynb -> derived/link-map-<log>.{ipynb,pdf,html,png,json};
+  5. per .bin, analysis/link-map.ipynb -> derived/link-map-<log>.{ipynb,pdf,html,png,json}, and
+     analysis/power-sensors.ipynb -> derived/power-sensors-<log>.{ipynb,pdf,json};
   6. per campod session, analysis/vibration-spectrogram.ipynb (when the session has
      accel-*.jsonl) and analysis/image-sharpness-vs-motion.ipynb (when it has stills), on the
      .bin that time-sync.json names for that session -> derived/<notebook>-<pod>.{ipynb,pdf};
@@ -50,6 +51,7 @@ IMAGE_DIGEST = os.environ.get("IMAGE_DIGEST", "unknown")
 TIME_SYNC_NB = "analysis/time-sync.ipynb"
 VEHICLE_HEALTH_NB = "analysis/vehicle-health.ipynb"
 LINK_MAP_NB = "analysis/link-map.ipynb"
+POWER_SENSORS_NB = "analysis/power-sensors.ipynb"
 # written by time-sync.ipynb, read by the per-pod notebooks (coordinator analysis/clock_join.py)
 FC_MAP = "time-sync-fc-map.csv"
 def nonempty(path: Path) -> bool:
@@ -366,6 +368,24 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
                                [out, pdf] + [derived / f"{key}{s}" for s in (".html", ".png", ".json")], start)
         save()
 
+    # power-sensors, per .bin: the log alone
+    for b, bin_obj in zip(bins, bin_objs):
+        key = f"power-sensors-{b.stem.replace(' ', '-')}"
+        if derived_fresh(prov.get(key), nb_shas[POWER_SENSORS_NB], [bin_obj]):
+            print(f"  skip (fresh): {key}")
+            continue
+        print(f"  run: {key}", flush=True)
+        start = datetime.now(timezone.utc).isoformat()
+        out = derived / f"{key}.ipynb"
+        try:
+            pdf = run_notebook(NOTEBOOK_DIR / POWER_SENSORS_NB, out, {"input_file": str(b), "flight_dir": str(flight)})
+        except Exception as exc:
+            print(f"  ERROR {key}: {exc}", file=sys.stderr, flush=True)
+            failed.append(key)
+            continue
+        prov[key] = provenance(POWER_SENSORS_NB, nb_shas[POWER_SENSORS_NB], [bin_obj], [out, pdf, derived / f"{key}.json"], start)
+        save()
+
     # per campod session, on the .bin time-sync paired it with
     ts = json.loads((derived / "time-sync.json").read_text()) if (derived / "time-sync.json").exists() else {}
     pairing = ts.get("pod_session_fc_log", {})
@@ -427,7 +447,7 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
 
 def main() -> None:
     nb_shas = {}
-    for rel in [NOTEBOOK_REL, TIME_SYNC_NB, VEHICLE_HEALTH_NB, LINK_MAP_NB] + [nb for nb, _, _ in POD_NBS]:
+    for rel in [NOTEBOOK_REL, TIME_SYNC_NB, VEHICLE_HEALTH_NB, LINK_MAP_NB, POWER_SENSORS_NB] + [nb for nb, _, _ in POD_NBS]:
         if not (NOTEBOOK_DIR / rel).exists():
             print(f"notebook not found: {rel} in {NOTEBOOK_DIR}", file=sys.stderr)
             sys.exit(1)
