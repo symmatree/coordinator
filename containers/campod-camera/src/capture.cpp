@@ -430,6 +430,7 @@ int main() {
         bool awaiting_restart = false;
         campod::SyncSettle settle;
         campod::SyncRestart restart;
+        campod::LeaderSteady leader_steady;
         ClockSetWatch clock_watch;
         const int32_t sync_on =
             sync_mode == "server" ? lc::controls::rpi::SyncModeServer : lc::controls::rpi::SyncModeClient;
@@ -474,6 +475,13 @@ int main() {
                 }
                 if (sync_heard)
                     session.set_sync_settled(settle.frame(md.get(lc::controls::FrameDuration), pinned_us));
+                // The leader re-seeds the frame-period estimate it sends clients whenever its
+                // frames come back to the pinned period (campod::LeaderSteady, coordinator#880).
+                if (sync_mode == "server" && ts && leader_steady.frame(*ts, pinned_us)) {
+                    restart.steady();
+                    std::cout << "capture: frame interval back at the pinned period; restarting the sync session"
+                              << std::endl;
+                }
 
                 if (!ts) {
                     // No timestamp, nothing to pair with the other pod's frame.
