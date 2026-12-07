@@ -3,34 +3,43 @@
 The vehicle holds its position and height for `--hold-s`, then repeatedly turns `--step-deg`
 clockwise at `--yaw-rate` deg/s and holds again, until it has turned a full circle; at the end it
 stops and hovers for the pilot. Every item takes its position and height as "current" (lat, lon and
-alt 0), so the mission runs wherever Auto is entered. How the items behave, and what SITL showed:
-`missions.md`.
+alt 0), so the mission runs wherever Auto is entered. How the items behave: `missions.md`. The file
+is written by `coord fc-mission`'s own writer, so it is in the format that tool reads back.
 
 usage: python3 ardupilot/rotation_mission.py [--step-deg 10] [--hold-s 6] [--yaw-rate 10] > out.waypoints
 """
 
 import argparse
+import sys
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
 
+sys.dont_write_bytecode = True  # loading the CLI would leave a __pycache__ in device-sw/cli, the install set
+
+NAV_WAYPOINT = 16
 NAV_LOITER_TIME = 19
 CONDITION_YAW = 115
 FRAME_GLOBAL_RELATIVE_ALT = 3  # as the repo's other missions
+
+fc_mission = SourceFileLoader("coord_fc_mission", str(Path(__file__).resolve().parents[1] / "device-sw" / "cli" / "coord-fc-mission")).load_module()
 
 
 def mission(step_deg: float, hold_s: int, yaw_rate: float) -> str:
     n = round(360 / step_deg)
     assert abs(n * step_deg - 360) < 1e-6, f"{step_deg} deg does not divide a full circle"
-    lines = ["QGC WPL 110", "0\t1\t0\t16\t0\t0\t0\t0\t0\t0\t0\t1"]  # home; the FC answers with its own
+    items = []
 
-    def item(cmd: int, p1: float = 0, p2: float = 0, p3: float = 0, p4: float = 0) -> None:
-        lines.append(f"{len(lines) - 1}\t0\t{FRAME_GLOBAL_RELATIVE_ALT}\t{cmd}\t{p1:.8f}\t{p2:.8f}\t{p3:.8f}\t{p4:.8f}"
-                     "\t0.00000000\t0.00000000\t0.000000\t1")
+    def item(cmd: int, p1: float = 0, p2: float = 0, p3: float = 0, p4: float = 0, frame: int = FRAME_GLOBAL_RELATIVE_ALT) -> None:
+        items.append({"seq": len(items), "current": int(not items), "frame": frame if items else 0, "command": cmd,
+                      "param1": p1, "param2": p2, "param3": p3, "param4": p4, "x": 0, "y": 0, "z": 0.0, "autocontinue": 1})
 
+    item(NAV_WAYPOINT)  # home; the FC answers with its own
     # A CONDITION_YAW runs during the NAV item after it, and that item's timer includes the turn.
     item(NAV_LOITER_TIME, hold_s)
     for _ in range(n):
         item(CONDITION_YAW, step_deg, yaw_rate, 1, 1)  # relative, clockwise
         item(NAV_LOITER_TIME, hold_s)
-    return "\n".join(lines) + "\n"
+    return fc_mission.write_waypoints(items)
 
 
 def main() -> None:
