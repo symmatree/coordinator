@@ -38,7 +38,7 @@ EK3_SRC2_POSXY,3
 EK3_SRC2_VELXY,3
 EK3_SRC2_VELZ,3
 EK3_SRC2_YAW,1
-# SRC3 = the GPS lane. No switch selects a source set: SC/CH10 is AutoTune (rc-modes.param).
+# SRC3 = the GPS lane. No switch selects a source set: SC/CH10 is Auto (rc-modes.param).
 EK3_SRC3_POSXY,3
 EK3_SRC3_VELXY,3
 EK3_SRC3_VELZ,3

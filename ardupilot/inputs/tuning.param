@@ -49,8 +49,8 @@ ATC_ACC_Y_MAX,763.7736
 ATC_ANGLE_MAX,45
 # Throttle-vs-attitude priority raised to 0.9.  provenance: 2056f36 2026-06-16
 ATC_THR_MIX_MAX,0.9
-# Roll and pitch, the axes of the 2026-06-16 retune (dc55491); yaw is 4, yaw D 8. Engaged
-#   from SC (rc-modes.param, RC10_OPTION).
+# Roll and pitch, the axes of the 2026-06-16 retune (dc55491); yaw is 4, yaw D 8. No switch
+#   engages AutoTune: SC is Auto (rc-modes.param, RC10_OPTION).
 AUTOTUNE_AXES,3
 #
 # Vertical rate limits (m/s) for the "vertical bounce" climb test.
