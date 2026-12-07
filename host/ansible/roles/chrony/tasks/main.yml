@@ -104,6 +104,29 @@
     enabled: true
     daemon_reload: true
 
+# The next boot's starting clock: the units say how, docs/time-base.md "The clock at boot"
+# says why. timesyncd's package owned this directory, and it is not installed here.
+- name: Ensure the saved-clock directory exists
+  ansible.builtin.file:
+    path: /var/lib/systemd/timesync
+    state: directory
+    mode: "0755"
+
+- name: Install the clock stamp unit and timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - coord-clock-stamp.service
+    - coord-clock-stamp.timer
+
+- name: Enable the clock stamp timer
+  ansible.builtin.systemd:
+    name: coord-clock-stamp.timer
+    enabled: true
+    daemon_reload: true
+
 - name: Enable the DS3234 feed
   ansible.builtin.systemd:
     name: coord-rtc-feed.service
