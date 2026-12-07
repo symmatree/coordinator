@@ -1,17 +1,27 @@
 [Unit]
-Description=Save the synchronised time as the next boot's starting clock (coordinator#889)
+Description=Save this boot's synchronised time as the next boot's starting clock (coordinator#889)
 Documentation=https://github.com/symmatree/coordinator/issues/889
 
 # At boot, PID 1 sets the clock forward to this file's mtime when that is later than the
 # built-in epoch (systemd's clock_apply_epoch). systemd-timesyncd keeps it current; chrony
-# replaces timesyncd on this fleet, so this unit does it instead. docs/time-base.md, "The
-# clock at boot", says why the journals need it.
+# replaces timesyncd on this fleet, so this unit does it instead, once per boot.
+# docs/time-base.md, "The clock at boot", says why the journals need it.
+#
+# Once is enough: a time saved just after this boot synchronised is later than anything an
+# earlier boot wrote, which is all the next boot's ordering needs. It is not a clock.
+#
+# After chrony-wait.service, which waits up to 180 s for synchronisation, and pulled in by
+# it rather than by a boot target, so nothing waits on this unit.
+After=chrony-wait.service
 
 [Service]
 Type=oneshot
 # Only a clock chrony has synchronised: touched on the built-in epoch, the file would
 # carry the next boot back to that epoch. One check, remaining correction under 0.1 s --
-# the same test as chrony-wait.service. A failed condition skips the run, it does not
-# fail the unit.
+# the same test as chrony-wait.service. A boot that never synchronised saves nothing; a
+# failed condition skips the run, it does not fail the unit.
 ExecCondition=/usr/bin/chronyc waitsync 1 0.1
 ExecStart=/usr/bin/touch /var/lib/systemd/timesync/clock
+
+[Install]
+WantedBy=chrony-wait.service
