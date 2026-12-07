@@ -304,9 +304,11 @@ A Pi has no clock that survives a power-off, so a boot starts wherever systemd p
 PID 1 sets the clock forward to the latest of its compiled-in epoch and the mtimes of
 `/usr/lib/clock-epoch` and `/var/lib/systemd/timesync/clock` (`clock_apply_epoch`,
 systemd `src/core/clock-warp.c`). systemd-timesyncd keeps the second file current; chrony
-replaces timesyncd here, so `coord-clock-stamp.timer` (roles/chrony) touches it every
-minute once chrony reports the clock synchronised. A boot therefore starts at most about a
-minute behind the time its predecessor last saved, and chrony steps it forward from there.
+replaces timesyncd here, so `coord-clock-stamp.service` (roles/chrony) touches it once per
+boot, after `chrony-wait.service`, if chrony reports the clock synchronised. A boot
+therefore starts at the time its predecessor synchronised -- later than anything written in
+the boots before that one -- and chrony steps it forward from there. A boot that never synchronised saves
+nothing, and the next starts from the last boot that did.
 
 Without it, every boot started on the same built-in epoch -- "System time advanced to
 built-in epoch: Mon 2026-04-13 15:38:05" on every campod boot -- and journald broke on it.
@@ -317,8 +319,8 @@ number, the size-cap vacuum orders those files by that stamp (`vacuum_info_compa
 and on 2026-12-06 the pps namespace's vacuum deleted the newest boot -- the flight --
 before it was collected (coordinator#889).
 
-The saved time is a lower bound, not a clock: two boots' timestamps before chrony's step
-still cannot be compared to better than the gap since the last save.
+The saved time orders boots; it is not a clock. Timestamps from before chrony's step still
+say nothing about when they were written.
 
 ## Recording the edges, at both ends
 
