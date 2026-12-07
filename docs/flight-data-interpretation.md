@@ -509,6 +509,8 @@ are in `ardupilot/inputs/rangefinder.param`). GPS gives the EKF vertical velocit
   1.4 m on 11-29.
 - **`BARO.Alt`** drifts by metres within a flight, in a different direction each time: 1-2 m
   high at landing on 11-29 and 12-06, and 0.3-3.6 m high and noisy through the windy 12-06.
+  With the rangefinder near the ground and RTK-fixed GPS above it as references, the baro's error
+  can be measured against descent rate and wind, which is worth a look as a calibration for it.
 
 The rangefinder and baro and GPS measure different things wherever the ground is not level with
 the takeoff point: on 2026-12-05 the landing spot was a few metres higher, so the rangefinder
