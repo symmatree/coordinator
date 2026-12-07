@@ -49,7 +49,7 @@ socket (campod-nw's) is suspect but its camera has probed on every boot since. T
 the open hardware problem (stress and wiggle on solder joints and ribbons), and whether an
 OAK flies again depends on them. The coordinator is on a new, larger card since 12-05 (the
 first reflashed card went read-only with 242 btrfs write I/O errors, not throttled; Seth threw
-it out). Every node was last converged by the bench cycle from `269e9e1`.
+it out). The flight ran the converge from `269e9e1`; every node now runs `179ee85` (12-07 bench).
 
 **First flight without a crash in a while:** `2026-12-05-rotation-canopy` (southern pair,
 fc-log-37; Seth's description of the regimes is its `NOTES.md`). Collected. campod-sw never
@@ -65,6 +65,11 @@ answering on I2C -- the same signature as campod-nw on 12-01; Seth is checking i
 session, the PPS journal). ne and nw map to FC time; se and sw do not, because their
 `pps.log` was deleted on the device before collection (coordinator#889, fixed). Wind response
 is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
+
+**Bench `bench-20261207-clock-stamp` (12-07) failed at the ready wait**: all five nodes
+converged from `179ee85` (everything below) and rebooted, ne/nw/se were ready, and campod-sw's
+camera probed but delivered no frame in 900 s -- the four-no-cap symptom; Seth is reseating it.
+Every node now runs `179ee85`. The clock stamp's first check is the boot after this one.
 
 **Landed for the payload since that flight** (the devices flew the converge from `269e9e1`):
 - coordinator#872: after a clock set, campod-camera counts settled from the restarted sync
