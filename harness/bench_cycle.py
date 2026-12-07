@@ -60,7 +60,9 @@ import urllib.error
 import urllib.request
 
 FLEET_URL = os.environ.get("FLEET_URL", "https://fleet.tiles.symmatree.com")
-CAMPODS = ("campod-se", "campod-sw", "campod-ne", "campod-nw")
+# Not campod-sw: its camera probes on I2C but delivers no frame (2026-12-06-four-no-cap and
+# the 12-07 bench), and it waits for its ribbon to be reseated.
+CAMPODS = ("campod-se", "campod-ne", "campod-nw")
 # Every box the cycle converges, reboots, waits on and collects from. The coordinator is a
 # capture node too since oak-capture (#609): its session holds the OAK's frames and IMU
 # beside the router's tlog and timesync. blackfly is not on the vehicle for this flight.
