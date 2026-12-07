@@ -12,12 +12,13 @@ For each still:
   second the FC clock's rate error does not matter. A still outside a run of edges about a second
   apart is left out and counted.
 - **Where the camera was:** that position + R(attitude) . camera offset, in metres FRD from the FC
-  origin. Camera offsets come from a rig config's mounts (`configs/as-built.yaml` by default: FLU,
+  origin. Camera offsets come from a rig config's mounts (`sim/configs/as-built.yaml` by default: FLU,
   converted to FRD); those are the model's values, not a measurement of where the optical centres
   sit, and `priors.json` says so.
 - **Accuracy:** the receiver's `GPA` HAcc / VAcc at the nearest row on `TimeUS`.
 
-usage: flight_priors.py <flight dir> <out dir> [--pods ne,nw,se] [--rig CONFIG] [--fc-bin NAME]
+usage, from the repo root: python3 -m mapping.flight_priors <flight dir> <out dir> [--pods ne,nw,se]
+    [--rig CONFIG] [--fc-bin NAME] [--map-from se=ne]
 
 Writes `geo.txt` (EPSG:4326; image lon lat alt, no angles, h v accuracy) and `priors.json` (per
 still: session, exposure wall and FC time, distance to the nearest paired PPS edge, the lever arm
@@ -37,7 +38,7 @@ import numpy as np
 import yaml
 from scipy.spatial.transform import Rotation, Slerp
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
 import clock_join as cj  # noqa: E402
 from ardupilot_log import parse_log  # noqa: E402
 
@@ -51,7 +52,7 @@ def sha256(path: Path) -> str:
 
 
 def rig_offsets_frd(config: Path) -> dict[str, np.ndarray]:
-    """Mount positions from a mapping_sim rig config (FLU, metres) as FRD, keyed by camera name."""
+    """Mount positions from a mapping sim rig config (FLU, metres) as FRD, keyed by camera name."""
     cfg = yaml.safe_load(config.read_text())
     out = {}
     for m in cfg["rig"]["cameras"]:
@@ -71,12 +72,42 @@ def ned_to_lla(lat: float, lon: float, alt: float, ned: np.ndarray) -> tuple[flo
             alt - ned[2])
 
 
+class CamTrack:
+    """The FC's pose at each PPS edge, from its `CAM` rows, and the pose between two edges."""
+
+    MAX_EDGE_GAP_S = 1.5  # edges are a second apart; a longer gap is a missed edge
+
+    def __init__(self, cam):
+        cam = cam.sort_values("TimeUS")
+        cam = cam[(cam.Lat != 0) | (cam.Lng != 0)]  # rows before the EKF has a position carry zeros
+        assert len(cam) >= 2, "fewer than two CAM rows with a position"
+        self.t = cam.TimeUS.to_numpy(float) / 1e6
+        self.lla = cam[["Lat", "Lng", "Alt"]].to_numpy(float)
+        self.attitude = Slerp(self.t, Rotation.from_euler("ZYX", cam[["Y", "P", "R"]].to_numpy(float), degrees=True))
+
+    def pose(self, t: float) -> tuple[np.ndarray, Rotation, float] | None:
+        """(lat, lon, alt), body-to-NED attitude and the fraction of the way from the earlier edge,
+        at FC time t (s); None outside a run of edges or across a missed one."""
+        i = int(np.searchsorted(self.t, t))
+        if not np.isfinite(t) or i == 0 or i == len(self.t) or self.t[i] - self.t[i - 1] > self.MAX_EDGE_GAP_S:
+            return None
+        w = (t - self.t[i - 1]) / (self.t[i] - self.t[i - 1])
+        return self.lla[i - 1] + w * (self.lla[i] - self.lla[i - 1]), self.attitude(t), float(w)
+
+
+def camera_position(lla: np.ndarray, attitude: Rotation, offset_frd: np.ndarray) -> tuple[tuple[float, float, float], np.ndarray]:
+    """The camera's (lat, lon, alt), and the lever arm in NED, from the FC origin's position, its
+    attitude and the camera's offset from it in FRD."""
+    lever_ned = attitude.apply(offset_frd)
+    return ned_to_lla(*lla, lever_ned), lever_ned
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("flight", type=Path)
     ap.add_argument("out", type=Path)
     ap.add_argument("--pods", default="", help="comma-separated corners (ne,nw,se,sw); default every pod with stills")
-    ap.add_argument("--rig", type=Path, default=Path(__file__).parent / "configs" / "as-built.yaml")
+    ap.add_argument("--rig", type=Path, default=Path(__file__).parent / "sim" / "configs" / "as-built.yaml")
     ap.add_argument("--fc-bin", default="", help="the FC log's file name; default the one .bin at the flight root or under fc/")
     ap.add_argument("--map-from", default="", help="pod=other,...: place a pod's stills through another pod's map, "
                     "for a pod the map has no edges for; recorded in priors.json")
@@ -89,12 +120,7 @@ def main() -> None:
     fc_bin = bins[0] if bins[0].is_absolute() or bins[0].exists() else D / bins[0]
 
     F, _, _ = parse_log(fc_bin, ["CAM", "GPA"])
-    cam = F["CAM"].sort_values("TimeUS")
-    cam = cam[(cam.Lat != 0) | (cam.Lng != 0)]  # rows before the EKF has a position carry zeros
-    assert len(cam) >= 2, "fewer than two CAM rows with a position"
-    edge_t = cam.TimeUS.to_numpy(float) / 1e6
-    edge_lla = cam[["Lat", "Lng", "Alt"]].to_numpy(float)
-    edge_r = Slerp(edge_t, Rotation.from_euler("ZYX", cam[["Y", "P", "R"]].to_numpy(float), degrees=True))
+    track = CamTrack(F["CAM"])
     gpa = F["GPA"]
     gpa = gpa[gpa.I == 0].sort_values("TimeUS")
     gpa_t = gpa.TimeUS.to_numpy(float) / 1e6
@@ -119,15 +145,12 @@ def main() -> None:
             side = json.loads(jpg.with_suffix(".json").read_text())
             wall = side["exposure_wall_ns"] / 1e9
             t = float(fmap.to_fc(wall))
-            i = int(np.searchsorted(edge_t, t))
-            # Inside a run of edges about a second apart; past the ends, or across a missed edge, no prior.
-            if not np.isfinite(t) or i == 0 or i == len(edge_t) or edge_t[i] - edge_t[i - 1] > 1.5:
+            pose = track.pose(t)
+            if pose is None:
                 skipped[pod] = skipped.get(pod, 0) + 1
                 continue
-            w = (t - edge_t[i - 1]) / (edge_t[i] - edge_t[i - 1])
-            lat, lon, alt = edge_lla[i - 1] + w * (edge_lla[i] - edge_lla[i - 1])
-            lever_ned = edge_r(t).apply(cams[pod])
-            lat, lon, alt = ned_to_lla(lat, lon, alt, lever_ned)
+            lla, attitude, w = pose
+            (lat, lon, alt), lever_ned = camera_position(lla, attitude, cams[pod])
             h, v = acc_at(t)
             lines.append(f"{jpg.name} {lon:.9f} {lat:.9f} {alt:.3f} nan nan nan {h:g} {v:g}")
             records.append({"image": jpg.name, "session": sess.name, "exposure_wall_s": wall, "fc_s": t,

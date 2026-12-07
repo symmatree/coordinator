@@ -1,6 +1,6 @@
 """Render a synthetic capture: config in, an ODM project's inputs plus the truth out.
 
-    python3 analysis/mapping_sim/render.py <config.yaml> <out_dir> [--scale 0.25] [--limit N]
+    python3 -m mapping.sim.render <config.yaml> <out_dir> [--scale 0.25] [--limit N]
 
 Writes into `out_dir`:
 
@@ -37,10 +37,10 @@ import numpy as np
 import yaml
 from PIL import Image
 
-import manifest
-from rig import Camera, rig_from_config, trajectory_from_config
-from raster import Rasterizer
-from scene import Scene
+from mapping.sim import manifest
+from mapping.sim.raster import Rasterizer
+from mapping.sim.rig import Camera, rig_from_config, trajectory_from_config
+from mapping.sim.scene import Scene
 
 # The scene's origin on WGS84: the map-test mission's home (ardupilot/map-test.waypoints), with its
 # altitude taken as ellipsoidal height. The scene frame is the local tangent plane there: x east,

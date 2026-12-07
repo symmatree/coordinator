@@ -1,6 +1,6 @@
 """Sample a flight's estimated poses at the capture rate, for the `flown` trajectory.
 
-    python3 analysis/mapping_sim/flown_path.py <log.bin> <mission.waypoints> <out.csv> [--hz 1]
+    python3 -m mapping.sim.flown_path <log.bin> <mission.waypoints> <out.csv> [--hz 1]
 
 Takes the span the FC was in Auto (MODE 3), cut at `--end` if given, and samples it every 1/hz
 seconds of FC time from the moment Auto began: position from `POS` (latitude and longitude as metres east and north of the
@@ -25,9 +25,9 @@ import sys
 import numpy as np
 from scipy.spatial.transform import Rotation, Slerp
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "analysis"))
 from ardupilot_log import parse_log  # noqa: E402
-from rig import REPO_ROOT, east_north, mission_home  # noqa: E402
+from mapping.sim.rig import REPO_ROOT, east_north, mission_home  # noqa: E402
 
 MODE_AUTO = 3
 

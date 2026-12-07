@@ -1,4 +1,4 @@
-"""Synthetic tests for mapping_sim. No pytest: `python3 analysis/mapping_sim/test_mapping_sim.py`.
+"""Synthetic tests for the mapping sim. No pytest: `python3 mapping/sim/test_sim.py`.
 
 Each pins a way the tool could hand ODM, or the scorer, something confidently wrong: a lens whose
 render and recorded intrinsics disagree, a camera pointed somewhere other than its config says, a
@@ -12,37 +12,25 @@ import copy
 import datetime as dt
 import hashlib
 import pathlib
+import sys
 import tempfile
 
 import numpy as np
 import yaml
 from scipy.ndimage import gaussian_filter
 
-import manifest
-import opensfm_data as od
-from lens import KannalaBrandt
-from raster import Rasterizer
-from render import render
-from rig import Pose, attitude_flu_enu, flown, mission, mount_rotation, rig_from_config, rot_z
-from score import rodrigues, score
-from scene import Box, Scene, box_ring
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))  # the repo root: test.sh runs this from its own directory
+from mapping import opensfm_data as od  # noqa: E402
+from mapping.lens import KannalaBrandt  # noqa: E402
+from mapping.sim import manifest  # noqa: E402
+from mapping.sim.feature_truth import feature_truth, solid_labels  # noqa: E402
+from mapping.sim.raster import Rasterizer  # noqa: E402
+from mapping.sim.render import render  # noqa: E402
+from mapping.sim.rig import Pose, attitude_flu_enu, flown, mission, mount_rotation, rig_from_config, rot_z  # noqa: E402
+from mapping.sim.scene import Box, Scene, box_ring  # noqa: E402
+from mapping.sim.score import rodrigues, score  # noqa: E402
 
 CONFIG = yaml.safe_load((pathlib.Path(__file__).parent / "configs" / "as-built.yaml").read_text())
-
-
-def test_lens_round_trip() -> None:
-    lens = KannalaBrandt(400, 300, 180.0, 181.0, 203.0, 148.0, (0.05, -0.02, 0.004, -0.001))
-    uv = np.stack(np.meshgrid(np.linspace(0, 400, 9), np.linspace(0, 300, 7)), -1).reshape(-1, 2)
-    rays, _ = lens.unproject(uv)
-    assert np.allclose(np.linalg.norm(rays, axis=1), 1)
-    assert np.allclose(lens.project(rays), uv, atol=1e-6)
-
-
-def test_equidistant_fov() -> None:
-    lens = KannalaBrandt(4608, 2592, 2200.0, 2200.0, 2304.0, 1296.0)
-    fov = lens.fov_deg()
-    assert abs(fov["h"] - np.degrees(4608 / 2200)) < 1e-6
-    assert abs(fov["v"] - np.degrees(2592 / 2200)) < 1e-6
 
 
 def test_mount_rotation() -> None:
@@ -190,7 +178,7 @@ def test_ardupilot_attitude_becomes_flu_in_enu() -> None:
 
 
 def test_flown_path_reads_the_committed_poses() -> None:
-    poses = flown({"poses": "analysis/mapping_sim/configs/flown/2026-10-30-auto.csv"})
+    poses = flown({"poses": "mapping/sim/configs/flown/2026-10-30-auto.csv"})
     assert len(poses) == 318 and poses[0].time_s == 0 and poses[-1].time_s == 317
     up = np.array([p.p_wb[2] for p in poses])
     assert 20 < up.min() and up.max() < 32
@@ -208,7 +196,7 @@ def test_manifest_records_the_config_and_every_file() -> None:
         on_disk = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
         assert on_disk == sorted([*m["files"], "manifest.json", "README.md"])
         assert m["files"]["geo.txt"] == hashlib.sha256((out / "geo.txt").read_bytes()).hexdigest()
-        assert m["config"]["path"] == "analysis/mapping_sim/configs/as-built.yaml" and m["config"]["contents"] == CONFIG
+        assert m["config"]["path"] == "mapping/sim/configs/as-built.yaml" and m["config"]["contents"] == CONFIG
         assert len(m["software"]["commit"]) == 40 and m["images"]["count"] == 8
         assert m["software"]["commit"] in (out / "README.md").read_text()
 
@@ -216,7 +204,7 @@ def test_manifest_records_the_config_and_every_file() -> None:
 def test_solid_labels_follow_the_scene() -> None:
     for path in (pathlib.Path(__file__).parent / "configs").glob("*.yaml"):
         cfg = yaml.safe_load(path.read_text())["scene"]
-        assert len(od.solid_labels(cfg)) == len(Scene.from_config(cfg).solids), path.name
+        assert len(solid_labels(cfg)) == len(Scene.from_config(cfg).solids), path.name
 
 
 def test_feature_truth_lands_where_the_pixel_projects_back() -> None:
@@ -231,7 +219,7 @@ def test_feature_truth_lands_where_the_pixel_projects_back() -> None:
     uv = np.stack(np.meshgrid(np.arange(8, cam.lens.width, 401) + 0.5, np.arange(8, cam.lens.height, 257) + 0.5), -1).reshape(-1, 2)
     norm = np.stack([(uv[:, 0] - cam.lens.width / 2) / size, (uv[:, 1] - cam.lens.height / 2) / size], 1)
     assert np.allclose(od.to_pixels(norm, cam.lens.width, cam.lens.height), uv)
-    ft = od.feature_truth(scene, cam.lens, R_wc, C, uv)
+    ft = feature_truth(scene, cam.lens, R_wc, C, uv)
     hit = ft["solid"] >= 0
     assert hit.all()
     assert np.allclose(scene.distance(ft["point"]), 0, atol=1e-6)
@@ -269,99 +257,6 @@ def test_score_sees_a_bad_shot_and_a_missing_one() -> None:
     assert rep["images"]["missing"] == [names[0]]
     assert rep["images"]["reconstructed"] == 11
     assert 0.3 < rep["position_error_m"]["max"] < 0.6  # the similarity fit spreads a little of it
-
-
-def _calibration_problem(seed: int = 1, noise_px: float = 0.5):
-    """Three cameras on a vehicle that climbs and turns in steps over uneven ground, seeing a lens
-    between equidistant and stereographic; observations with Gaussian noise. -> (Problem, true lenses)."""
-    import lens_calibration as lc
-    from scipy.spatial.transform import Rotation
-
-    rng = np.random.default_rng(seed)
-    th =np.linspace(1e-3, np.radians(70), 200)
-    A = np.stack([th ** (2 * (j + 1)) for j in range(4)], 1)
-    k = tuple(np.linalg.lstsq(A, lc.shape_radius(0.27, th) / th - 1, rcond=None)[0])
-    truth = [KannalaBrandt(4608, 2592, f, f, 2304 + dx, 1296 + dy, k)
-             for f, dx, dy in ((2080, 96, 60), (2070, 70, 35), (2060, 150, 48))]
-    pts = np.column_stack([rng.uniform(-25, 25, 900), rng.uniform(-25, 25, 900), rng.uniform(0, 3, 900)])
-    shots, cam, rv, ctr = [], [], [], []
-    for step, (h, yaw) in enumerate([(h, y) for h in (6.0, 10.0, 14.0) for y in range(0, 360, 30)]):
-        body = Rotation.from_euler("z", yaw, degrees=True)
-        for c, az in enumerate((45, 135, 225)):
-            # camera looks out at azimuth az, 56 deg below the horizon; OpenCV frame
-            look = Rotation.from_euler("zy", [az, 56], degrees=True)
-            z = (body * look).apply([1, 0, 0])
-            x = np.cross(z, [0, 0, 1.0]); x /= np.linalg.norm(x)
-            y = np.cross(z, x)
-            R_cw = np.stack([x, y, z])  # rows: camera axes in world
-            shots.append(f"cam{c}_{step:03d}"); cam.append(c)
-            rv.append(Rotation.from_matrix(R_cw).as_rotvec()); ctr.append([0.3 * step % 2, 0.0, h])
-    rv, ctr, cam = np.array(rv), np.array(ctr), np.array(cam)
-    o_s, o_p, o_uv = [], [], []
-    for s in range(len(shots)):
-        R = Rotation.from_rotvec(rv[s]).as_matrix()
-        ray = (pts - ctr[s]) @ R.T
-        uv = truth[cam[s]].project(ray)
-        thp = np.arctan2(np.hypot(ray[:, 0], ray[:, 1]), ray[:, 2])
-        ok = (ray[:, 2] > 0) & (thp < np.radians(72)) & (uv[:, 0] >= 0) & (uv[:, 0] < 4608) & (uv[:, 1] >= 0) & (uv[:, 1] < 2592)
-        for j in np.flatnonzero(ok):
-            o_s.append(s); o_p.append(j); o_uv.append(uv[j] + rng.normal(0, noise_px, 2))
-    start = [KannalaBrandt(4608, 2592, 2140.0, 2140.0, 2304.0, 1296.0) for _ in truth]  # equidistant, f +3%
-    p = lc.Problem(
-        cameras=["c0", "c1", "c2"], labels=["cam0", "cam1", "cam2"], start=start, shots=shots,
-        shot_cam=cam.astype(np.int32),
-        rotvec=rv + rng.normal(0, 0.003, rv.shape), centre=ctr + rng.normal(0, 0.05, ctr.shape),
-        prior=ctr + rng.normal(0, 0.03, ctr.shape), prior_sd=np.full(len(shots), 0.03),
-        points=pts + rng.normal(0, 0.1, pts.shape), point_ids=np.arange(len(pts)),
-        obs_shot=np.array(o_s), obs_point=np.array(o_p), obs_uv=np.array(o_uv))
-    return p, truth
-
-
-def test_lens_calibration_recovers_a_known_lens() -> None:
-    """From an equidistant start 3% long in focal length, the pooled fit lands on the true curve
-    within its own error bars wherever the observations reach, and the shape family reads back."""
-    import lens_calibration as lc
-
-    p, truth = _calibration_problem()
-    fit = lc.adjust(p, mode="pooled", n_k=4, max_nfev=200)
-    det = lc.determination(p, fit)
-    reach = np.degrees(np.percentile(fit.theta, 99))
-    deg = np.linspace(5, reach, 12)
-    for c in range(3):
-        err = lc.radius_px(fit.lenses[c], deg) - lc.radius_px(truth[c], deg)
-        sd = lc.radius_sd_px(p, fit, det, c, deg)
-        assert np.all(np.isfinite(sd)), (c, sd)
-        assert np.all(np.abs(err) < np.maximum(4 * sd, 0.5)), (c, err, sd)
-        for name, got, want in (("cx", fit.lenses[c].cx, truth[c].cx), ("cy", fit.lenses[c].cy, truth[c].cy),
-                                ("fx", fit.lenses[c].fx, truth[c].fx), ("fy", fit.lenses[c].fy, truth[c].fy)):
-            s = det.sd[det.names.index(f"cam{c} {name}")]
-            assert abs(got - want) < 4 * s, (c, name, got - want, s)
-    fam = lc.family_fit(fit.lenses[0], reach)
-    assert abs(fam["a"] - 0.27) < 0.03, fam
-    assert np.median(fit.residual_px) < 1.0
-
-
-def test_lens_calibration_names_a_direction_it_cannot_see() -> None:
-    """With each camera given its own distortion, a camera whose observations all lie within 20 deg
-    of its axis cannot fix k4 (which scales theta^9): that direction must be reported undetermined
-    rather than given an error bar, while another camera's focal length stays determined."""
-    import lens_calibration as lc
-    from scipy.spatial.transform import Rotation
-
-    p, _ = _calibration_problem(seed=2)
-    near = np.zeros(len(p.obs_shot), dtype=bool)
-    for s in np.flatnonzero(p.shot_cam == 2):
-        m = p.obs_shot == s
-        R = Rotation.from_rotvec(p.rotvec[s]).as_matrix()
-        ray = (p.points[p.obs_point[m]] - p.centre[s]) @ R.T
-        near[np.flatnonzero(m)[np.arctan2(np.hypot(ray[:, 0], ray[:, 1]), ray[:, 2]) > np.radians(20)]] = True
-    keep = ~near
-    p.obs_shot, p.obs_point, p.obs_uv = p.obs_shot[keep], p.obs_point[keep], p.obs_uv[keep]
-    fit = lc.adjust(p, mode="individual", n_k=4, max_nfev=100)
-    det = lc.determination(p, fit)
-    i = det.names.index("cam2 k4")
-    assert np.isnan(det.sd[i]), (det.sd[i], det.weak)
-    assert np.isfinite(det.sd[det.names.index("cam0 fx")])
 
 
 def main() -> None:

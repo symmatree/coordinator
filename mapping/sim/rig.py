@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from lens import KannalaBrandt
+from mapping.lens import KannalaBrandt
 
 
 def rot_z(a: float) -> np.ndarray:

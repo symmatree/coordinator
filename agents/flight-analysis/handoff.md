@@ -59,7 +59,7 @@ where are that island's edges" terminates.
    collection writes `flights/<flight>` while this doc specifies
    `flights/<platform>/<flight>`, so three flights are currently misfiled and one flight
    exists as two directories.
-4. **`analysis/house-model-experiments.md`** -- the process
+4. **`mapping/house-model-experiments.md`** -- the process
    model the ledgers follow. Read it for the form: graded tiers, dead theories kept struck
    through with what killed them, a discriminating probe named per theory.
 5. **`docs/rekon10/vibration-testing.md`** -- instruments and method for the accel work. Kept
