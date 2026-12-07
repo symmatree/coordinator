@@ -425,7 +425,7 @@ Two traps in the derived half:
   do not match what a 4.7 log emits; do not lean on it.
 * An absolute altitude threshold mis-detects touchdown, because the vehicle can land **below** the
   home datum -- 260814 landed ~0.8 m down-slope of where it took off. Home-relative altitude is not
-  AGL and there is no rangefinder yet.
+  AGL; `RFND` is, within its range (*Altitude*, below).
 
 **Mode changes move the throttle meaning.** Taking off in Stabilize and switching to Loiter remaps
 throttle from 0-100% to centre-is-altitude-hold, so a hover reached in Stabilize **drops** on the
@@ -487,6 +487,30 @@ different observer -- they record what the GCS sent and received, not what the F
 Mission Planner's Status page is a live view of the MAVLink side (its `CurrentState`), plus counters
 it computes about its own link. That is why it shows fields that are absent from the dataflash: same
 underlying quantities, different message set and different names.
+
+## Altitude
+
+**What the vehicle flies on:** the EKF's height is the baro (`EK3_SRC1_POSZ` 1). The EKF switches
+to the rangefinder near the ground during takeoff and landing (`EK3_RNG_USE_HGT`; the conditions
+are in `ardupilot/inputs/rangefinder.param`). GPS gives the EKF vertical velocity
+(`EK3_SRC1_VELZ` 3), not height.
+
+**What to score altitude against:**
+- **`RFND`**, the downward TFS20-L from 2026-11-29, is height above the ground under the vehicle.
+  It logs at 20 Hz. Use `Stat` 4 (Good) only: below `RNGFND1_MIN` on the ground it reads out of
+  range low, and above about 20 m (`RNGFND1_MAX`) it reads out of range high and holds near
+  20.7 m. Correct it for tilt (x cos roll x cos pitch) and subtract `RNGFND1_GNDCLR`.
+- **`GPS.Alt` in RTK fixed** tracks the rangefinder within a band about 0.3 m wide (p05..p95) on
+  every flight compared so far (2026-11-29, 12-05, 12-06; coordinator#884). It is the reference
+  above the rangefinder's range. Zeroed while the receiver was still in RTK float, it carries a
+  constant offset into the fixed segment: 1.9 m on 2026-11-29, where the fix came 106 s after
+  arming. In float the difference wanders; it was within 0.2 m on 12-06 and up to 1.4 m on 11-29.
+- **`BARO.Alt`** drifts by metres within a flight, in a different direction each time: 1-2 m
+  high at landing on 11-29 and 12-06, and 0.3-3.6 m high and noisy through the windy 12-06.
+
+The rangefinder and baro and GPS measure different things wherever the ground is not level with
+the takeoff point: on 2026-12-05 the landing spot was a few metres higher, so the rangefinder
+read 0 at landing while baro and GPS read about +2 m.
 
 ## What each stream is good for
 
