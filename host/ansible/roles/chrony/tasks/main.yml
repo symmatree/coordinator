@@ -104,13 +104,24 @@
     enabled: true
     daemon_reload: true
 
-# The next boot's starting clock: the units say how, docs/time-base.md "The clock at boot"
-# says why. timesyncd's package owned this directory, and it is not installed here.
+# The next boot's starting clock: the unit says how, docs/time-base.md "The clock at boot"
+# says why. The file is on the root subvolume because PID 1 reads it before /var is mounted.
 - name: Ensure the saved-clock directory exists
   ansible.builtin.file:
-    path: /var/lib/systemd/timesync
+    path: /etc/coord
     state: directory
     mode: "0755"
+
+# Needs /usr writable, which roles/usr-rw ahead of this role in the play provides
+# (docs/deployment-model.md, "The /usr hatch"). follow: false, so the link is not resolved
+# to a file that does not exist until the unit first runs.
+- name: Point systemd's clock epoch at the saved clock
+  ansible.builtin.file:
+    path: /usr/lib/clock-epoch
+    src: /etc/coord/clock-stamp
+    state: link
+    force: true
+    follow: false
 
 - name: Install the clock stamp unit
   ansible.builtin.copy:
