@@ -41,7 +41,7 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-06)
+## Where things stand (2026-12-07)
 
 **The vehicle:** coordinator and four campods, cameras on all four (B0310s), campod-se the sync
 leader; no OAK; SH1106 off. The campod mounts were reprinted and all four are back; one ZIF
@@ -56,6 +56,28 @@ fc-log-37; Seth's description of the regimes is its `NOTES.md`). Collected. camp
 paired with se in it: the pods' clocks moved after the cameras had synced (they slewed toward
 the coordinator's 61 s wrong time, then two `makestep`s I ran 4 s apart), and the libcamera
 sync kept stale state across the steps. Fixed below; the record is coordinator#862.
+
+**`2026-12-06-four-no-cap`, all four cameras mounted** (fc-log-1, very windy; Seth's
+`NOTES.md`). Loiter from arm to Land, no RTL (mLRS tlog and the FC log agree). campod-sw shot no
+stills: its CSI frontend timed out 5 s after the camera started, before takeoff, with the sensor
+answering on I2C -- the same signature as campod-nw on 12-01; Seth is checking it physically
+(it is not the pod in the new housing). Collected, with two lessons below (the coordinator
+session, the PPS journal). ne and nw map to FC time; se and sw do not, because their
+`pps.log` was deleted on the device before collection (coordinator#889, fixed). Wind response
+is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
+
+**Landed for the payload since that flight** (the devices flew the converge from `269e9e1`):
+- coordinator#872: after a clock set, campod-camera counts settled from the restarted sync
+  session.
+- coordinator#890, #891: `coord-clock-stamp.service` (roles/chrony) saves the synchronised time
+  once per boot, so the next boot starts from it instead of systemd's built-in epoch;
+  `docs/time-base.md`, "The clock at boot". The check is the boot after a converge: "System
+  time advanced to timestamp on /var/lib/systemd/timesync/clock" in the journal.
+- coordinator#853: a dependency bump in oak-capture's Dockerfile (no OAK fitted).
+- FC: `RC10_OPTION` 16 (SC is Auto, coordinator#894) and the BATT2 fit to the PM02D
+  (coordinator#883), applied 2026-12-07 with `coord fc-params push`; export coordinator#900.
+- Not on the device: the flight-analysis runner now lives in coordinator `analysis/runner.py`
+  and runs one named flight (#886), and skips a pod with no FC map rather than failing (#888).
 
 **Fixed on 12-05/06, on the devices:**
 - chrony steps any offset over 1 s at any time (`makestep 1 -1`), and the chip refclock has
@@ -78,8 +100,6 @@ sync kept stale state across the steps. Fixed below; the record is coordinator#8
   minutes while correcting at every packet. Take it slowly: several source-reading conclusions
   about it were stated and withdrawn on 12-06, and the issue lists them. Its next checks are
   measurements, written up before any conclusion.
-- coordinator#872 (open): after a clock set, count settled from the restarted session. Seth
-  does not mind either way; the bench cycle's 900 s ready wait bounds any hang.
 - coordinator#863: fleet-control's top-level `ready` is the camera's only; read the pod's own
   `raw.ready`.
 - coordinator#857: a reboot to a pod that is not on the bus is dropped and reported as sent.
@@ -105,8 +125,9 @@ stays; possibly `reset-gpios` for the IMX708 node.
 so its pin breaks at their next release. A reimage is a physical reflash (`Flash-Card.ps1`),
 then `docs/fleet-bringup.md`.
 
-**FC configuration on the FC** (export #792): `LOG_DISARMED` 3, `LOG_REPLAY` 0, `GPS1_POS_Z`
--0.225, roll/pitch autotune of 11-29, SC = AutoTune, the TFS20-L rangefinder (arming fails
+**FC configuration on the FC** (export coordinator#900, 2026-12-07): `LOG_DISARMED` 3,
+`LOG_REPLAY` 0, `GPS1_POS_Z` -0.225, roll/pitch autotune of 11-29, SC = Auto (the stored
+mission), BATT2 fitted to the PM02D, the TFS20-L rangefinder (arming fails
 "Rangefinder 1: Not Detected" until fitted). The FC's dataflash logs were erased on 12-05
 after fc-log-37 was collected (pymavlink `LOG_ERASE` from the coordinator-mavlink image with
 the stack stopped). This FC's UTC runs +1684 ppm and only moves forward while disarmed
@@ -152,8 +173,20 @@ act on. `harness/set_rtc.py` stops the coordinator first.
 s for the accel, 19.0 s for the camera after the command returned). Anything that does not
 wait races the stop it asked for.
 
-**The Zeros have no RTC.** Timestamps from two boots cannot be ordered against each other; use
-an off-box clock for anything crossing a reboot.
+**The Zeros have no RTC.** A boot starts from the time its predecessor synchronised
+(`coord-clock-stamp`), which orders boots but is not a clock: timestamps before chrony's step
+say nothing about when they were written. Use an off-box clock for anything crossing a reboot.
+
+**Every boot ends in a power pull, so journald renames each boot's last file `.journal~`** at
+the next start, and its size cap orders those by their clock stamp. With every boot on one
+epoch that order was random, and on 12-06 the pps namespace deleted the flight's records before
+collection (coordinator#889). The saved clock fixes the order; the pps store still fills, at
+about 20-25 MB per powered day against its 64M, oldest first.
+
+**Pick the coordinator's session by its boot, not its size.** `GET /nodes/coordinator/sessions`
+lists sizes and UTC `last_activity_utc` only; an overnight session is the biggest. The flight's
+is the one whose last activity is just after the disarm. On 12-06 the wrong one (`8be1d2af`)
+was collected first and time-sync paired nothing.
 
 **Read ArduPilot's source, at the FC's tag.** `~/ardupilot`, checked out at the tag matching
 the FC (`Copter-4.7.3` now). Every FC failure in this repo's history was us violating its
@@ -162,8 +195,9 @@ protocol; `AP_Logger_MAVLinkLogTransfer.cpp` answers the log-transfer questions,
 
 **Flight data is read where the runner puts it.** The flight-analysis runner extracts the
 bundles into the flight's `captures/<node>/<session>/` and writes `derived/` (time-sync and the
-rest); run it with tiles `tanka/environments/flight-analysis/README.md`, "Trigger a manual
-run". Never untar a bundle into scratch: it leaves no record and the next agent repeats it.
+rest); it is coordinator `analysis/runner.py`, owned by flight-analysis. No analysis of a flight
+before its collect is complete and the runner has run on it. Never untar a bundle into scratch:
+it leaves no record and the next agent repeats it.
 History of anything on the cluster is in Loki, through Grafana, not `kubectl logs`.
 
 **`date -s` reads local time.** On 12-06 `sudo date -s "<UTC string>"` set campod-sw 5 h
@@ -221,6 +255,9 @@ as a reading, measure before concluding, and record the measurement on the issue
 - The camera-sync restart on a clock set, seen working on hardware (two sets, two restarts).
 - The chrony PPS-lock behaviour after a chip correction, found in chrony's source and fixed
   (coordinator#865).
+- The PPS journal lost before collection, traced on the devices and in systemd's source to the
+  boot clock, and fixed in the image's own terms (coordinator#889, #890, #891).
+- A wind-response notebook along the control chain (coordinator#895).
 - The lane's docs brought up to the tree (coordinator#813-#819), the ansible comments to what
   each role does (#819), and `bootstrap`/`no-scheduled-maintenance` retired into the image
   (#822, dotfiles-symm#122).
