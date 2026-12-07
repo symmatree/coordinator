@@ -502,9 +502,11 @@ are in `ardupilot/inputs/rangefinder.param`). GPS gives the EKF vertical velocit
   20.7 m. Correct it for tilt (x cos roll x cos pitch) and subtract `RNGFND1_GNDCLR`.
 - **`GPS.Alt` in RTK fixed** tracks the rangefinder within a band about 0.3 m wide (p05..p95) on
   every flight compared so far (2026-11-29, 12-05, 12-06; coordinator#884). It is the reference
-  above the rangefinder's range. Zeroed while the receiver was still in RTK float, it carries a
-  constant offset into the fixed segment: 1.9 m on 2026-11-29, where the fix came 106 s after
-  arming. In float the difference wanders; it was within 0.2 m on 12-06 and up to 1.4 m on 11-29.
+  above the rangefinder's range. A float solution is biased and wanders, and the position steps
+  when the fix arrives, so a height referenced to a moment in float is offset by a constant
+  through the fixed segment: 1.9 m on 2026-11-29, referenced before arming in float, where the
+  fix came 106 s after arming. In float the difference was within 0.2 m on 12-06 and up to
+  1.4 m on 11-29.
 - **`BARO.Alt`** drifts by metres within a flight, in a different direction each time: 1-2 m
   high at landing on 11-29 and 12-06, and 0.3-3.6 m high and noisy through the windy 12-06.
 
