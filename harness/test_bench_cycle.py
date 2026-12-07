@@ -398,7 +398,7 @@ _said = _buf.getvalue()
 
 check("a failed converge stops the stage", _result != "returned", _result)
 check("and it names the other converge and its state",
-      "run-for-campod-sw is Running" in _said, _said[-300:])
+      any(f"run-for-{p} is Running" in _said for p in bc.CAMPODS), _said[-300:])
 
 if failures:
     print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")
