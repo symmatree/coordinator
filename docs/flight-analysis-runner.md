@@ -50,13 +50,15 @@ in this order:
    - **per `.bin`**, `analysis/link-map.ipynb` -> `derived/link-map-<log>.{ipynb,pdf,html,png,json}`,
      fresh while the log, the coordinator's sessions and `ground/backpack-metrics-*.json` are
      unchanged.
+   - **per `.bin`**, `analysis/power-sensors.ipynb` -> `derived/power-sensors-<log>.{ipynb,pdf,json}`
+     and its figures, fresh while the log is unchanged.
    - **per campod session**, `analysis/vibration-spectrogram.ipynb` when the session has an
      `accel-*.jsonl` with at least one sample batch after its header line, and `analysis/image-sharpness-vs-motion.ipynb` when it has a
      non-empty still, each on
      the `.bin` that `derived/time-sync.json` (`pod_session_fc_log`) pairs the session with ->
      `derived/<notebook>-<pod>.{ipynb,pdf}` plus whatever the notebook writes itself. A
      directory with bundles and no DataFlash log (a bench cycle) gets the extraction,
-     `time-sync` and `vehicle-health` only, since link-map and the per-pod notebooks need a `.bin`. A session
+     `time-sync` and `vehicle-health` only, since the others need a `.bin`. A session
      time-sync could not pair, or one `time-sync-fc-map.csv` has no edges for, is skipped and says
      so in the log; `time-sync.json`'s `fc_map` says why a session has none.
 
@@ -79,6 +81,7 @@ naming it.
     time-sync-fc-map.csv               -- every machine's wall time against FC time, at the PPS edges
     vehicle-health.{ipynb,pdf,json}, vehicle-health-*.png
     link-map-<log>.{ipynb,pdf,html,png,json}, link-map-<log>-time.png
+    power-sensors-<log>.{ipynb,pdf,json}, power-sensors-<log>-*.png
     vibration-spectrogram-<pod>.{ipynb,pdf,json}, vibration-*-<pod>.png
     image-sharpness-vs-motion-<pod>.{ipynb,pdf,json}, image-*.png
     polisher.json                    -- one entry per derived product

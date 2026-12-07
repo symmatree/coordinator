@@ -22,7 +22,7 @@ exist because a notebook or a script here got it wrong first.
 | [`local_pose.py`](local_pose.py) | Step A -- frame-to-frame relative pose direct from the tracker features, VINS out of the loop; rotation from bearings, translation from depth-scaled RANSAC, integration that never bridges a dropped-frame gap (E35). |
 | [`vibration-spectrogram.ipynb`](vibration-spectrogram.ipynb) | vibration spectrum over time for **every accelerometer on the vehicle** -- FC raw `ACC` plus whichever ADXL345s the campods carried (zero, one or two per pod; where each sat is in the flight's README) -- on one shared FC time axis, with the per-motor rev and blade-pass lines overlaid from ESC RPM. Places every ADXL345 sample on the FC clock from its own batch stamp by its own `clk` records (boot -> wall) and `derived/time-sync-fc-map.csv` (wall -> FC), reports the pod clock against its PPS edges, and runs every spectral estimate on hole-free runs interpolated onto a uniform grid -- the parts' emitted rates are only sanity-checked against nominal, never used for a frequency. Reports amplitude ratios between mounting points. Parameterized by the FC `.bin`, plus `captures_dir` and `campod` -- one pod per run, so a flight with two instrumented pods runs it twice; emits `vibration-spectrogram-<pod>.{png,json}`. |
 | [`link-map.ipynb`](link-map.ipynb) | every link and positioning quality figure the vehicle and ground recorded, placed on the EKF track (`POS`) as switchable map layers: GPS fix/sats/HDop and `GPA` accuracy, the F9P's `UBX1` interference view, the ELRS receiver's uplink LQ / RSSI (radio 1) / SNR from `RAD`, the ELRS MAVLink channel's packet rates, the coordinator's wlan0 counters from collectd, and the ground backpack's packet counts. Says which link figures are not recorded at all. Presents, does not grade. Parameterized by `input_file` (the `.bin`); emits `derived/link-map-<log>.{html,png,json}`. |
-| [`power-sensors.ipynb`](power-sensors.ipynb) | what the pack delivered, from the PM02D (`BAT` 0), against the commanded throttle (`CTUN.ThO`, `RCOU`): current, voltage and power over the flight, energy and charge over the armed span, hover power, the battery's rest voltage and internal resistance from its sag under load, and power against throttle as a fitted power law; the FC's analog shunt (`BAT` 1) against the PM02D on 1 s means, with the `BATT2_AMP_PERVLT` it implies. ESC telemetry, which is not usable on this vehicle, is in an appendix only. Parameterized by `input_file` (the `.bin`); emits `derived/power-sensors-<log>.{json,png}`. Run by hand; not in the nightly set. |
+| [`power-sensors.ipynb`](power-sensors.ipynb) | what the pack delivered, from the PM02D (`BAT` 0), against the commanded throttle (`CTUN.ThO`, `RCOU`): current, voltage and power over the flight, energy and charge over the armed span, hover power, the battery's rest voltage and internal resistance from its sag under load, and power against throttle as a fitted power law; the FC's analog shunt (`BAT` 1) against the PM02D on 1 s means, with the `BATT2_AMP_PERVLT` it implies. ESC telemetry, which is not usable on this vehicle, is in an appendix only. Parameterized by `input_file` (the `.bin`) and `flight_dir`; emits `derived/power-sensors-<log>.{json,png}`. Run by the flight-analysis runner (below). |
 | [`wind-response.ipynb`](wind-response.ipynb) | how the vehicle held position against wind in airborne Loiter, along the control chain: the EKF against RTK GPS (position at the CG through `GPS1_POS`, velocity and its lag); the push it leaned against, from the lean-implied acceleration (`PSCN`/`PSCE` `AN`/`AE`) split into a steady part and gusts, against the velocity loop's integrator; the hold's position, velocity and altitude errors and each hands-off excursion with its time to peak and to recover; the velocity PID's terms; how closely lean, attitude and rate followed what was asked (lag and error per stage, rate error split at 5 Hz); throttle and each motor's command against the mixer's floor and ceiling, with the rate loop's `LIMIT` flag; and each stick input, with whether it pointed back toward the hold point. No wind speed: `EK3_DRAG_BCOEF` is 0, so the EKF estimates none. Parameterized by `input_file` (the `.bin`); emits `derived/wind-response-<log>.{json,png}`. Run by hand after the runner; not in the nightly set. |
 | [`vehicle-health.ipynb`](vehicle-health.ipynb) | every self-report on the vehicle for one flight, in one place: the FC's `PM`, `MCU`, `POWR`, `STAK`, `DSF`, per-port `UART`, per-channel `MAV`, `UBX1`/`UBX2`, `GRXH`/`GRXS`, `TSYN`, `ERR`/`EV`/`MSG`; and per machine session, collectd (CPU, memory, temperature, disk, interfaces, per-process), the throttle logger, and the journal lines that mention failure, restart, oom or throttling. No thresholds or verdicts -- it is the baseline later flights are compared against. Parameterized by `flight_dir`; emits `derived/vehicle-health.json` and figures. |
 | [`vehicle_health.py`](vehicle_health.py) | the readers both of those use: collectd CSVs, `journal.log`, `coord-throttle-log` lines, FC `TimeUS` -> UTC from `GPS`, counter-to-rate with reset handling, and `RAD` decoded per the ELRS receiver source. Tests: `python3 analysis/test_vehicle_health.py`. |
@@ -55,9 +55,10 @@ blob hash, so provenance follows the file, not the directory.
 
 | notebook | per | reads | writes |
 |---|---|---|---|
-| `flight-analysis.ipynb` | each `.bin` | the `.bin` | `flight-analysis-<stem>.{ipynb,pdf}`, `manifest.json`, `polisher.json` at the flight root |
-| `time-sync.ipynb` | the flight, first | every `.bin`, every `captures/<node>/<session>/`, `ground/` | `derived/time-sync.{ipynb,pdf,json}`, figures |
+| `time-sync.ipynb` | the flight, first | every `.bin`, every `captures/<node>/<session>/`, `ground/` | `derived/time-sync.{ipynb,pdf,json}`, `derived/time-sync-fc-map.csv`, figures |
+| `flight-analysis.ipynb` | each `.bin`, after time-sync | the `.bin`, the paired coordinator session's `vehicle.tlog`, `ground/*.tlog*`, `derived/time-sync.json` | `flight-analysis-<stem>.{ipynb,pdf}`, `manifest.json`, `flight-analysis-<stem>.polisher.json` at the flight root |
 | `link-map.ipynb` | each `.bin` | the `.bin`, `captures/coordinator/*/collectd/`, `ground/backpack-metrics-*.json` | `derived/link-map-<log>.{ipynb,pdf,html,png,json}` |
+| `power-sensors.ipynb` | each `.bin` | the `.bin` | `derived/power-sensors-<log>.{ipynb,pdf,json}`, figures |
 | `vehicle-health.ipynb` | the flight | every `.bin`, every `captures/<node>/<session>/` | `derived/vehicle-health.{ipynb,pdf,json}`, figures |
 | `vibration-spectrogram.ipynb` | each campod session with `accel-*.jsonl` | `captures/<pod>/<session>/`, the `.bin` | `derived/vibration-spectrogram-<pod>.{ipynb,pdf,json,png}` |
 | `image-sharpness-vs-motion.ipynb` | each campod session with stills | `captures/<pod>/<session>/`, the `.bin` | `derived/image-sharpness-vs-motion-<pod>.{ipynb,pdf,json,png}` |
@@ -72,21 +73,8 @@ Not per flight: the `vio-*` notebooks and `estimator-input-audit.ipynb` (VIO is 
 
 ### What it does
 
-- **Schedule:** `0 4 * * *` (04:00 UTC daily), `concurrencyPolicy: Forbid`. Namespace `flight-analysis`.
-- Clones the notebook's repo fresh, then for **every `.bin` under the NAS `flights` share**
-  (`raconteur.ad.local.symmatree.com:/volume2/datasets/flights`, mounted `/mnt/flights`) runs
-  `papermill` on `flight-analysis.ipynb` with `-p input_file <bin>`, then `nbconvert --to webpdf`.
-- Writes **alongside each `.bin`**:
-  ```
-  <flight-dir>/
-    <logname>.bin                          # source (read-only)
-    flight-analysis-<logname>.ipynb        # executed notebook  (spaces in stem -> dashes)
-    flight-analysis-<logname>.pdf          # rendered PDF (webpdf / headless Chromium)
-    polisher.json                          # per-dir provenance sidecar (RO-Crate-ish, #40)
-  ```
-- **Freshness / incremental:** a log is skipped if `polisher.json` already records both the current
-  notebook git SHA (`instrument.sha`) and the `.bin`'s sha256 (`object[0].sha256`). New logs always run;
-  a new notebook commit re-runs **all** logs on the next nightly. Force reprocess by deleting `polisher.json`.
+The order, the inputs and outputs of each notebook, provenance and freshness are
+[docs/flight-analysis-runner.md](../docs/flight-analysis-runner.md).
 
 ### Trigger a run (don't reinvent it locally)
 
