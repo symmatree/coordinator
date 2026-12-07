@@ -146,8 +146,8 @@ of the battery holder with the cables through its tunnel (`sensor-raft.md`).
 
 **Altitude (2026-12-07):** the rangefinder works (coordinator#884, first results there); RTK-fixed
 GPS tracks it within about 0.3 m and baro drifts by metres. `docs/flight-data-interpretation.md`,
-*Altitude*, holds the method and what to trust. coordinator#898 is moving the EKF's height source
-from baro to GPS, with Seth's criteria in its comments: routinely getting and holding RTK fixed,
+*Altitude*, holds the method and what to trust. The same issue carries moving the EKF's height
+source from baro to GPS, with Seth's criteria in its comments: routinely getting and holding RTK fixed,
 and/or relying on the rangefinder near the ground. The comparison script is in each flight's
 `scripts/rangefinder_alt.py`; the next pass belongs in a notebook.
 
