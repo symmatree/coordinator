@@ -86,9 +86,6 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 - **Not yet done:** a pod session with accel and no stills never gets `vibration-spectrogram`:
   `time-sync.ipynb` pairs a pod session to a `.bin` by its exposures (`pod_session_fc_log`), so a
   session with none is paired to nothing (campod-sw on 2026-12-06-four-no-cap).
-- **Not yet done:** `power-sensors.ipynb` joining the runner. The operator's rule: every
-  notebook that isn't flight-specific runs in the standard set (an autotune analysis, say, would
-  not); `power-sensors` is not flight-specific.
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
 Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
@@ -96,6 +93,8 @@ with the workflow's `flight` parameter (`docs/flight-analysis-runner.md`, "One f
 nightly, `0 4 * * *` UTC (11 pm Eastern), is the backstop. Runs share one lock, so two never
 write the same files at once; before the lock, on 2026-12-06, a manual job alongside the nightly
 left two `time-sync` notebooks empty and one output not matching its provenance.
+- **What is in the set:** the operator's rule is that every notebook that isn't flight-specific
+  runs in it (an autotune analysis, say, would not).
 - **Placement:** lancer, 6Gi request, 8Gi limit (tiles#1019). `vibration-spectrogram` peaks at
   5.67 GiB on a 20-minute log; at 4Gi it was killed, and with a 1Gi request it was scheduled onto
   a worker that then ran out of memory (tiles-wk-2, 2026-12-06).
