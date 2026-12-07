@@ -1,6 +1,6 @@
 """Score an OpenSfM reconstruction against the truth a render wrote.
 
-    python3 analysis/mapping_sim/score.py <render_dir> <reconstruction.json> [--json out.json]
+    python3 -m mapping.sim.score <render_dir> <reconstruction.json> [--json out.json]
 
 The reconstruction's world frame is not the scene's (OpenSfM works in a topocentric frame about
 its own reference point), so recovered camera centres are first fitted to the true ones by a
@@ -24,7 +24,7 @@ import pathlib
 import numpy as np
 import yaml
 
-from scene import Scene
+from mapping.sim.scene import Scene
 
 
 def rodrigues(r: np.ndarray) -> np.ndarray:

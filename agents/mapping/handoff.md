@@ -14,7 +14,7 @@ be re-learned by collision. It points at docs; it does not restate them.
 
 ## Read first
 
-**[`analysis/house-model-experiments.md`](../../analysis/house-model-experiments.md), all of it.**
+**[`mapping/house-model-experiments.md`](../../mapping/house-model-experiments.md), all of it.**
 It is the record of what is understood, and what is not, about how capture and processing work. It
 sets the scope of the exercise (its levels of success) and the method for the whole of it. This
 file does not summarize it.
@@ -35,10 +35,10 @@ file does not summarize it.
 
 DJI Mini 3 Pro imagery and logs (2026-02), the rekon10 campods, and synthetic captures. Each shows
 something different about the pipeline: its practical state today, and its theoretical limits.
-Synthetic captures and what they test are in
-[`analysis/mapping-sim-experiments.md`](../../analysis/mapping-sim-experiments.md), with the tool in
-[`analysis/mapping_sim/README.md`](../../analysis/mapping_sim/README.md) and the cluster workflow
-in tiles `tanka/environments/mapping-sim/README.md`.
+All three go through the same code, [`mapping/`](../../mapping/README.md); synthetic captures and
+what they test are in [`mapping/sim/experiments.md`](../../mapping/sim/experiments.md), with the
+renderer in [`mapping/sim/`](../../mapping/sim/README.md). The cluster workflows are tiles
+`tanka/environments/mapping/`.
 
 ## Reconstruction stacks other than ODM
 

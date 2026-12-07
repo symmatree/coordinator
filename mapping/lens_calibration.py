@@ -31,17 +31,18 @@ for a < 0 (-0.5 equisolid, -1 orthographic), over the angles the observations re
 
 from __future__ import annotations
 
+import json
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 import scipy.sparse as sp
 from scipy.spatial.transform import Rotation
 
-import opensfm_data as od
-from lens import KannalaBrandt
+from mapping import opensfm_data as od
+from mapping.lens import KannalaBrandt
 
 NAMED_SHAPES = {"rectilinear": 1.0, "stereographic": 0.5, "equidistant": 0.0, "equisolid": -0.5, "orthographic": -1.0}
 
@@ -93,10 +94,11 @@ def _camera_lens(c: dict) -> KannalaBrandt:
     )
 
 
-def load(opensfm: Path, exclude_shots: str = "", gate_px: float = 20.0, cameras: str = "",
+def load(opensfm: Path, exclude_shots: str = "", gate_px: float = 20.0, cameras: str = "", include_shots: str = "",
          max_points: int = 0, keep_beyond_deg: float = 45.0, seed: int = 0) -> Problem:
     """The largest reconstruction in `reconstruction.topocentric.json` and its observations.
 
+    - `include_shots`: a regex; only matching shots are kept (e.g. one part of a flight); "" keeps all.
     - `exclude_shots`: a regex; matching shots are left out (e.g. stills on the ground).
     - `cameras`: a regex on the camera labels to keep; "" keeps every camera present.
     - `gate_px`: an observation further than this from where the reconstruction projects its point
@@ -105,8 +107,6 @@ def load(opensfm: Path, exclude_shots: str = "", gate_px: float = 20.0, cameras:
       and a random sample of the rest, up to this many in all -- the edges are what a lens fit is
       short of, so they are never the ones sampled away.
     """
-    import json
-
     recs = json.loads((opensfm / "reconstruction.topocentric.json").read_text())
     rec = max(recs, key=lambda r: len(r["shots"]))
     names, T = od.read_tracks(opensfm / "tracks.csv")
@@ -119,7 +119,8 @@ def load(opensfm: Path, exclude_shots: str = "", gate_px: float = 20.0, cameras:
         label_of[c] = max(set(pre), key=pre.count) if pre else c
     keep_cam = [c for c in cam_ids if not cameras or re.search(cameras, label_of[c])]
     shots = sorted(n for n, s in rec["shots"].items()
-                   if s["camera"] in keep_cam and not (exclude_shots and re.search(exclude_shots, n)))
+                   if s["camera"] in keep_cam and not (include_shots and not re.search(include_shots, n))
+                   and not (exclude_shots and re.search(exclude_shots, n)))
     dropped = {"shots_in_reconstruction": len(rec["shots"]), "shots_kept": len(shots)}
 
     cam_index = {c: i for i, c in enumerate(keep_cam)}
@@ -220,11 +221,7 @@ class Layout:
     n_point: int
 
     @property
-    def intr(self) -> int:  # fx, fy, cx, cy per camera
-        return 0
-
-    @property
-    def k0(self) -> int:
+    def k0(self) -> int:  # fx, fy, cx, cy per camera come first
         return 4 * self.n_cam
 
     @property
@@ -311,7 +308,7 @@ def _sparsity(p: Problem, L: Layout, prior_rows: np.ndarray) -> sp.csr_matrix:
     rows = np.repeat(np.arange(n), C.shape[1])
     r_all = np.concatenate([2 * rows, 2 * rows + 1])
     c_all = np.concatenate([C.ravel(), C.ravel()])
-    pr_r = 2 * n + np.repeat(np.arange(3 * len(prior_rows)), 1)
+    pr_r = 2 * n + np.arange(3 * len(prior_rows))
     pr_c = (L.shot0 + 6 * np.repeat(prior_rows, 3) + 3 + np.tile(np.arange(3), len(prior_rows)))
     m = 2 * n + 3 * len(prior_rows)
     data = np.ones(len(r_all) + len(pr_r), dtype=np.int8)
@@ -334,6 +331,7 @@ def start_lenses(p: Problem, shape: str, n_k: int = 4) -> list[KannalaBrandt]:
 
 @dataclass
 class Fit:
+    problem: Problem  # what was fitted: the input less the observations rejected in the fit
     mode: str
     start: str
     n_k: int
@@ -342,49 +340,46 @@ class Fit:
     lenses: list[KannalaBrandt]
     residual_px: np.ndarray  # (N,) per-observation reprojection distance at the solution
     theta: np.ndarray  # (N,) off-axis angle at the solution
-    status: int
+    status: int  # 1 converged, 0 stopped at the iteration cap
     message: str
-    nfev: int
+    iterations: int
     seconds: float
-    jac: sp.csr_matrix | None
+    jac: sp.csr_matrix
     n_prior_rows: int
 
 
 def adjust(p: Problem, mode: str = "pooled", n_k: int = 4, start: str = "reconstruction",
-           reject_sigma: float = 5.0, max_nfev: int = 300, use_priors: bool = True,
-           lenses: list[KannalaBrandt] | None = None) -> Fit:
-    """Bundle adjustment; `mode` is "pooled" or "individual" distortion.
+           reject_sigma: float = 5.0, max_iter: int = 300, use_priors: bool = True) -> Fit:
+    """Bundle adjustment; `mode` is "pooled" or "individual" distortion. `p` is not changed.
 
     Plain least squares, then every observation further than `reject_sigma` robust sigmas from its
-    projection is dropped from `p` (counted in `p.dropped`) and the fit repeated from where it
-    stopped. A robust loss instead (Cauchy at a few px) all but stops the solver when it starts
-    tens of px out, as an equidistant start does at the frame edges."""
-    fit = _adjust_once(p, mode, n_k, start, max_nfev, use_priors, lenses)
-    sigma = float(np.median(fit.residual_px)) / 1.1774
-    bad = fit.residual_px > reject_sigma * sigma
-    p.dropped["observations_rejected_in_fit"] = p.dropped.get("observations_rejected_in_fit", 0) + int(bad.sum())
-    p.dropped["reject_threshold_px"] = reject_sigma * sigma
+    projection is left out and the fit repeated from where it stopped; the result's `problem` is
+    what was fitted, with the rejection counted in its `dropped`. A robust loss instead (Cauchy at a
+    few px) all but stops the solver when it starts tens of px out, as an equidistant start does at
+    the frame edges."""
+    first = _adjust_once(p, mode, n_k, start, max_iter, use_priors, start_lenses(p, start, n_k))
+    sigma = float(np.median(first.residual_px)) / 1.1774
+    bad = first.residual_px > reject_sigma * sigma
+    L = first.layout
+    sh = first.x[L.shot0:L.point0].reshape(-1, 6)
+    q = replace(p, rotvec=sh[:, :3].copy(), centre=sh[:, 3:].copy(), points=first.x[L.point0:].reshape(-1, 3).copy(),
+                obs_shot=p.obs_shot[~bad], obs_point=p.obs_point[~bad], obs_uv=p.obs_uv[~bad],
+                dropped={**p.dropped, "observations_rejected_in_fit": int(bad.sum()), "reject_threshold_px": reject_sigma * sigma})
     if not bad.any():
-        return fit
-    L = fit.layout
-    sh = fit.x[L.shot0:L.point0].reshape(-1, 6)
-    p.rotvec, p.centre = sh[:, :3].copy(), sh[:, 3:].copy()
-    p.points = fit.x[L.point0:].reshape(-1, 3).copy()
-    p.obs_shot, p.obs_point, p.obs_uv = p.obs_shot[~bad], p.obs_point[~bad], p.obs_uv[~bad]
-    return _adjust_once(p, mode, n_k, start, max_nfev, use_priors, fit.lenses)
+        return replace(first, problem=q)
+    return _adjust_once(q, mode, n_k, start, max_iter, use_priors, first.lenses)
 
 
-def _adjust_once(p: Problem, mode: str, n_k: int, start: str, max_nfev: int, use_priors: bool,
-                 lenses: list[KannalaBrandt] | None) -> Fit:
+def _adjust_once(p: Problem, mode: str, n_k: int, start: str, max_iter: int, use_priors: bool,
+                 lenses: list[KannalaBrandt]) -> Fit:
     assert mode in ("pooled", "individual"), mode
     L = Layout(len(p.cameras), n_k, mode == "pooled", len(p.shots), len(p.points))
-    lz0 = lenses if lenses is not None else start_lenses(p, start, n_k)
-    x0 = _pack(p, L, lz0)
+    x0 = _pack(p, L, lenses)
     prior_rows = np.flatnonzero(np.isfinite(p.prior_sd) & np.all(np.isfinite(p.prior), 1)) if use_priors \
         else np.zeros(0, dtype=np.int64)
     t0 = time.time()
     x, J, status, message, iters = _levenberg_marquardt(
-        lambda v: _residuals(v, p, L, prior_rows), x0, _sparsity(p, L, prior_rows), L, max_nfev)
+        lambda v: _residuals(v, p, L, prior_rows), x0, _sparsity(p, L, prior_rows), L, max_iter)
     secs = time.time() - t0
     n = len(p.obs_shot)
     res = _residuals(x, p, L, prior_rows)[:2 * n].reshape(-1, 2)
@@ -393,7 +388,7 @@ def _adjust_once(p: Problem, mode: str, n_k: int, start: str, max_nfev: int, use
     X = x[L.point0:].reshape(-1, 3)
     Rm = Rotation.from_rotvec(sh[:, :3]).as_matrix()[p.obs_shot]
     _, th = _project(lenses_out, p.shot_cam[p.obs_shot], Rm, sh[p.obs_shot, 3:], X[p.obs_point])
-    return Fit(mode, start, n_k, L, x, lenses_out, np.linalg.norm(res, axis=1), th, status,
+    return Fit(p, mode, start, n_k, L, x, lenses_out, np.linalg.norm(res, axis=1), th, status,
                message, iters, secs, J, 3 * len(prior_rows))
 
 
@@ -440,6 +435,8 @@ def _levenberg_marquardt(fun, x0: np.ndarray, sparsity: sp.csr_matrix, L: Layout
     rejected steps in a row. On the 2026-11-07 crash stills the cost settles in about 6 steps and
     then moves by parts in 1e6-1e8, alternately up and down, with lens steps of 1e-3 px: the
     forward-difference Jacobian's noise, not progress."""
+    # scipy's private finite-difference helpers (what least_squares uses for jac_sparsity): not a
+    # public interface, so a scipy upgrade in the notebook image can move them.
     from scipy.optimize._numdiff import approx_derivative, group_columns
 
     groups = group_columns(sparsity)
@@ -471,23 +468,18 @@ def _levenberg_marquardt(fun, x0: np.ndarray, sparsity: sp.csr_matrix, L: Layout
     return x, J, 0, f"stopped at {max_iter} iterations", max_iter
 
 
-def shot_centres(fit: Fit) -> np.ndarray:
-    L = fit.layout
-    return fit.x[L.shot0:L.point0].reshape(-1, 6)[:, 3:]
-
-
 # --- what the fit determined -------------------------------------------------------------------
 
 
-def lens_param_names(p: Problem, L: Layout) -> list[str]:
+def lens_param_names(fit: Fit) -> list[str]:
     names = []
-    for lab in p.labels:
+    for lab in fit.problem.labels:
         names += [f"{lab} fx", f"{lab} fy", f"{lab} cx", f"{lab} cy"]
-    if L.pooled:
-        names += [f"k{j + 1}" for j in range(L.n_k)]
+    if fit.layout.pooled:
+        names += [f"k{j + 1}" for j in range(fit.n_k)]
     else:
-        for lab in p.labels:
-            names += [f"{lab} k{j + 1}" for j in range(L.n_k)]
+        for lab in fit.problem.labels:
+            names += [f"{lab} k{j + 1}" for j in range(fit.n_k)]
     return names
 
 
@@ -533,13 +525,13 @@ class Determination:
     cov: np.ndarray  # pseudo-inverse over the determined subspace
 
 
-def determination(p: Problem, fit: Fit, rel_floor: float = 1e-8) -> Determination:
+def determination(fit: Fit, rel_floor: float = 1e-8) -> Determination:
     """Which lens directions the data pinned. Parameters are first scaled to unit diagonal so the
     eigenvalues compare like with like; a direction under `rel_floor` of the largest is
     undetermined, reported with its loadings, and every parameter it loads on (|loading| > 0.1)
     gets no standard deviation."""
     M = marginal_information(fit)
-    names = lens_param_names(p, fit.layout)
+    names = lens_param_names(fit)
     d = np.sqrt(np.maximum(np.diag(M), 1e-300))
     Ms = M / np.outer(d, d)
     w, V = np.linalg.eigh(Ms)
@@ -565,7 +557,7 @@ def radius_px(lens: KannalaBrandt, deg: np.ndarray) -> np.ndarray:
     return lens.fx * lens.theta_d(th)
 
 
-def radius_sd_px(p: Problem, fit: Fit, det: Determination, cam: int, deg: np.ndarray) -> np.ndarray:
+def radius_sd_px(fit: Fit, det: Determination, cam: int, deg: np.ndarray) -> np.ndarray:
     """Standard deviation of r(theta) for one camera, by first-order propagation through f and k.
     NaN where an undetermined direction loads on f or k of this camera."""
     L = fit.layout

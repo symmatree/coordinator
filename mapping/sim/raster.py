@@ -31,8 +31,8 @@ from __future__ import annotations
 import moderngl
 import numpy as np
 
-from lens import KannalaBrandt
-from scene import Box, Scene
+from mapping.lens import KannalaBrandt
+from mapping.sim.scene import Box, Scene
 
 MAX_OCTAVES = 16
 NEAR_M, FAR_M = 0.05, 40000.0

@@ -4,7 +4,7 @@ A render directory is an input to any number of downstream runs (ODM with differ
 OpenSfM directly, a rig model or not), so it carries its own record rather than relying on
 whichever run made it:
 
-- `manifest.json` -- the coordinator commit and whether the mapping_sim code or the config had
+- `manifest.json` -- the coordinator commit and whether the mapping code or the config had
   uncommitted changes, the command line, the config's repo path, contents and SHA-256, package
   versions, host, start and finish times, and the SHA-256 of every file written;
 - `README.md` -- the same for a person: what the rig, path and scene are, how to reproduce it,
@@ -26,7 +26,7 @@ import PIL
 import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-CODE_DIR = pathlib.Path(__file__).resolve().parent
+CODE_DIR = pathlib.Path(__file__).resolve().parents[1]  # mapping/: the render uses its shared lens code too
 
 
 def _git(*args: str) -> str:
@@ -53,7 +53,7 @@ def build(out: pathlib.Path, config_path: pathlib.Path, cfg: dict, truth: dict, 
     images = [n for n in truth["shots"]]
     first = truth["cameras"][next(iter(truth["cameras"]))]
     return {
-        "kind": "mapping_sim render",
+        "kind": "mapping sim render",
         "software": {
             "repo": _git("config", "--get", "remote.origin.url"),
             "commit": _git("rev-parse", "HEAD"),
@@ -87,15 +87,15 @@ def readme(m: dict) -> str:
     for s in solids:
         kinds[s["kind"]] = kinds.get(s["kind"], 0) + 1
     dirty = "none" if not sw["uncommitted_changes"] else "; ".join(sw["uncommitted_changes"])
-    return f"""# mapping_sim render
+    return f"""# mapping sim render
 
-A synthetic capture with a known answer, from coordinator `analysis/mapping_sim`. This directory
+A synthetic capture with a known answer, from coordinator `mapping/sim`. This directory
 is an input: downstream runs (ODM, OpenSfM, other settings) read it and write elsewhere.
 
 | | |
 |---|---|
 | config | `{m['config']['path']}` (sha256 `{m['config']['sha256'][:12]}`; full contents in `manifest.json` and `truth.json`) |
-| software | {sw['repo']} at `{sw['commit']}`; uncommitted changes in mapping_sim or the config: {dirty} |
+| software | {sw['repo']} at `{sw['commit']}`; uncommitted changes in mapping/ or the config: {dirty} |
 | command | `{' '.join(m['command'])}` |
 | rendered | {m['started_utc']} to {m['finished_utc']} ({m['render_s']} s) on {sw['host']} |
 | images | {m['images']['count']} at {m['images']['width']} x {m['images']['height']} (scale {m['images']['scale']}) |

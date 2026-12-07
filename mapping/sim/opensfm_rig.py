@@ -1,6 +1,6 @@
 """OpenSfM's rig model for a render: the cameras as one rigid assembly, triggered together.
 
-    python3 analysis/mapping_sim/opensfm_rig.py <render_dir> <opensfm_dir>
+    python3 -m mapping.sim.opensfm_rig <render_dir> <opensfm_dir>
 
 Writes `rig_cameras.json` (each camera's mount, from the config the render recorded in its
 manifest) and `rig_assignments.json` (one rig instance per capture, its images from `geo.txt`)
@@ -27,7 +27,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
-from rig import rig_from_config
+from mapping.sim.rig import rig_from_config
 
 
 def opensfm_camera_id(image: pathlib.Path) -> str:

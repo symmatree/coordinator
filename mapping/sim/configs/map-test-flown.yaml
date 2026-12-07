@@ -22,7 +22,7 @@ rig:
 # 22 m (Auto began from a Loiter hover) and climb to 30 m on the way to the first waypoint.
 trajectory:
   kind: flown
-  poses: analysis/mapping_sim/configs/flown/2026-10-30-auto.csv
+  poses: mapping/sim/configs/flown/2026-10-30-auto.csv
 
 priors:
   accuracy_m: [0.01, 0.01]

@@ -1,0 +1,27 @@
+# mapping/
+
+Building maps and models from what the cameras saw: campod flights, the earlier DJI imagery, and
+synthetic captures with a known answer ([`sim/`](sim/)). One body of code serves all three, so the
+sim exercises the same reconstruction and calibration code a flight does.
+
+**Read first:** [`house-model-experiments.md`](house-model-experiments.md) -- what is understood,
+and what is not, about the mechanisms of capture and processing, the levels of success that scope
+the work, and the method. [`sim/experiments.md`](sim/experiments.md) is the same for what synthetic
+captures show.
+
+| file | what |
+|---|---|
+| [`lens.py`](lens.py) | Kannala-Brandt fisheye, which is OpenCV's fisheye model and OpenSfM's `fisheye_opencv`, so recovered intrinsics compare directly with rendered or fitted ones. |
+| [`opensfm_data.py`](opensfm_data.py) | readers for what OpenSfM writes before reconstruction: features, matches, the binary `tracks.csv`, and pixel conversion. |
+| [`lens_calibration.py`](lens_calibration.py) | an OpenSfM reconstruction -> every camera's focal length, principal point and k1..k4, refitted with every pose and point by Levenberg-Marquardt with the points eliminated (Schur complement); distortion pooled or per camera. Reports what the data determined from the information matrix reduced to the lens, naming any direction it cannot see. |
+| [`lens-calibration.ipynb`](lens-calibration.ipynb) | that fit over every camera a reconstruction has, from more than one starting shape: where on each sensor and at what angle the observations lie and where they stop, residual by angle, r(theta) with its 2-sigma band and the span beyond the observations' reach shaded, the spread between starts, which lens directions the data determined, and the nearest shape on the equidistant-stereographic family. Parameterized by `opensfm_dir`; emits `lens-calibration.json` (including the fit in OpenSfM camera format) and figures into `lens-calibration/` beside it. |
+| [`flight_priors.py`](flight_priors.py) | a flight's campod stills -> ODM `geo.txt` and `priors.json`: each still placed between two of the FC's `CAM` rows (one per PPS edge) through the flight's `derived/time-sync-fc-map.csv`, the FC's own position and attitude at those edges interpolated to the exposure, and the camera's offset from the FC origin through that attitude. The camera offsets come from the rig model in `sim/configs/as-built.yaml`. |
+| [`test_mapping.py`](test_mapping.py) | tests for the lens model and the lens fit (a known lens recovered within its error bars; a direction the data cannot see reported as such), run by `test.sh`. |
+
+## Running
+
+Run from the repo root; the code is the `mapping` package (`python3 -m mapping.flight_priors ...`,
+`python3 -m mapping.sim.render ...`), and the notebooks import it the same way. ODM and anything
+of its size run on the cluster: the `tiles` `mapping` WorkflowTemplates
+(`tanka/environments/mapping/`), on lancer. On the NAS `datasets` share, renders and runs are kept
+under `mapping-sim/` as before; each run's `run.json` says what it was made from.

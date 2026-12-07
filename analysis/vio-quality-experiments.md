@@ -24,7 +24,7 @@ Two disciplines run throughout. **A single run rarely settles anything** — col
 indicators* and resist premature certainty; the theses here have already inverted more than once and will
 again. And **anchor to the real system** — a result whose input *and* expected output are both authored by
 us (synthetic / sim-only) tests our wiring, not the vehicle. *(Structure generalizes the house-experiments
-model, `analysis/house-model-experiments.md`, from a map to an estimator.)*
+model, `mapping/house-model-experiments.md`, from a map to an estimator.)*
 
 **Origin:** coordinator [#42](https://github.com/symmatree/coordinator/issues/42) (bench capture,
 vibration question), [#35](https://github.com/symmatree/coordinator/issues/35) (replay harness).
@@ -523,7 +523,7 @@ before any estimator sees it.*
 
 *The color stills are the mapping product (UC6), **not** the VINS input — the rectified 400p mono the
 features run on is not saved. But it's the same vehicle, camera, and vibration, and the analytic tools are
-shared with the house-model experiments doc (`analysis/house-model-experiments.md`: blur budget,
+shared with the house-model experiments doc (`mapping/house-model-experiments.md`: blur budget,
 rolling-shutter-vs-vibration-jello line-straightness, autofocus checks, `--cameras` calibration reuse).
 Different vehicle (hard-mount, no gimbal, OAK-D ≠ DJI) → different **answers**, same tools.*
 

@@ -1,7 +1,7 @@
 # Experiments: mapping from synthetic captures
 
 *What the mapping pipeline does with data whose answer is known. Open topics, each with what has
-been observed and what would decide it. Form follows `analysis/house-model-experiments.md`.*
+been observed and what would decide it. Form follows `mapping/house-model-experiments.md`.*
 
 ## The premise
 
@@ -14,7 +14,7 @@ while the vehicle is on the bench.
 
 The premise is itself a theory. It holds for a parameter only as far as the simulation models what
 that parameter interacts with. What the render does not model is listed in
-[`mapping_sim/README.md`](mapping_sim/README.md); today that is rolling shutter, motion blur,
+[`README.md`](README.md); today that is rolling shutter, motion blur,
 vibration, defocus, noise, exposure, lens shading and lighting. A result about, say, line spacing
 transfers to real flights only if none of those change the answer, and that is checked by
 comparing against a real flight once one exists, not assumed.
@@ -24,7 +24,7 @@ been repeated.
 
 ## Method
 
-- **The tool:** [`mapping_sim/`](mapping_sim/). A config names a scene, a rig, a path and the
+- **The tool:** this directory, `mapping/sim/`, on the shared code in `mapping/`. A config names a scene, a rig, a path and the
   priors. `render.py` writes the stills, `geo.txt` and `truth.json`, and `score.py` scores an
   OpenSfM `reconstruction.json` against the truth.
 - **A config is one experiment.** Varying a parameter is another config, not a feature of the
@@ -118,7 +118,7 @@ render gave them identical EXIF; since coordinator#714 each mount is its own mod
 
 ### 2a. Point error against sighting geometry
 
-[`mapping-sim-features.ipynb`](mapping-sim-features.ipynb) treats each track as a scene point and
+[`features.ipynb`](features.ipynb) treats each track as a scene point and
 measures, per reconstructed point, its error against the mean of its observations' true surface
 points, and three properties of its sightings: time from first to last, the largest angle
 between rays to the cameras that saw it, and median range. On both runs above, with points whose
@@ -171,7 +171,7 @@ only on what one run did, it says so.
 (`Datasets/odm-maps-bond_ave-2026-02-21-house-2/`). That run also used `--feature-quality ultra`
 and `min_num_features` 30000; those belong to the OpenSfM stage and are not tried here. The house
 runs once found `--auto-boundary` worse on every metric they scored
-([house-model-experiments.md](house-model-experiments.md)).
+([house-model-experiments.md](../house-model-experiments.md)).
 
 **Reusing one run's OpenSfM in another.** From the code, and what one attempt each showed:
 
@@ -249,7 +249,7 @@ and OpenSfM's run time per stage, since a rig model reduces the unknowns.
 **How the rig gets in.** ODM 3.6.2 has no option for a multi-camera rig (its `multi_camera` path
 is multispectral band alignment). Its OpenSfM reads `rig_cameras.json` and `rig_assignments.json`
 from the project if they are there, and ODM leaves them alone.
-[`opensfm_rig.py`](mapping_sim/opensfm_rig.py) writes them from a render, and the `tiles`
+[`opensfm_rig.py`](opensfm_rig.py) writes them from a render, and the `tiles`
 workflows' `rig=yes` places them before ODM runs. With them OpenSfM solves one pose per capture.
 It holds the mounts fixed while there are 10 captures or fewer; past that it adjusts them against
 the given values as priors (0.1 m, 0.1 rad). Each capture gets one GPS prior: the mean of its
@@ -420,6 +420,6 @@ The sim's lens has no distortion, so it tests less than a real lens would.
   `render_s`). On the Radeon it was about 0.3 s per image.
 - OpenSfM's `stats.rig_statistics` and `export_geocoords` failures with a rig (topic 4) are not
   reported upstream.
-- The match-depth section of `mapping-sim-features.ipynb` is on a local branch,
+- The match-depth section of the features notebook (then `analysis/mapping-sim-features.ipynb`) is on a local branch,
   `mapping-sim-match-depth`, not yet a PR.
 - EKF-covariance noise on the reported poses (topic 6) is not started.

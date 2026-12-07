@@ -12,7 +12,7 @@ a specific instance a claim rests on, owning its regime, real-side anchor, and s
 (`S#`)** are candidate probes (a backlog, uncommitted), and **evidence** is cited by ID (`E#` here or in
 `vio-quality-experiments.md`). A single run rarely settles a lemma — collect directional indicators — and anchor to the
 real system rather than self-certifying on synthetic input. Structure generalizes
-`analysis/house-model-experiments.md` from a map to a flight stack.
+`mapping/house-model-experiments.md` from a map to a flight stack.
 
 **Origin:** coordinator [#64](https://github.com/symmatree/coordinator/issues/64) (SITL bench),
 [#68](https://github.com/symmatree/coordinator/issues/68) (gate/GLITCH_RAD audit),
