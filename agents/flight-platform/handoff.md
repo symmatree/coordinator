@@ -41,7 +41,7 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-07)
+## Where things stand (2026-12-08)
 
 **The vehicle:** coordinator and four campods, cameras on all four (B0310s), campod-se the sync
 leader; no OAK; SH1106 off. The campod mounts were reprinted and all four are back; one ZIF
@@ -49,7 +49,9 @@ socket (campod-nw's) is suspect but its camera has probed on every boot since. T
 the open hardware problem (stress and wiggle on solder joints and ribbons), and whether an
 OAK flies again depends on them. The coordinator is on a new, larger card since 12-05 (the
 first reflashed card went read-only with 242 btrfs write I/O errors, not throttled; Seth threw
-it out). The flight ran the converge from `269e9e1`; every node now runs `179ee85` (12-07 bench).
+it out). The 12-06 flight ran the converge from `269e9e1`. The coordinator, se, ne and nw now run `cd51be6`
+(12-08 bench); campod-sw last converged at `179ee85` and the bench cycle leaves it out until its
+ribbon is reseated (coordinator#902) -- put it back in `CAMPODS` then.
 
 **First flight without a crash in a while:** `2026-12-05-rotation-canopy` (southern pair,
 fc-log-37; Seth's description of the regimes is its `NOTES.md`). Collected. campod-sw never
@@ -66,18 +68,33 @@ session, the PPS journal). ne and nw map to FC time; se and sw do not, because t
 `pps.log` was deleted on the device before collection (coordinator#889, fixed). Wind response
 is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
 
-**Bench `bench-20261207-clock-stamp` (12-07) failed at the ready wait**: all five nodes
-converged from `179ee85` (everything below) and rebooted, ne/nw/se were ready, and campod-sw's
-camera probed but delivered no frame in 900 s -- the four-no-cap symptom; Seth is reseating it.
-Every node now runs `179ee85`. The clock stamp's first check is the boot after this one.
+**Bench cycles since the flight:**
+- `bench-20261207-clock-stamp`: failed at the ready wait -- campod-sw's camera probed but sent no
+  frame in 900 s, the four-no-cap symptom.
+- `bench-20261207-no-sw` (without sw): passed. Every node still booted from systemd's built-in
+  epoch: PID 1 reads the saved clock before `/var` (its own subvolume) is mounted, so
+  coordinator#890/#891 never took effect; replaced by coordinator#906. Clients paired in one packet
+  with the leader's estimate right from the start.
+- `bench-20261208-leader-restart`: passed (23 min, deploy 12 of them). The leader restarted its
+  sync at its first frame (coordinator#907); its first sent estimate was within 10 us of its
+  measured interval; ne and nw paired in one packet and held within 57 us of se. It restarted a
+  second time on a 34 us wobble when chrony selected the PPS, because the trigger compared with
+  the programmed 1 s instead of the 999.978 ms the sensor reports -- coordinator#912. Its
+  leader's intervals were 1000.0 ms from the start, so the bad-start case #907 is for was not
+  exercised.
 
 **Landed for the payload since that flight** (the devices flew the converge from `269e9e1`):
 - coordinator#872: after a clock set, campod-camera counts settled from the restarted sync
   session.
-- coordinator#890, #891: `coord-clock-stamp.service` (roles/chrony) saves the synchronised time
-  once per boot, so the next boot starts from it instead of systemd's built-in epoch;
-  `docs/time-base.md`, "The clock at boot". The check is the boot after a converge: "System
-  time advanced to timestamp on /var/lib/systemd/timesync/clock" in the journal.
+- coordinator#890, #891, #906: `coord-clock-stamp.service` (roles/chrony) touches
+  `/etc/coord/clock-stamp` once per boot after chrony syncs, and `/usr/lib/clock-epoch` links to
+  it, so PID 1 starts the next boot from it instead of systemd's built-in epoch;
+  `docs/time-base.md`, "The clock at boot". The check is the second boot after a converge: "System
+  time advanced to timestamp on /usr/lib/clock-epoch" in the journal.
+- coordinator#907, #912: the sync leader restarts its sync session whenever its frame interval
+  comes back to the frame duration the camera reports (its start included), so the frame-period
+  estimate it sends clients is seeded from steady intervals (coordinator#880).
+- coordinator#902: the bench cycle runs without campod-sw.
 - coordinator#853: a dependency bump in oak-capture's Dockerfile (no OAK fitted).
 - FC: `RC10_OPTION` 16 (SC is Auto, coordinator#894) and the BATT2 fit to the PM02D
   (coordinator#883), applied 2026-12-07 with `coord fc-params push`; export coordinator#900.
@@ -100,11 +117,18 @@ Every node now runs `179ee85`. The clock stamp's first check is the boot after t
   down. The four-pod cycle passed on 12-06 (`bench-20261206-four-pods-2`).
 
 **Open, with an owner here:**
-- **coordinator#880: camera sync converges slowly from a cold start** with every clock locked
-  to microseconds and no chip write. Clients start ~100 ms off the leader and creep in over
-  minutes while correcting at every packet. Take it slowly: several source-reading conclusions
-  about it were stated and withdrawn on 12-06, and the issue lists them. Its next checks are
-  measurements, written up before any conclusion.
+- **coordinator#880 (slow camera-sync convergence): explained and fixed, close after the next
+  cycle** shows one leader restart and pairing in one packet. Measured on the issue: clients line
+  up on `leader frame + k * frameDuration`, the leader's estimate seeded from its first intervals
+  (918.6 and 974.9 ms on `bench-20261206-four-pods-2`) and averaged over up to 99 frames; a
+  client's true offset is `correction - k * (measured interval - sent estimate)`, matched to the
+  frames within microseconds. The bad-start case cannot be produced on demand.
+- **coordinator#889 (PPS journal lost before collection): close when the next cycle's bundles
+  show** "System time advanced to timestamp on /usr/lib/clock-epoch". That shows the mechanism
+  runs, not that the cleanup can no longer bite: it only runs at the store's 64M cap, and a
+  16-minute bench most likely never reaches a rotation (Seth's point, agreed).
+- coordinator#430 (coordinator-mavlink writes bad bytes into `vehicle.tlog`): next on the
+  device side; the coordinator reported `bad_data 5` on the bus on 12-07.
 - coordinator#863: fleet-control's top-level `ready` is the camera's only; read the pod's own
   `raw.ready`.
 - coordinator#857: a reboot to a pod that is not on the bus is dropped and reported as sent.
@@ -112,13 +136,19 @@ Every node now runs `179ee85`. The clock stamp's first check is the boot after t
   and #1017 swapped it by hand on 12-04).
 - coordinator#859: the ground collect cannot reach the mLRS tlogs (`mlrs/` on the share);
   copy by hand into `ground/` meanwhile.
-- coordinator#861: the chip came up 61 s ahead after a power-off; probably written from a
-  long-running FC's drifted UTC, not the backup cell. Seth: not worth chasing.
 - coordinator#824: a Radxa Zero 3W as a campod. blackfly is the bench unit, on Seth's desk:
   a Camera Module 3 (IMX708) is probed and the rkisp media graph is up; `v4l-utils` is
   installed by hand (not in the image yet); a raw stream started but no frame arrived in 30 s,
   and the driver logs `invalid GPIO` for a `reset` GPIO the overlay does not define. The
   overlay also has no focus-motor node.
+
+- Filed for someday (Seth's ideas, options not decided): coordinator#913, an integration test of
+  the payload stack (a test Zero, the bench stack, or a two-Zero-and-coordinator test stack with
+  his spare FC); coordinator#914, keeping the FC link up during a bench cycle (override only the
+  armed signal, or SITL).
+- With Seth: coordinator#511 (radio closed by default: the bus control exists, the closed
+  default and the dead-gadget-link case do not), and where coordinator#538's still-true camera
+  sync record belongs in docs.
 
 **Image changes collected, not yet built** (Seth: batch them, no rebuild each): `v4l-utils` in
 the blackfly image; a `dw9807` focus node in `rampod-imx708.dtso` if the CM3 autofocus module
@@ -261,7 +291,9 @@ as a reading, measure before concluding, and record the measurement on the issue
 - The chrony PPS-lock behaviour after a chip correction, found in chrony's source and fixed
   (coordinator#865).
 - The PPS journal lost before collection, traced on the devices and in systemd's source to the
-  boot clock, and fixed in the image's own terms (coordinator#889, #890, #891).
+  boot clock (coordinator#889; the fix that works is #906).
+- coordinator#880's slow sync convergence explained by measurement, packet by packet, on its own
+  flight, and fixed on the leader (#907, #912).
 - A wind-response notebook along the control chain (coordinator#895).
 - The lane's docs brought up to the tree (coordinator#813-#819), the ansible comments to what
   each role does (#819), and `bootstrap`/`no-scheduled-maintenance` retired into the image
