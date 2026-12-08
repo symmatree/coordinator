@@ -63,9 +63,10 @@ Read these in order at the start of a session. The first three are loaded alread
    tried first. Skim; open the entry for the part in hand.
 10. **`~/datasets/flights/rekon10/2026-11-07-crash/README.md`** -- the crash record, before
     any question about the motors or ESC.
-11. **Open issues of this role:** coordinator#674, coordinator#739, coordinator#740, and
-    coordinator#169 (the fore/aft split). Read body and comments before characterising any
-    of them.
+11. **Open issues of this role:** coordinator#884 (rangefinder, GPS and baro altitude, and the
+    EKF height source), coordinator#169 (the fore/aft split), coordinator#739, coordinator#740.
+    coordinator#674 (compass under flight current) closed 2026-12-08: the underslung battery
+    handles it. Read body and comments before characterising any of them.
 12. **`~/ardupilot`** for what a driver or default actually does. Behaviour claims come from
     the source, not the wiki.
 
