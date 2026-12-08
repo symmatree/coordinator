@@ -308,6 +308,72 @@ On the `-prune-min40-core` baseline; the runs are the `-mesh8m`, `-mesh16m`, `-d
 - [ ] An occlusion-tested view count per porch point, with the core mesh as the depth buffer.
 - [ ] Sections through the gazebo and chairs, to see whether those points are missing or present but scattered.
 
+### First campod reconstruction: 2026-12-06-four-no-cap (stepped rotation, then over the woods)
+
+A calibration flight, not a collection: hover at about 12 m over the walkway, a stepped yaw rotation
+(FC 369-442 s, frames 54-126), then a climb and excursion about 84 m out over the woods and back,
+very windy. Pods ne, nw, se (sw's camera timed out before takeoff). Runs on the datasets share under
+`mapping-sim/runs/`: `flight-2026-12-06-four-no-cap` (all 996 stills, CAM priors, ODM to the end of
+OpenSfM, unmasked, no rig -- each still's pose free); its review in `review/` (coordinator
+`mapping/reconstruction-review.ipynb`) and a lens fit on the rotation stills in
+`lens-calibration-rotation/`. Each was run once.
+
+**Observed:**
+
+- **One reconstruction of 993 of 996 stills**; the three left out are se's first stills of the climb.
+  OpenSfM's own fit to the priors: CE90 0.39 m, LE90 0.83 m. Mean track length per still 94 in the
+  rotation, 30 over the woods.
+- **Residual against angle off axis rises smoothly**, binned by the angle the observed pixel implies
+  through ODM's lens: median 1.9 px at the centre, 2.9 at 55-60 deg, 3.3 at 60-65, 5.0 at 65-70 (24k
+  observations), 99 observations past 70 deg. The frame's sides are at about 62 deg and its corners
+  about 72 deg. Binning by where the solved point projects instead shows a ~1000 px jump past 70 deg
+  that is badly placed points, not the lens.
+- **campod-se sees the vehicle**: a ribbon-cable loop and bracket at lower right and a shape at lower
+  left, 4.6% of the frame (`mapping/vehicle_mask.py`; mask on the share in
+  `mapping-sim/inputs/masks/2026-12-06-four-no-cap/`). ne and nw see nothing of it.
+- **Points that hold, and points that don't.** 6,741 of 1.18M points have an observation over 300 px.
+  Against the rest their consistent views span a median 0.96 deg of ray angle (2.37), a 0.18 m baseline
+  (0.62 m -- the pod spacing), with the same structure-tensor corner ratio (0.44) and less texture.
+  Across all points, an observation agrees to 2-5 px within about 6 deg of the view directions that
+  define its point and is over 100 px past about 11 deg. By eye on a sample (Seth): the badly placed
+  points that are not amorphous leaf litter sit on occlusion boundaries (a far surface's edge cut by a
+  nearer one, which looks the same from different angles while showing a different piece of the far
+  surface) or along long joins between planes, not on anchored corners.
+- **Stills over the woods hold on less**: median 2,744 consistent observations and 0.66 frame coverage,
+  against 10,306 and 0.94 in the rotation; same-capture ties 1,530 against 5,211.
+- **The rig is rigid to a few tenths of a degree in the rotation**: each pod pair's relative rotation
+  per capture is within a median 0.12-0.14 deg of its mean (max 1.7). The first five captures after
+  liftoff were 8 deg off and came back; read as fit error (Seth). Solved mount azimuths from the FC
+  body: ne 33.4, nw 336.5, se 151.6 deg (model 45, 315, 135); depressions 70.8, 70.5, 66.1 (model
+  69.5). A rotation common to all pods cannot be told from an FC yaw offset in this flight.
+- **Lens, rotation stills only** (`mapping/lens_calibration.py`, pooled, two starts agreeing): f
+  2029 px and shape 0.23 (equidistant 0, stereographic 0.5), against ODM's own 2105-2110 px -- about
+  3.6% in scale from 30 to 70 deg, unresolved. That fit's reach (p99 65-66 deg) was limited by its
+  20 px gate against ODM's lens and by how few observations exist out there.
+- **Body rate in the rotation's dwells** (FC IMU at about 25 Hz): yaw settled in about 0.5 s of the
+  stick, but roll and pitch from the wind kept the total rate over 2 deg/s for most of each dwell.
+
+**Current theories:**
+
+- **Most points are triangulated from views close in direction**, so their depth is weak, and far
+  views disagree either because they are wrong matches (litter, occlusion boundaries, long joins) or
+  because they are right matches against a wrong depth that OpenSfM then rejected. Re-triangulating
+  each point from all its observations would tell these apart; not run.
+- **Rolling shutter is in the residuals at these rates.** Readout is 68.1 ms; at the rotation's
+  median 4.7 deg/s that is about 11 px of shear across a frame, by arithmetic. coordinator#903 asks
+  whether ODM's correction handles it.
+
+**Next steps:**
+
+- [ ] The masked rotation-only run (`flight-2026-12-06-four-no-cap-rotation-under-10`: 165 stills under
+  10 deg/s from `mapping/select-stills.ipynb`) against the all-stills run.
+- [ ] The whole flight, masked, through to ODM's report (a map), after it.
+- [ ] The re-triangulation test above; layer 3 of the review (height above local ground, range, how
+  concentrated the observations are).
+- [ ] The lens fit re-gated against its own lens until its reach stops growing; refit without
+  position priors to test the 3.6% scale.
+- [ ] Fly `ardupilot/stepped-rotation.waypoints` for a calibration rotation without pilot input.
+
 ### Seasonal canopy leaf-in and collection viability
 
 **Confirmed:**
