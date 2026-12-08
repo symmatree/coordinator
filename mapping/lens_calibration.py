@@ -80,7 +80,7 @@ class Problem:
     dropped: dict = field(default_factory=dict)  # what `load` left out, counted
 
 
-def _camera_lens(c: dict) -> KannalaBrandt:
+def camera_lens(c: dict) -> KannalaBrandt:
     assert c["projection_type"] == "fisheye_opencv", c["projection_type"]
     w, h = int(c["width"]), int(c["height"])
     size = max(w, h)
@@ -112,7 +112,7 @@ def load(opensfm: Path, exclude_shots: str = "", gate_px: float = 20.0, cameras:
     names, T = od.read_tracks(opensfm / "tracks.csv")
 
     cam_ids = sorted(rec["cameras"])
-    lenses = {c: _camera_lens(rec["cameras"][c]) for c in cam_ids}
+    lenses = {c: camera_lens(rec["cameras"][c]) for c in cam_ids}
     label_of = {}
     for c in cam_ids:
         pre = [n.split("_")[0] for n, s in rec["shots"].items() if s["camera"] == c]
