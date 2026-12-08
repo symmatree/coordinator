@@ -16,13 +16,11 @@ For each still:
   converted to FRD); those are the model's values, not a measurement of where the optical centres
   sit, and `priors.json` says so.
 - **Accuracy:** the receiver's `GPA` HAcc / VAcc at the nearest row on `TimeUS`.
-- **Which stills:** every still of the named pods, or with `--fc-window` only those exposed inside
-  it, and with `--max-rate` only those whose body rate at exposure (the IMU's gyro magnitude,
-  interpolated; logged at about 25 Hz) is under the limit. `geo.txt` lists exactly the stills kept,
-  and the exclusions are counted in `priors.json`.
+- **Which stills:** every still of the named pods, or with `--stills` only those named in the file
+  (the choice is made elsewhere, e.g. `select-stills.ipynb`); `geo.txt` lists exactly the stills kept.
 
 usage, from the repo root: python3 -m mapping.flight_priors <flight dir> <out dir> [--pods ne,nw,se]
-    [--rig CONFIG] [--fc-bin NAME] [--map-from se=ne] [--fc-window 369-442] [--max-rate 10]
+    [--rig CONFIG] [--fc-bin NAME] [--map-from se=ne] [--stills FILE]
 
 Writes `geo.txt` (EPSG:4326; image lon lat alt, no angles, h v accuracy) and `priors.json` (per
 still: session, exposure wall and FC time, distance to the nearest paired PPS edge, the lever arm
@@ -115,24 +113,19 @@ def main() -> None:
     ap.add_argument("--fc-bin", default="", help="the FC log's file name; default the one .bin at the flight root or under fc/")
     ap.add_argument("--map-from", default="", help="pod=other,...: place a pod's stills through another pod's map, "
                     "for a pod the map has no edges for; recorded in priors.json")
-    ap.add_argument("--fc-window", default="", help="start-end, FC seconds: only stills exposed inside it")
-    ap.add_argument("--max-rate", type=float, default=0.0,
-                    help="deg/s: only stills whose body rate at exposure (IMU gyro magnitude) is under it; 0 for any")
+    ap.add_argument("--stills", type=Path, default=None,
+                    help="a file of still names, one per line: only these (a selection made elsewhere, e.g. select-stills.ipynb)")
     a = ap.parse_args()
     map_from = dict(kv.split("=") for kv in a.map_from.split(",") if kv)
-    window = tuple(map(float, a.fc_window.split("-"))) if a.fc_window else None
+    only = {s.strip() for s in a.stills.read_text().splitlines() if s.strip()} if a.stills else None
 
     D = a.flight
     bins = [Path(a.fc_bin)] if a.fc_bin else sorted(list(D.glob("*.bin")) + list((D / "fc").glob("*.bin")))
     assert len(bins) == 1, f"expected one FC log, found {[b.name for b in bins]}; name it with --fc-bin"
     fc_bin = bins[0] if bins[0].is_absolute() or bins[0].exists() else D / bins[0]
 
-    F, _, _ = parse_log(fc_bin, ["CAM", "GPA", "IMU"])
+    F, _, _ = parse_log(fc_bin, ["CAM", "GPA"])
     track = CamTrack(F["CAM"])
-    imu = F["IMU"]
-    imu = imu[imu.I == 0].sort_values("TimeUS")
-    imu_t = imu.TimeUS.to_numpy(float) / 1e6
-    imu_rate = np.degrees(np.linalg.norm(imu[["GyrX", "GyrY", "GyrZ"]].to_numpy(float), axis=1))
     gpa = F["GPA"]
     gpa = gpa[gpa.I == 0].sort_values("TimeUS")
     gpa_t = gpa.TimeUS.to_numpy(float) / 1e6
@@ -141,7 +134,7 @@ def main() -> None:
 
     pods = [p.strip() for p in a.pods.split(",") if p.strip()] or \
         sorted(d.name.split("-", 1)[1] for d in (D / "captures").glob("campod-*") if any(d.glob("*/*.jpg")))
-    lines, records, skipped, excluded = ["EPSG:4326"], [], {}, {}
+    lines, records, skipped = ["EPSG:4326"], [], {}
     for pod in pods:
         node = f"campod-{pod}"
         sessions = sorted(d for d in (D / "captures" / node).iterdir() if any(d.glob("*.jpg")))
@@ -154,15 +147,11 @@ def main() -> None:
         else:
             fmap = cj.load_fc_map(D / "derived", fc_bin.name, node, sess.name)
         for jpg in sorted(sess.glob("*.jpg")):
+            if only is not None and jpg.name not in only:
+                continue
             side = json.loads(jpg.with_suffix(".json").read_text())
             wall = side["exposure_wall_ns"] / 1e9
             t = float(fmap.to_fc(wall))
-            rate = float(np.interp(t, imu_t, imu_rate)) if np.isfinite(t) else float("nan")
-            reason = ("outside the window" if window and not (window[0] <= t < window[1]) else
-                      "over the rate limit" if a.max_rate and not rate < a.max_rate else None)
-            if reason:
-                excluded[reason] = excluded.get(reason, 0) + 1
-                continue
             pose = track.pose(t)
             if pose is None:
                 skipped[pod] = skipped.get(pod, 0) + 1
@@ -172,7 +161,7 @@ def main() -> None:
             h, v = acc_at(t)
             lines.append(f"{jpg.name} {lon:.9f} {lat:.9f} {alt:.3f} nan nan nan {h:g} {v:g}")
             records.append({"image": jpg.name, "session": sess.name, "exposure_wall_s": wall, "fc_s": t,
-                            "body_rate_deg_s": round(rate, 2), "fraction_of_edge_interval": round(float(w), 4),
+                            "fraction_of_edge_interval": round(float(w), 4),
                             "gap_to_pps_edge_s": float(fmap.gap_s(np.array([wall]))[0]),
                             "lever_ned_m": [round(float(x), 4) for x in lever_ned], "h_acc_m": float(h), "v_acc_m": float(v)})
 
@@ -185,11 +174,10 @@ def main() -> None:
                 "note": "camera offsets are the rig model's values, not a measurement of the optical centres"},
         "cameras_frd_m": {k: v.tolist() for k, v in cams.items()},
         "map_from": {f"campod-{k}": f"campod-{v}" for k, v in map_from.items()}, "pods": pods,
-        "selection": {"fc_window_s": window, "max_rate_deg_s": a.max_rate or None,
-                      "rate_source": "IMU instance 0 gyro magnitude, interpolated to the exposure", "excluded": excluded},
+        "stills_list": None if a.stills is None else {"file": str(a.stills), "sha256": sha256(a.stills), "names": len(only)},
         "skipped_outside_map_or_log": skipped, "stills": records,
     }, indent=1))
-    print(f"{len(records)} priors written, excluded {excluded}, skipped {skipped}")
+    print(f"{len(records)} priors written, skipped {skipped}")
 
 
 if __name__ == "__main__":
