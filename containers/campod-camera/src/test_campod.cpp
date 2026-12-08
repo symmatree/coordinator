@@ -70,28 +70,31 @@ int main() {
         CHECK(!r.next(0, 2));
     }
 
-    // The leader restarts at the first interval back at the pin, counting the camera's start
-    // as off: once at start-up, not again while steady, and again after an excursion.
-    // bench-20261206-four-pods-2's leader: 918.6 and 974.9 ms, then 1000 ms.
+    // The leader restarts at the first interval back at the reported frame duration, counting
+    // the camera's start as off: once at start-up, not again while steady, and again after an
+    // excursion. bench-20261206-four-pods-2's leader: 918.6 and 974.9 ms, then 1000 ms; an
+    // imx708 pinned at 1000000 us reports 999978.
     {
         campod::LeaderSteady s;
-        const std::optional<int64_t> pin = 1'000'000;
+        const std::optional<int64_t> dur = 999'978;
         int64_t t = 5'000'000'000;
-        CHECK(!s.frame(t, pin));                       // no interval yet
-        CHECK(!s.frame(t += 918'600'000, pin));        // short
-        CHECK(!s.frame(t += 974'900'000, pin));        // short
-        CHECK(s.frame(t += 999'978'000, pin));         // back at the pin: restart
-        CHECK(!s.frame(t += 1'000'020'000, pin));      // still steady: nothing
-        CHECK(!s.frame(t += 1'000'000'000, pin));
-        CHECK(!s.frame(t += 2'000'000'000, pin));      // a dropped frame
-        CHECK(s.frame(t += 1'000'000'000, pin));       // back: restart again
+        CHECK(!s.frame(t, dur));                       // no interval yet
+        CHECK(!s.frame(t += 918'600'000, dur));        // short
+        CHECK(!s.frame(t += 974'900'000, dur));        // short
+        CHECK(s.frame(t += 999'978'000, dur));         // back: restart
+        CHECK(!s.frame(t += 1'000'020'000, dur));      // still steady (+42 us): nothing
+        // bench-20261208-leader-restart: 999.944 ms when chrony selected the PPS, 34 us off
+        // the reported duration but 56 us off the programmed one. Steady: nothing.
+        CHECK(!s.frame(t += 999'944'000, dur));
+        CHECK(!s.frame(t += 2'000'000'000, dur));      // a dropped frame
+        CHECK(s.frame(t += 999'978'000, dur));         // back: restart again
         // 2026-12-07's leader: steady from the first interval, so one restart at frame 1.
         campod::LeaderSteady q;
         int64_t u = 0;
-        CHECK(!q.frame(u, pin));
-        CHECK(q.frame(u += 1'000'000'000, pin));
-        CHECK(!q.frame(u += 1'000'000'000, pin));
-        // No pin, nothing to compare against: never.
+        CHECK(!q.frame(u, dur));
+        CHECK(q.frame(u += 999'980'000, dur));
+        CHECK(!q.frame(u += 999'980'000, dur));
+        // No reported duration, nothing to compare against: never.
         campod::LeaderSteady n;
         CHECK(!n.frame(0, std::nullopt));
         CHECK(!n.frame(1'000'000'000, std::nullopt));

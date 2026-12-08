@@ -110,17 +110,21 @@ class SyncRestart {
 // reset()) re-seeds it from the pinned duration and the intervals after it. Restarting moves
 // none of the leader's frames: the server never adjusts its own timing.
 //
-// Interval from SensorTimestamp, in ns; "at the pinned period" is within libcamera's 50 us
-// floor (SyncSettle::kMinAdjustmentUs). A dropped frame is an interval that is not.
+// Interval from SensorTimestamp, in ns, against the FrameDuration the camera reports for that
+// frame (999978 us on an imx708 pinned at 1000000), within libcamera's 50 us floor
+// (SyncSettle::kMinAdjustmentUs). Against the programmed duration instead, 22 us of the floor
+// went on that difference and a 34 us wobble when chrony selected the PPS restarted the leader
+// a second time (bench-20261208-leader-restart). A dropped frame is an interval that is not.
 class LeaderSteady {
    public:
-    // One frame's SensorTimestamp; returns whether to restart the sync at this frame.
-    bool frame(int64_t sensor_ns, std::optional<int64_t> pinned_us) {
+    // One frame's SensorTimestamp and reported FrameDuration; returns whether to restart the
+    // sync at this frame.
+    bool frame(int64_t sensor_ns, std::optional<int64_t> duration_us) {
         const std::optional<int64_t> last = last_ns_;
         last_ns_ = sensor_ns;
-        if (!last || !pinned_us) return false;
+        if (!last || !duration_us) return false;
         const int64_t interval_us = (sensor_ns - *last) / 1000;
-        const bool steady = std::llabs(interval_us - *pinned_us) <= SyncSettle::kMinAdjustmentUs;
+        const bool steady = std::llabs(interval_us - *duration_us) <= SyncSettle::kMinAdjustmentUs;
         const bool restart = steady && !was_steady_;
         was_steady_ = steady;
         return restart;
