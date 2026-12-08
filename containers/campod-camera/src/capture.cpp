@@ -476,10 +476,11 @@ int main() {
                 if (sync_heard)
                     session.set_sync_settled(settle.frame(md.get(lc::controls::FrameDuration), pinned_us));
                 // The leader re-seeds the frame-period estimate it sends clients whenever its
-                // frames come back to the pinned period (campod::LeaderSteady, coordinator#880).
-                if (sync_mode == "server" && ts && leader_steady.frame(*ts, pinned_us)) {
+                // frame interval comes back to its reported duration (campod::LeaderSteady, coordinator#880).
+                if (sync_mode == "server" && ts &&
+                    leader_steady.frame(*ts, md.get(lc::controls::FrameDuration))) {
                     restart.steady();
-                    std::cout << "capture: frame interval back at the pinned period; restarting the sync session"
+                    std::cout << "capture: frame interval back at the reported frame duration; restarting the sync session"
                               << std::endl;
                 }
 
