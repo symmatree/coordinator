@@ -16,9 +16,11 @@ For each still:
   converted to FRD); those are the model's values, not a measurement of where the optical centres
   sit, and `priors.json` says so.
 - **Accuracy:** the receiver's `GPA` HAcc / VAcc at the nearest row on `TimeUS`.
+- **Which stills:** every still of the named pods, or with `--stills` only those named in the file
+  (the choice is made elsewhere, e.g. `select-stills.ipynb`); `geo.txt` lists exactly the stills kept.
 
 usage, from the repo root: python3 -m mapping.flight_priors <flight dir> <out dir> [--pods ne,nw,se]
-    [--rig CONFIG] [--fc-bin NAME] [--map-from se=ne]
+    [--rig CONFIG] [--fc-bin NAME] [--map-from se=ne] [--stills FILE]
 
 Writes `geo.txt` (EPSG:4326; image lon lat alt, no angles, h v accuracy) and `priors.json` (per
 still: session, exposure wall and FC time, distance to the nearest paired PPS edge, the lever arm
@@ -111,8 +113,11 @@ def main() -> None:
     ap.add_argument("--fc-bin", default="", help="the FC log's file name; default the one .bin at the flight root or under fc/")
     ap.add_argument("--map-from", default="", help="pod=other,...: place a pod's stills through another pod's map, "
                     "for a pod the map has no edges for; recorded in priors.json")
+    ap.add_argument("--stills", type=Path, default=None,
+                    help="a file of still names, one per line: only these (a selection made elsewhere, e.g. select-stills.ipynb)")
     a = ap.parse_args()
     map_from = dict(kv.split("=") for kv in a.map_from.split(",") if kv)
+    only = {s.strip() for s in a.stills.read_text().splitlines() if s.strip()} if a.stills else None
 
     D = a.flight
     bins = [Path(a.fc_bin)] if a.fc_bin else sorted(list(D.glob("*.bin")) + list((D / "fc").glob("*.bin")))
@@ -142,6 +147,8 @@ def main() -> None:
         else:
             fmap = cj.load_fc_map(D / "derived", fc_bin.name, node, sess.name)
         for jpg in sorted(sess.glob("*.jpg")):
+            if only is not None and jpg.name not in only:
+                continue
             side = json.loads(jpg.with_suffix(".json").read_text())
             wall = side["exposure_wall_ns"] / 1e9
             t = float(fmap.to_fc(wall))
@@ -166,7 +173,9 @@ def main() -> None:
         "rig": {"file": str(a.rig), "sha256": sha256(a.rig),
                 "note": "camera offsets are the rig model's values, not a measurement of the optical centres"},
         "cameras_frd_m": {k: v.tolist() for k, v in cams.items()},
-        "map_from": {f"campod-{k}": f"campod-{v}" for k, v in map_from.items()}, "pods": pods, "skipped_outside_map_or_log": skipped, "stills": records,
+        "map_from": {f"campod-{k}": f"campod-{v}" for k, v in map_from.items()}, "pods": pods,
+        "stills_list": None if a.stills is None else {"file": str(a.stills), "sha256": sha256(a.stills), "names": len(only)},
+        "skipped_outside_map_or_log": skipped, "stills": records,
     }, indent=1))
     print(f"{len(records)} priors written, skipped {skipped}")
 
