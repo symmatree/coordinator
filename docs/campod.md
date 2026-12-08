@@ -75,6 +75,31 @@ Modeled in fusion as `cp200-picam`. The same basic model can be used with differ
 mounting hole layouts if needed. `cp200-arducam-b0310` is an assembly showing the
 camera module mounted.
 
+
+v2: attempted unification. Single mount, zero "facing" away from camera so ribbon cables
+don't need to twist.
+
+v2 Good points
+
+* post-and-hole mounts for camera, with two printed locating pins and two holes for threaded inserts; spacing worked perfectly, pins fit nicely.
+* enough clearance to put cheese-attachment-bolts in, though a bit tight
+* fits radxa zero 3 (enough clearance for the bottom-side-mounted ribbon cable)
+* the one zero pin and two holes are correctly spaced.
+
+v2 issues:
+
+* TOO WEAK AS PRINTED. I laid the zero flat so "up" was away from the vehicle, and the side skirts just peeled off the campod unit with
+  very little urging. Has to be sideways so the layers go through the full campod-to-zero path, and the weak direction would be coming
+  apart laterally which has no reason to happen. Also slightly thicker side skirts.
+* 3mm is too thick for under the zero, we have 2.55mm of clear thread on my standoffs after passing through the board and a nut, so
+  reduce to 2.5mm for the boss
+* could use SLIGHTLY more standoff; keep the total boss height up to 3.2mm but with a 45-degree waist after the first 2.5mm,
+  and a countersink to hold the nut
+* Tedious that we can't pre-mount the camera and computer and then attach it, but teh 1/4-20 is buried so deep.
+* Would be nice if campods didn't have heatset inserts. Can't be through-bolts unless we get a different way to attach to cheese plate.
+
+v1 cam mount: separate components, just the wedge.
+
 - **Body:** a truncated wedge. The angled face is the camera support, rotated and tilted
   to the pod's facing.
 - **Facing:** pointed out at 45 degrees, and down so that nadir sits at the bottom edge of
@@ -85,17 +110,15 @@ camera module mounted.
 - **Position:** the camera support plane is centred over the outer hole of the pair, so
   the bolt is behind the camera.
 
-#### Zero mounts
 
-Essentially a Y with a bolthole in the center and each arm reaching to the the two end holes
+
+
+v1 zero mount: separate component, Essentially a Y with a bolthole in the center and each arm reaching to the the two end holes
 in the pi zero footprint. `zero-quarter-mount` in Fusion.
 
 * Original version in service on campods. Didn't fit the radxa zero due to lack of clearance
   for parts around the mounting holes - the "real" zeros have lower neighbors.
 * v2 adds a little step to give more clearance; untested as of 2026-11-25.
-* Planned (2026-12-02): a campod mount that holds the Zero, with the camera ribbon running
-  between fixed points on the mount rather than between separate components. The Zero is held
-  by the mounting holes the [header board](#header-board) covers.
 
 ### Electrical
 
