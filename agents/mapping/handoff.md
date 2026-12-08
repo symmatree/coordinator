@@ -53,6 +53,35 @@ work to do. The session's own notebook pod is on lancer too, so a heavy job comp
 memory. Ask Seth for the runs a
 piece of work needs, sized and sequenced against that.
 
+## Where the work stands (2026-12-08)
+
+What has been found is in the experiments doc, "First campod reconstruction". What is in flight:
+
+- **On lancer:** `flight-lmq4v` (namespace `mapping`), the masked rotation-only run into
+  `mapping-sim/runs/flight-2026-12-06-four-no-cap-rotation-under-10`. One run at a time: the
+  whole-flight masked run through to ODM's report goes in after it (`flight` template with
+  `stills` empty, `masks=inputs/masks/2026-12-06-four-no-cap`, `--end-with odm_report` in `odm-args`).
+- **coordinator#911 (draft):** `mapping/reconstruction-review.ipynb`, layers 1 and 2. Layer 3 and the
+  re-triangulation test go on that branch.
+- **Seth's next asks, in order given:** compare the two runs; the map from the whole flight; layer 3;
+  the extrinsics extraction as a notebook section (it was a one-off script); re-gate the lens fit.
+
+How the selection and masks work: a run takes a list of stills and a mask directory; the choosing is
+in `mapping/select-stills.ipynb` and `mapping/vehicle_mask.py`, not in the template (Seth: the run
+must not become a union of every selection rule used). Missions: `ardupilot/missions.md`.
+
+## How Seth wants the analysis framed
+
+- **Say what a comparison measures and what it cannot.** A residual is defined against a solution; an
+  "observation" is one feature in one still; a figure binned by a derived quantity (a projected angle)
+  can show artefacts of the binning.
+- **Results without a checked-in source** go in as "unconfirmed but possible, from ad hoc analysis";
+  anything meant as evidence is code in the repo run on the share.
+- **Trade-offs on more than one axis.** For a selection, say what each option keeps (coverage,
+  observations, ties), not one count, and do not ask for a number on one axis.
+- **Read the code or the docs before simulating**, and the repo's docs before calling a behaviour
+  news (the FC clock's rate is in `docs/flight-data-interpretation.md`).
+
 ## Real flights, and what to take from flight-analysis
 
 - **A still's time on the FC clock** comes from the flight's `derived/time-sync-fc-map.csv`, read
