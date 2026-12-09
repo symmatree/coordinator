@@ -271,17 +271,16 @@ def unpack_lenses(p: Problem, L: Layout, x: np.ndarray) -> list[KannalaBrandt]:
     return out
 
 
-def _residuals(x: np.ndarray, p: Problem, L: Layout, prior_rows: np.ndarray) -> np.ndarray:
-    cam = p.shot_cam[p.obs_shot]
+def pixel_residuals(x: np.ndarray, L: Layout, cam: np.ndarray, R_cw: np.ndarray, centre: np.ndarray,
+                    X: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    """Per observation (N, 2): projected minus observed pixels, with the intrinsics read from x's
+    lens block (fx, fy, cx, cy per camera, then k) for each observation's camera index `cam`."""
     fx = x[4 * cam]
     fy = x[4 * cam + 1]
     cx = x[4 * cam + 2]
     cy = x[4 * cam + 3]
     k = np.stack([x[L.k_index(cam, j)] for j in range(L.n_k)], 1)
-    sh = x[L.shot0:L.point0].reshape(-1, 6)
-    X = x[L.point0:].reshape(-1, 3)
-    R = Rotation.from_rotvec(sh[:, :3]).as_matrix()[p.obs_shot]  # one rotation per shot, then gathered
-    ray = np.einsum("nij,nj->ni", R, X[p.obs_point] - sh[p.obs_shot, 3:])
+    ray = np.einsum("nij,nj->ni", R_cw, X - centre)
     r = np.hypot(ray[:, 0], ray[:, 1])
     th = np.arctan2(r, ray[:, 2])
     t2 = th * th
@@ -291,8 +290,16 @@ def _residuals(x: np.ndarray, p: Problem, L: Layout, prior_rows: np.ndarray) -> 
     td = th * (1 + poly)
     s = np.where(r > 1e-12, td / np.maximum(r, 1e-12), 0.0)
     res = np.empty((len(th), 2))
-    res[:, 0] = fx * ray[:, 0] * s + cx - p.obs_uv[:, 0]
-    res[:, 1] = fy * ray[:, 1] * s + cy - p.obs_uv[:, 1]
+    res[:, 0] = fx * ray[:, 0] * s + cx - uv[:, 0]
+    res[:, 1] = fy * ray[:, 1] * s + cy - uv[:, 1]
+    return res
+
+
+def _residuals(x: np.ndarray, p: Problem, L: Layout, prior_rows: np.ndarray) -> np.ndarray:
+    sh = x[L.shot0:L.point0].reshape(-1, 6)
+    X = x[L.point0:].reshape(-1, 3)
+    R = Rotation.from_rotvec(sh[:, :3]).as_matrix()[p.obs_shot]  # one rotation per shot, then gathered
+    res = pixel_residuals(x, L, p.shot_cam[p.obs_shot], R, sh[p.obs_shot, 3:], X[p.obs_point], p.obs_uv)
     pr = (sh[prior_rows, 3:] - p.prior[prior_rows]) / p.prior_sd[prior_rows, None]
     return np.concatenate([res.ravel(), pr.ravel()])
 

@@ -160,6 +160,104 @@ def test_flight_prior_interpolates_between_edges_and_turns_the_lever() -> None:
     assert track.pose(9.0) is None and track.pose(16.0) is None
 
 
+def test_mount_angles_invert_mount_rotation() -> None:
+    from mapping.rig_calibration import mount_angles
+    from mapping.sim.rig import mount_rotation
+
+    for a, d, r in [(45, 69.5, 0), (315, 60, 3), (151, 66, -2.5), (200, 89, 1)]:
+        assert np.allclose(mount_angles(mount_rotation(a, d, r)), (a, d, r), atol=1e-6), (a, d, r)
+
+
+def _rig_problem(seed: int = 3, lateral_m: float = 0.0):
+    """A hover rotation: 24 captures stepping in yaw with a little roll and pitch, three pods at
+    as-built-like mounts, the FC's attitude off by 0.2 deg (roll, pitch) and 1 deg (yaw) and its
+    position by 2 cm at each capture, 0.5 px noise; the starting rig is 2 deg (about each optical axis)
+    and 2 cm out. `lateral_m` moves every other capture that far east, a lateral leg.
+    -> (RigProblem, truth: R_bc, t_b, and x at the true parameters)."""
+    from scipy.spatial.transform import Rotation
+
+    from mapping import rig_calibration as rc
+    from mapping.sim.rig import attitude_flu_enu, mount_rotation
+
+    rng = np.random.default_rng(seed)
+    lens = KannalaBrandt(4608, 2592, 2100.0, 2100.0, 2304.0, 1296.0, (0.02, -0.004, 0.0, 0.0))
+    true_m = [(33.5, 70.8, -3.8, (0.10, -0.05, -0.03)), (151.3, 66.1, 2.4, (-0.10, -0.05, -0.03)), (336.6, 70.5, -1.1, (0.10, 0.05, -0.03))]
+    R_bc = np.stack([mount_rotation(a, d, r) for a, d, r, _ in true_m])
+    t_b = np.array([t for *_, t in true_m])
+    pts = np.column_stack([rng.uniform(-30, 30, 3000), rng.uniform(-30, 30, 3000), rng.uniform(0, 2, 3000)])
+    caps = [(rng.normal(0, 2), rng.normal(0, 2), y) for y in range(0, 360, 15)]
+    shots, scap, scam, Rwb_fc, pwb_fc, Rwb_true, pwb_true = [], [], [], [], [], [], []
+    o_shot, o_pt, o_uv, errs = [], [], [], []
+    for ci, (ro, pi, ya) in enumerate(caps):
+        Rwb = attitude_flu_enu(ro, pi, ya)
+        pwb = np.array([lateral_m * (ci % 2), 0.0, 12.0]) + rng.normal(0, 0.1, 3)
+        err = Rotation.from_euler("xyz", rng.normal(0, [0.2, 0.2, 1.0]), degrees=True).as_matrix()
+        perr = rng.normal(0, 0.02, 3)  # one FC error per capture: the pods' stills share the EKF's solution
+        errs.append(err)
+        for k in range(3):
+            R_cw = (Rwb @ R_bc[k]).T
+            ray = (pts - (pwb + Rwb @ t_b[k])) @ R_cw.T
+            th = np.arctan2(np.hypot(ray[:, 0], ray[:, 1]), ray[:, 2])
+            uv = lens.project(ray)
+            ok = (th < np.radians(65)) & (uv[:, 0] > 0) & (uv[:, 0] < 4608) & (uv[:, 1] > 0) & (uv[:, 1] < 2592)
+            s = len(shots)
+            shots.append(f"campod-{'nsn'[k]}{'eew'[k]}_{ci:08d}_x.jpg"); scap.append(ci); scam.append(k)
+            Rwb_fc.append(Rwb @ err); Rwb_true.append(Rwb)
+            pwb_fc.append(pwb + perr); pwb_true.append(pwb)
+            o_shot += [s] * ok.sum(); o_pt += list(np.flatnonzero(ok)); o_uv.append(uv[ok] + rng.normal(0, 0.5, (ok.sum(), 2)))
+    o_shot, o_pt, o_uv = np.array(o_shot), np.array(o_pt), np.concatenate(o_uv)
+    seen = np.bincount(o_pt, minlength=len(pts)) >= 2
+    m = seen[o_pt]
+    new = np.cumsum(seen) - 1
+    S = len(shots)
+    base = lc.Problem(cameras=["ne", "se", "nw"], labels=["campod-ne", "campod-se", "campod-nw"], start=[lens] * 3,
+                      shots=shots, shot_cam=np.array(scam), rotvec=np.zeros((S, 3)), centre=np.zeros((S, 3)),
+                      prior=np.full((S, 3), np.nan), prior_sd=np.full(S, np.nan),
+                      points=pts[seen] + rng.normal(0, 0.05, (seen.sum(), 3)), point_ids=np.flatnonzero(seen),
+                      obs_shot=o_shot[m], obs_point=new[o_pt[m]], obs_uv=o_uv[m])
+    off = np.stack([Rotation.from_rotvec(np.radians(2) * R_bc[k][:, 2] @ R_bc[k]).as_matrix() for k in range(3)])
+    q = rc.RigProblem(base, np.array(scap), list(range(len(caps))), np.stack(Rwb_fc), np.stack(pwb_fc),
+                      R_bc @ off, t_b + [0.02, -0.02, 0.0])
+    # x at the truth, in the fit's layout (pooled k, n_k 4)
+    L = rc.RigLayout(3, 4, True, S, len(base.points), n_cap=len(caps))
+    x = np.zeros(L.size)
+    for c in range(3):
+        x[4 * c:4 * c + 4] = lens.fx, lens.fy, lens.cx, lens.cy
+    x[L.k0:L.k0 + 4] = lens.k
+    x[L.rig0:L.cap0] = np.hstack([[Rotation.from_matrix(q.R_bc0[k].T @ R_bc[k]).as_rotvec() for k in range(3)], t_b]).ravel()
+    first = [scap.index(c) for c in range(len(caps))]
+    d_rot = [Rotation.from_matrix(errs[c].T).as_rotvec() for c in range(len(caps))]
+    d_pos = [pwb_true[first[c]] - pwb_fc[first[c]] for c in range(len(caps))]
+    x[L.cap0:L.point0] = np.hstack([d_rot, d_pos]).ravel()
+    x[L.point0:] = pts[seen].ravel()
+    return q, {"R_bc": R_bc, "t_b": t_b, "x": x, "layout": L}
+
+
+def test_rig_calibration_recovers_known_mounts() -> None:
+    """With a 10 m lateral leg the fit must come back to every mount within 0.2 deg and the
+    horizontal lever arms within 1 cm, from a rig started 2 deg and 2 cm out (it gives about 0.05
+    deg and 1 mm). Without one -- a pure hover -- the pods' mounts relative to each other and the
+    lever arms are as good, but a rotation of all of them about the vertical is weakly held: it
+    trades against a rotation of the whole scene, which only the cameras' positions pin, and those
+    span little more than the rig (0.74 deg off on this seed)."""
+    from scipy.spatial.transform import Rotation
+
+    from mapping import rig_calibration as rc
+
+    for lateral, max_mount in ((10.0, 0.2), (0.0, None)):
+        q, truth = _rig_problem(lateral_m=lateral)
+        fit = rc.adjust(q)
+        R, Rt = fit.R_bc, truth["R_bc"]
+        for k in range(3):
+            rel = np.degrees(Rotation.from_matrix((R[0].T @ R[k]).T @ (Rt[0].T @ Rt[k])).magnitude())
+            assert rel < 0.05, (lateral, k, rel)
+            assert np.all(np.abs(fit.t_b[k, :2] - truth["t_b"][k, :2]) < 0.01), (lateral, k, fit.t_b[k], truth["t_b"][k])
+            if max_mount is not None:
+                ang = np.degrees(Rotation.from_matrix(R[k].T @ Rt[k]).magnitude())
+                assert ang < max_mount, (lateral, k, ang)
+        assert np.median(fit.residual_px) < 1.0, np.median(fit.residual_px)
+
+
 def main() -> None:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
