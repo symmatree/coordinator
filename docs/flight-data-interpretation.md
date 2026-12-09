@@ -250,8 +250,15 @@ not observable from the vehicle.
 
 ### Aligning two campods' frames
 
-A campod sidecar carries the shutter instant twice, in two clocks, and the choice matters
-because only one of them is comparable between pods:
+**Use the flight's shared clock map; do not align frames by hand.** `time-sync.ipynb` puts every
+machine's time on FC time through the PPS edges ("Getting to FC time", above) and writes
+`derived/time-sync-fc-map.csv`; `clock_join.load_fc_map` reads it, and two pods' frames are aligned
+by taking each to FC time. How closely the cameras paired is in `derived/time-sync.json`
+(`pod_pairs`, `camera_sync`). Reading sidecars or the sync's own log by hand is for validating or
+troubleshooting that map, not for producing an alignment.
+
+The map is built from the shutter instant, which a campod sidecar carries twice, in two clocks;
+only one of them is comparable between pods:
 
 | field | clock | use |
 |---|---|---|
@@ -260,11 +267,24 @@ because only one of them is comparable between pods:
 | `clk` = `boot_ns`/`mono_ns`/`wall_ns` | all three, sampled back to back | the device's own boot->wall conversion for that frame. Cross-checks the field above, and stands in if a device's libcamera predates it. Same keys as the accel reader's `t:"clk"` records |
 | `wall_clock_utc`, `monotonic_ns` | post-capture | when the loop stamped and finished the frame, NOT the shutter -- see below. Median 578 ms after exposure on campod-sw |
 
-So the acceptance test for camera sync is a subtraction between two pods' matched
-`frame_wall_clock_ns`, done off the device. Both pods' realtime clocks are chrony-disciplined
-off the same PPS edge, measured at ~12 us apart, so the comparison is meaningful at that
-scale. `SyncTimer` is not that number: on the server it is 0 by definition, and on the client
-it is how early it crossed its predicted ready time.
+Both pods' realtime clocks are chrony-disciplined off the same PPS edge, measured at ~12 us apart,
+so a comparison of matched `frame_wall_clock_ns` is meaningful at that scale. libcamera's
+SyncReady and SyncTimer are a countdown to a shared start frame, not a measure of alignment, and
+are not recorded (coordinator#869).
+
+**Troubleshooting from the sync's own log.** The camera runs with `LIBCAMERA_LOG_LEVELS=RPiSync:DEBUG`
+(`stacks/campod/campod-camera.container`), so each pod's `journal.log` holds the sync's record of
+every packet. The leader logs `Send packet` with `frameDuration`, its running estimate of its own
+frame period, and `wallClockFrameTimestamp` with its measured interval in parentheses. A client logs
+`Received packet` with `serverFrameTimestamp`, `clientFrameTimestamp`,
+`clientFrameTimestampNearest` (with `k`, the whole periods it stepped back) and `correction`.
+
+A client lines up on the leader's frame plus `k` times the sent estimate, so its logged `correction`
+is its offset from that point, not from the leader's frame. Its true offset is
+`correction - k * (measured interval - sent estimate)`. On 2026-12-05-rotation-canopy and
+`bench-20261206-four-pods-2` that matched the frames to within tens of microseconds, while the
+logged correction alone was off by the leader's estimate error, up to 80 ms (coordinator#880).
+`*** Sync achieved!` is the SyncReady countdown reaching its frame, not alignment.
 
 ### Stills are stamped after they are compressed
 
