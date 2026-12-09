@@ -146,9 +146,11 @@ is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
   the payload stack (a test Zero, the bench stack, or a two-Zero-and-coordinator test stack with
   his spare FC); coordinator#914, keeping the FC link up during a bench cycle (override only the
   armed signal, or SITL).
-- With Seth: coordinator#511 (radio closed by default: the bus control exists, the closed
-  default and the dead-gadget-link case do not), and where coordinator#538's still-true camera
-  sync record belongs in docs.
+- coordinator#919: close a campod's radio by default, never from the flashed image (a pod whose
+  gadget path is not up is then unreachable short of a reflash or a dismount for serial), only
+  once the gadget path is established; Seth wants a cold start and close-then-open rounds first.
+  The bus control is built (#511, closed).
+- With Seth: where coordinator#538's still-true camera sync record belongs in docs.
 
 **Image changes collected, not yet built** (Seth: batch them, no rebuild each): `v4l-utils` in
 the blackfly image; a `dw9807` focus node in `rampod-imx708.dtso` if the CM3 autofocus module
