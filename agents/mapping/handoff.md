@@ -30,6 +30,17 @@ file does not summarize it.
   [`docs/flight-data-layout.md`](../../docs/flight-data-layout.md)), DJI imagesets under
   `imagesets/bond_ave/`, map runs under `mapping-sim/runs/`. A run is cited where it is evidence for
   or against a theory in the experiments doc, not listed for its own sake.
+- ODM runs start from the settled settings (tiles `tanka/environments/mapping/README.md`, "Settled
+  ODM settings"), read from the experiments docs, never from ODM's defaults or first principles.
+  Presets may differ later; none starts over.
+
+## Results on earlier settings
+
+The sim runs that `mapping/sim/experiments.md` cites were run before those settings, mostly on
+ODM's defaults; each one's `README.md` on the share says which. Uncited sim runs were deleted
+(2026-12-10). Consider replicating the cited ones on the settled settings. Seth expects that
+changing settings or tools will come to mean reprocessing much of what is on the share, more or
+less automatically; that is not designed yet.
 
 ## Three sources of imagery
 
