@@ -9,7 +9,7 @@
 # Carries ansible-core because the workflow step runs in this image. It does not carry the
 # playbooks: the step fetches the published artifact at run time.
 
-FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS build
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
 WORKDIR /app
 COPY containers/fleet-control/package.json containers/fleet-control/package-lock.json ./
 RUN npm ci
@@ -17,7 +17,7 @@ COPY containers/fleet-control/tsconfig.json ./
 COPY containers/fleet-control/src ./src
 RUN npm run build && npm prune --omit=dev
 
-FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 ENV NODE_ENV=production
 WORKDIR /app
 
@@ -37,7 +37,7 @@ ENV PATH="/opt/ansible/bin:${PATH}"
 # the pod's ServiceAccount, which can read pods and exec in `mavproxy` and `ntrip` and nothing
 # else (tiles#793). Pinned and checksummed -- it is fetched from the network at build time.
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-ARG KUBECTL_VERSION=v1.37.3
+ARG KUBECTL_VERSION=v1.37.4
 RUN set -eux; \
       arch="$(dpkg --print-architecture)"; \
       curl -fsSLo /usr/local/bin/kubectl \
