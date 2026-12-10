@@ -95,7 +95,7 @@ The payload's 5 V distribution, today the UBEC's Wago bus ([central-hub.md, *5V 
 distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board.
 
 - **Input:** the existing XT30 from the Castle UBEC, soldered through-hole to the board's power
-  section, with a TVS diode (5 V standoff) and a bulk capacitor at the input for transients. The
+  section, with a TVS diode (6 V standoff, above the BEC's 5.25 V default) and a bulk capacitor at the input for transients. The
   bus copper is sized for the UBEC's 9 A continuous.
 - **Fuse:** one for the whole bus, 10-12 A, soldered to the board with no clip or holder, so
   vibration cannot unseat it.

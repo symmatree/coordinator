@@ -2826,7 +2826,7 @@
     (property "Reference" "D1" (id 0) (at 167.64 38.1 0)
       (effects (font (size 1.27 1.27)))
     )
-    (property "Value" "SMBJ5.0CA" (id 1) (at 167.64 43.18 0)
+    (property "Value" "SMBJ6.0CA" (id 1) (at 167.64 43.18 0)
       (effects (font (size 1.27 1.27)))
     )
     (property "Footprint" "Diode_SMD:D_SMB" (id 2) (at 167.64 40.64 0)
@@ -4220,7 +4220,7 @@
       (reference "F1") (unit 1) (value "10A slow (0452010.MRL)") (footprint "Fuse:Fuse_Littelfuse-NANO2-451_453")
     )
     (path "/f003a642-154f-442f-abaa-a36e95ab1f3f"
-      (reference "D1") (unit 1) (value "SMBJ5.0CA") (footprint "Diode_SMD:D_SMB")
+      (reference "D1") (unit 1) (value "SMBJ6.0CA") (footprint "Diode_SMD:D_SMB")
     )
     (path "/317f6b75-36e0-42b4-982d-9885433b1c21"
       (reference "C1") (unit 1) (value "1u") (footprint "Capacitor_SMD:C_0805_2012Metric")

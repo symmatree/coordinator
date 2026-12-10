@@ -34,7 +34,7 @@ settled choice.
 | ref | part | role |
 |---|---|---|
 | F1 | Littelfuse NANO2 0452010.MRL, 10 A slow-blow | the one bus fuse, soldered; the 452 series' recommended pads match the 451/453 footprint |
-| D1 | SMBJ5.0CA | input TVS |
+| D1 | SMBJ6.0CA | input TVS; 6.0 V standoff, above the Castle BEC's 5.25 V default output |
 | R1, U1 | 2 mOhm 3 W 2512 (Bourns CRE2512-FZ-R002E-3), INA219 (SOIC-8) at 0x40 on I2C1 | input power monitor, sharing the bus with the display; bus voltage is read on IN- |
 | Q1, R2, R3, C3, C4 | SQD40031EL P-FET (DPAK), 1M / 10k, 47 nF, 470 uF 10 V (Rubycon 10TZV470M8X10.5) | soft start: the gate-drain capacitor sets the turn-on slew (about 1 ms with these values) into the bulk capacitor. 5.2 mOhm max at -4.5 V gate, about 0.75 W at a full 12 A |
 | U2, Q2, C5 | LM74700 (SOT-23-6) with IRLML0030 (SOT-23), 0.1 uF VCAP | ideal diode on the Coordinator's 5 V; FET source on the bus, drain to the Pi, per the LM74700 datasheet, which recommends a FET gate rating of at least 15 V (the IRLML0030's is 20 V) |

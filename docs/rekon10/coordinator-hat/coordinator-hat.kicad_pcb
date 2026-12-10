@@ -15963,7 +15963,7 @@
 				)
 			)
 		)
-		(property "Value" "SMBJ5.0CA"
+		(property "Value" "SMBJ6.0CA"
 			(at 0 3.1 0)
 			(layer "F.Fab")
 			(uuid "94de584b-75c8-4cc6-9254-f17c264829da")

@@ -19,7 +19,7 @@ part("J1", "Connector_Generic", "Conn_01x02", "XT30 pigtail (5V in)",
      "Connector_Wire:SolderWire-1.5sqmm_1x02_P6mm_D1.7mm_OD3mm", {"1": "VIN_RAW", "2": GND})
 part("F1", "Device", "Fuse", "10A slow (0452010.MRL)",
      "Fuse:Fuse_Littelfuse-NANO2-451_453", {"1": "VIN_RAW", "2": "VIN_FUSED"})
-part("D1", "Device", "D_TVS", "SMBJ5.0CA",
+part("D1", "Device", "D_TVS", "SMBJ6.0CA",
      "Diode_SMD:D_SMB", {"1": "VIN_FUSED", "2": GND})
 part("C1", "Device", "C", "1u",
      "Capacitor_SMD:C_0805_2012Metric", {"1": "VIN_FUSED", "2": GND})
