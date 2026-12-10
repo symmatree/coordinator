@@ -95,7 +95,7 @@ The payload's 5 V distribution, today the UBEC's Wago bus ([central-hub.md, *5V 
 distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board.
 
 - **Input:** the existing XT30 from the Castle UBEC, soldered through-hole to the board's power
-  section, with a TVS diode (5 V standoff) and a bulk capacitor at the input for transients. The
+  section, with a TVS diode (6 V standoff, above the BEC's 5.25 V default) and a bulk capacitor at the input for transients. The
   bus copper is sized for the UBEC's 9 A continuous.
 - **Fuse:** one for the whole bus, 10-12 A, soldered to the board with no clip or holder, so
   vibration cannot unseat it.
@@ -105,13 +105,13 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
   the board's own boundary, since the same board is planned for the rover, whose power setup may
   differ; on the bench here it is a barrel jack into a mains adapter that is already live. It
   carries the whole bus current.
-- **Outputs:** every off-board PPS leg is a 3-circuit Molex Micro-Fit 3.0 carrying 5 V, GND and
-  PPS, so each also has power available: 12, one per PPS consumer in the table above other than
-  the LED and the Coordinator's own input. The FC's PPS leg rides the FC link instead, so one of
-  the 12 is spare. A 43650
-  header on the board; a 43645 housing and 43030 crimp terminals on the cable. Molex rates the
-  43030 terminal at 8.5 A per contact and the 43650 header at 5 A or 8 A depending on the agency
-  ([datasheet 987650-5984](https://www.molex.com/content/dam/molex/molex-dot-com/en_us/pdf/datasheets/987650-5984.pdf)).
+- **Outputs:** every off-board PPS leg is a 3-pin JST XA carrying 5 V, GND and PPS, so each also
+  has power available: 12, one per PPS consumer in the table above other than the LED and the
+  Coordinator's own input. The FC's PPS leg rides the FC link instead, so one of the 12 is spare.
+  A B03B-XASK-1 header on the board; an XAP-03V-1 housing and SXA-001T-P0.6 contacts on the cable,
+  the contacts the rest of the vehicle's XA cables use. JST rates XA at 3 A per contact, above
+  any leg's load (Seth chose it over Molex Micro-Fit 3.0, 2026-12-10, for size and cost; a load
+  that needs more can use two pins).
   At a campod, the header board takes 5 V to pins 2 and 4, GND to a ground pin and PPS to pin 37
   (GPIO26). The USB data for the gadget network runs separately, on the Adafruit DIY USB ribbon
   parts.
@@ -120,13 +120,13 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
   back into the bus. Each campod has its own at the Zero end, on its header board.
 - **Power monitor:** voltage and current on the input feed, an INA219 on I2C1 read by the
   Coordinator.
-- **Other loads:** three 2-pin Micro-Fit 3.0 outputs (5 V, GND) for whatever else needs power,
+- **Other loads:** three 2-pin JST XA outputs (5 V, GND) for whatever else needs power,
   so no load is a solder joint on the board.
 
 ## Connectors
 
 - Board-mounted connectors throughout, in place of pigtails.
-- PPS legs ride the Micro-Fit outputs (*Power*). The no-retention JST stays inline in the
+- PPS legs ride the XA power outputs (*Power*). The no-retention JST stays inline in the
   cable as a breakaway.
 - Where the connectors sit on the board is Seth's layout.
 - FC link: a 5-pin JST XA carrying TX, RX, the FC's PPS leg, ground and a spare GPIO for an

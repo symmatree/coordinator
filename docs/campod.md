@@ -209,7 +209,7 @@ A small board over the Zero's 40-pin, connecting header pins to ports; designed,
 KiCad project is [rekon10/campod-header/](rekon10/campod-header/README.md). The
 [Coordinator HAT](rekon10/coordinator-hat.md) is the Coordinator's counterpart.
 
-- **In:** a right-angle 3-pin Micro-Fit from the Coordinator HAT carrying 5 V, GND and PPS. PPS
+- **In:** a side-entry 3-pin JST XA from the Coordinator HAT carrying 5 V, GND and PPS. PPS
   goes to pin 37 (GPIO26) with no capacitor on it; the 1k is at the HAT end.
 - **5 V** goes to pins 2 and 4 through an ideal diode (LM74700 with an IRLML0030), so the Zero's
   gadget USB, or a supply on its micro-USB, cannot drive current back up the cable. A 22 uF bulk
@@ -222,7 +222,7 @@ KiCad project is [rekon10/campod-header/](rekon10/campod-header/README.md). The
 - **Serial console:** no port. The header pins are left proud through the board, and a 3-pin
   Dupont clips onto 6, 8 and 10.
 
-It runs the Zero's full length and 20 mm of its 30 mm depth from the header edge toward the
+It runs the Zero's full length and 21 mm of its 30 mm depth from the header edge toward the
 ports, with the connectors along that edge. It covers the two mounting holes on the header edge,
 so it is held at two points rather than resonating off one standoff. Through-hole on the 2.54 mm grid, soldered directly onto the
 male headers already on the Zeros.

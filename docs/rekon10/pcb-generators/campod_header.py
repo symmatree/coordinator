@@ -7,9 +7,9 @@ def part(ref, lib, sym, value, fp, pins, dnp=False):
 
 
 GND, V3 = "GND", "+3V3"
-# In: 5 V, GND, PPS on a right-angle 3-pin Micro-Fit from the Coordinator HAT.
-part("J1", "Connector_Generic", "Conn_01x03", "5V, GND, PPS (Micro-Fit R/A)",
-     "Connector_Molex:Molex_Micro-Fit_3.0_43650-0300_1x03_P3.00mm_Horizontal",
+# In: 5 V, GND, PPS on a side-entry 3-pin JST XA from the Coordinator HAT.
+part("J1", "Connector_Generic", "Conn_01x03", "5V, GND, PPS (JST XA side entry)",
+     "Connector_JST:JST_XA_S03B-XASK-1_1x03_P2.50mm_Horizontal",
      {"1": "5V_IN", "2": GND, "3": "PPS"})
 # Ideal diode into the Zero's 5 V pins: the Zero's gadget USB port can also power its rail, and
 # this stops that (or a bench supply on its micro-USB) driving current back up the cable.
@@ -19,6 +19,8 @@ part("C1", "Device", "C", "100n", "Capacitor_SMD:C_0603_1608Metric", {"1": "VCAP
 part("Q1", "Transistor_FET", "Q_NMOS_GSD", "IRLML0030", "Package_TO_SOT_SMD:SOT-23",
      {"1": "GATE", "2": "5V_IN", "3": "ZERO_5V"})
 part("C2", "Device", "C", "22u 10V", "Capacitor_SMD:C_0805_2012Metric", {"1": "ZERO_5V", "2": GND})
+# Input capacitance for the LM74700, at least 22 nF per its datasheet; the cable is hot-plugged.
+part("C3", "Device", "C", "100n", "Capacitor_SMD:C_0603_1608Metric", {"1": "5V_IN", "2": GND})
 zero = {"1": V3, "17": V3, "2": "ZERO_5V", "4": "ZERO_5V", "37": "PPS",
         "19": "SPI0_MOSI", "21": "SPI0_MISO", "23": "SPI0_SCLK", "24": "SPI0_CE0", "26": "SPI0_CE1"}
 for g in ["6", "9", "14", "20", "25", "30", "34", "39"]:

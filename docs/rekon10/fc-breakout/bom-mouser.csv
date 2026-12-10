@@ -1,9 +1,9 @@
 Manufacturer Part Number,Manufacturer,Quantity,Per board,Refs,Description,Check
-MIC5504-3.3YM5-TR,Microchip,6,2,"U1,U2","LDO 3.3 V 300 mA, SOT-23-5 (3V3 for the I2C sockets)",
+MIC5504-3.3YM5-TR,Microchip,9,2,"U1,U2","LDO 3.3 V 300 mA, SOT-23-5 (3V3 for the I2C sockets)",
 CC0603KRX7R8BB105,Yageo,20,4,C1-C4,1 uF 25V X7R 0603,
-B04B-XASK-1(LF)(SN),JST,36,12,"J1-J12","XA 4-pin header, vertical (I2C and serial)",
-B05B-XASK-1(LF)(SN),JST,3,1,J13,"XA 5-pin header, vertical (Coordinator link)",
-B03B-XASK-1(LF)(SN),JST,3,1,J14,"XA 3-pin header, vertical (buzzer)",
+B04B-XASK-1(LF)(SN),JST,39,12,J1-J12,"XA 4-pin header, vertical (I2C and serial)",
+B05B-XASK-1(LF)(SN),JST,6,1,J13,"XA 5-pin header, vertical (Coordinator link)",
+B03B-XASK-1(LF)(SN),JST,6,1,J14,"XA 3-pin header, vertical (buzzer)",
 XAP-04V-1,JST,80,(cable),,XA 4-pin housing,
 XAP-05V-1,JST,20,(cable),,XA 5-pin housing,
 XAP-03V-1,JST,20,(cable),,XA 3-pin housing,
