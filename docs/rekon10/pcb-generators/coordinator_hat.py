@@ -50,10 +50,10 @@ part("Q2", "Transistor_FET", "Q_NMOS_GSD", "IRLML0030",
      "Package_TO_SOT_SMD:SOT-23",
      {"1": "PI_GATE", "2": V5, "3": "PI_5V"})
 
-# --- pigtail pads ---
+# --- 5 V aux outputs ---
 for i in range(3):
-    part(f"J{2+i}", "Connector_Generic", "Conn_01x02", "5V aux (Micro-Fit 2-pin)",
-         "Connector_Molex:Molex_Micro-Fit_3.0_43650-0215_1x02_P3.00mm_Vertical", {"1": V5, "2": GND})
+    part(f"J{2+i}", "Connector_Generic", "Conn_01x02", "5V aux (JST XA 2-pin)",
+         "Connector_JST:JST_XA_B02B-XASK-1_1x02_P2.50mm_Vertical", {"1": V5, "2": GND})
 
 # --- Raspberry Pi header ---
 pi = {"1": V3, "17": V3, "2": "PI_5V", "4": "PI_5V",
@@ -101,7 +101,7 @@ for i in range(1, 13):
     part(f"R{5+i}", "Device", "R", "1k", "Resistor_SMD:R_0603_1608Metric",
          {"1": f"BUF{i}", "2": f"PPS{i}"})
     part(f"J{5+i}", "Connector_Generic", "Conn_01x03", f"PPS{i} (5V, GND, PPS)",
-         "Connector_Molex:Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical",
+         "Connector_JST:JST_XA_B03B-XASK-1_1x03_P2.50mm_Vertical",
          {"1": V5, "2": GND, "3": f"PPS{i}"})
 
 # --- signal connectors ---

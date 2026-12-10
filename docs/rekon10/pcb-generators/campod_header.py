@@ -7,9 +7,9 @@ def part(ref, lib, sym, value, fp, pins, dnp=False):
 
 
 GND, V3 = "GND", "+3V3"
-# In: 5 V, GND, PPS on a right-angle 3-pin Micro-Fit from the Coordinator HAT.
-part("J1", "Connector_Generic", "Conn_01x03", "5V, GND, PPS (Micro-Fit R/A)",
-     "Connector_Molex:Molex_Micro-Fit_3.0_43650-0300_1x03_P3.00mm_Horizontal",
+# In: 5 V, GND, PPS on a side-entry 3-pin JST XA from the Coordinator HAT.
+part("J1", "Connector_Generic", "Conn_01x03", "5V, GND, PPS (JST XA side entry)",
+     "Connector_JST:JST_XA_S03B-XASK-1_1x03_P2.50mm_Horizontal",
      {"1": "5V_IN", "2": GND, "3": "PPS"})
 # Ideal diode into the Zero's 5 V pins: the Zero's gadget USB port can also power its rail, and
 # this stops that (or a bench supply on its micro-USB) driving current back up the cable.

@@ -1,5 +1,5 @@
 Manufacturer Part Number,Manufacturer,Quantity,Per board,Refs,Description,Check
-43650-0300,Molex,8,1,J1,"Micro-Fit 3.0 header, 1x3, right angle, through-hole (5 V, GND, PPS in)",
+S03B-XASK-1(LF)(SN),JST,8,1,J1,"XA 3-pin header, side entry (5 V, GND, PPS in)",
 LM74700QDBVRQ1,Texas Instruments,8,1,U1,"Ideal diode controller, SOT-23-6",
 IRLML0030TRPBF,Infineon,8,1,Q1,"N-FET 30V 27mOhm, +/-20V gate, SOT-23",
 CC0603KRX7R9BB104,Yageo,13,2,"C1,C3","100 nF 50V X7R 0603 (VCAP, input)",

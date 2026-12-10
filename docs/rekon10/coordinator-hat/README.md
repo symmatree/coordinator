@@ -39,12 +39,12 @@ settled choice.
 | Q1, R2, R3, C3, C4 | SQD40031EL P-FET (DPAK), 1M / 10k, 47 nF, 470 uF 10 V (Rubycon 10TZV470M8X10.5) | soft start: the gate-drain capacitor sets the turn-on slew (about 1 ms with these values) into the bulk capacitor. 5.2 mOhm max at -4.5 V gate, about 0.75 W at a full 12 A |
 | U2, Q2, C5 | LM74700 (SOT-23-6) with IRLML0030 (SOT-23), 0.1 uF VCAP | ideal diode on the Coordinator's 5 V; FET source on the bus, drain to the Pi, per the LM74700 datasheet, which recommends a FET gate rating of at least 15 V (the IRLML0030's is 20 V) |
 | U3-U7 | DS3234, 74LVC1G17, 3 x 74AHC541 | PPS: the Coordinator's leg and the LED from U5, legs 1-12 spread across U5-U7, the rest of U7 spare |
-| J6-J17 | Molex Micro-Fit 3.0, 43650 vertical, 3-pin | the 12 legs: pin 1 5 V, pin 2 GND, pin 3 PPS through 1k |
+| J6-J17 | JST XA 3-pin (B03B-XASK-1) | the 12 legs: pin 1 5 V, pin 2 GND, pin 3 PPS through 1k |
 | J18, J19 | JST GH 8-pin | accelerometers on SPI1 CE0 / CE1, in the campod pigtail's order (VCC, CS, INT1, MOSI, GND, MISO, GND, SCL; INT1 not connected) |
 | J20 | JST XA 4-pin (B04B-XASK-1) | SH1106: GND, 3V3, SDA, SCL |
 | J21, R18-R20 | JST XA 5-pin (B05B-XASK-1) | FC link: GND, TX, RX, PPS (through 1k from U7), and a spare GPIO (Pi GPIO23) through 1k with a 100k pull-down on the Pi side, for an out-of-band signal either way (FC pad S11 when wired); a different pin count from J20 so the two cannot be swapped |
 | J1 | 1.5 mm² wire pads | the XT30 pigtail |
-| J2-J4 | Molex Micro-Fit 3.0, 43650 vertical, 2-pin | 5 V and GND for other loads |
+| J2-J4 | JST XA 2-pin (B02B-XASK-1) | 5 V and GND for other loads |
 
 ## Before routing
 

@@ -32,8 +32,8 @@ board.SetCopperLayerCount(2)
 mm = pcbnew.FromMM
 # Zero coordinates: header centred between the top mounting holes (3.5 mm in), rows straddling
 # the hole line. The board runs the Zero's full 65 mm length, so it covers the two mounting holes
-# on the header edge, and reaches 20 mm toward the port edge (Zero is 30).
-X0, X1, Y0, Y1 = 0.0, 65.0, 0.0, 20.0
+# on the header edge, and reaches 21 mm toward the port edge (Zero is 30).
+X0, X1, Y0, Y1 = 0.0, 65.0, 0.0, 21.0
 edge = pcbnew.PCB_SHAPE(board)
 edge.SetShape(pcbnew.SHAPE_T_RECT)
 edge.SetStart(pcbnew.VECTOR2I(mm(X0), mm(Y0)))
