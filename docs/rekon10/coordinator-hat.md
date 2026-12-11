@@ -52,8 +52,8 @@ DS3234 SQW --> 74LVC1G17 (Schmitt) --+--> 74AHC541 #1  (8 outputs)
                                      +--> 74AHC541 #2  (8 outputs)
 ```
 
-16 outputs against 10 consumers, so headers can be spread around the board without every one
-being used.
+10 of the 16 outputs are used (`coordinator-hat/README.md`, *Parts*); the other six are left
+unconnected.
 
 **Why one Schmitt gate instead of a first tier of buffers.** The two tiers on the hub board
 exist only for the AHC input transition-rate limit, 100 ns/V at VCC = 3.3 V, which SQW's
