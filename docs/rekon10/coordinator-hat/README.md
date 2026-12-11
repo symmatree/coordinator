@@ -38,20 +38,17 @@ settled choice.
 | R1, U1 | 2 mOhm 3 W 2512 (Bourns CRE2512-FZ-R002E-3), INA219 (SOIC-8) at 0x40 on I2C1 | input power monitor, sharing the bus with the display; bus voltage is read on IN- |
 | Q1, R2, R3, C3, C4 | SQD40031EL P-FET (DPAK), 1M / 10k, 47 nF, 470 uF 10 V (Rubycon 10TZV470M8X10.5) | soft start: the gate-drain capacitor sets the turn-on slew (about 1 ms with these values) into the bulk capacitor. 5.2 mOhm max at -4.5 V gate, about 0.75 W at a full 12 A |
 | U2, Q2, C5 | LM74700 (SOT-23-6) with IRLML0030 (SOT-23), 0.1 uF VCAP | ideal diode on the Coordinator's 5 V; FET source on the bus, drain to the Pi, per the LM74700 datasheet, which recommends a FET gate rating of at least 15 V (the IRLML0030's is 20 V) |
-| U3-U7 | DS3234, 74LVC1G17, 3 x 74AHC541 | PPS: the Coordinator's leg and the LED from U5, legs 1-12 spread across U5-U7, the rest of U7 spare |
-| J6-J17 | JST XA 3-pin (B03B-XASK-1) | the 12 legs: pin 1 5 V, pin 2 GND, pin 3 PPS through 1k |
-| J18, J19 | JST GH 8-pin | accelerometers on SPI1 CE0 / CE1, in the campod pigtail's order (VCC, CS, INT1, MOSI, GND, MISO, GND, SCL; INT1 not connected) |
+| U3-U6 | DS3234, 74LVC1G17, 2 x 74AHC541 | PPS: the Coordinator's leg, the LED and legs 1-4 from U5; legs 5-7 and the FC's leg from U6, its other four outputs open |
+| J6-J12 | JST XA 3-pin (B03B-XASK-1) | the 7 legs: pin 1 5 V, pin 2 GND, pin 3 PPS through 1k (R6-R12) |
 | J20 | JST XA 4-pin (B04B-XASK-1) | SH1106: GND, 3V3, SDA, SCL |
-| J21, R18-R20 | JST XA 5-pin (B05B-XASK-1) | FC link: GND, TX, RX, PPS (through 1k from U7), and a spare GPIO (Pi GPIO23) through 1k with a 100k pull-down on the Pi side, for an out-of-band signal either way (FC pad S11 when wired); a different pin count from J20 so the two cannot be swapped |
+| J21, R18-R20 | JST XA 5-pin (B05B-XASK-1) | FC link: GND, TX, RX, PPS (through 1k from U6), and a spare GPIO (Pi GPIO23) through 1k with a 100k pull-down on the Pi side, for an out-of-band signal either way (FC pad S11 when wired); a different pin count from J20 so the two cannot be swapped |
 | J1 | 1.5 mm² wire pads | the XT30 pigtail |
-| J2-J4 | JST XA 2-pin (B02B-XASK-1) | 5 V and GND for other loads |
+| J2, J3 | JST XA 2-pin (B02B-XASK-1) | 5 V and GND for other loads; one powers the rampods' hub |
 
 ## Before routing
 
 - **Power nets** (`VIN_*`, `+5V`, `PI_5V`, `GND`) carry up to the fuse's 10-12 A and want
   wide tracks or pours; a net class for them is not set yet.
-- **The GH pigtail order** is from the campod docs, as seen from the back of the plug; check
-  it against a made-up pigtail before committing the connector orientation.
 
 ## Routing
 
@@ -71,23 +68,22 @@ What each part of the board needs, most sensitive first.
   far harder than on a driven line, so keep it short with R4 beside U4's input, over ground, and
   away from SCLK and the power section. U4's Schmitt input guards against a double edge, not
   against a shifted one.
-- **PPS_BUF (U4 to the three '541s):** one net fanning out to 24 inputs, and the edge every leg
-  copies. Run it short among U5-U7, over ground.
-- **The per-leg 1k (R6-R17, R18):** at the '541 output pins. A series resistor damps the cable
-  only from the driver end. The 1k also limits each output to a few milliamps, so 24 outputs
-  switching together need only ordinary decoupling: C8-C10 at each '541's VCC pin, with their
+- **PPS_BUF (U4 to the two '541s):** one net fanning out to 16 inputs, and the edge every leg
+  copies. Run it short between U5 and U6, over ground.
+- **The per-leg 1k (R6-R12, R18):** at the '541 output pins. A series resistor damps the cable
+  only from the driver end. The 1k also limits each output to a few milliamps, so 16 outputs
+  switching together need only ordinary decoupling: C8 and C9 at each '541's VCC pin, with their
   own vias.
 - **The input power path:**
   - D1 at the XT30 pads, with a short, wide path to ground; a TVS only clamps if its path to
     ground beats the path to the loads.
   - The INA219's sense traces Kelvin-connected at R1's own pads.
   - Pours or wide copper and several vias per layer change for the 10-12 A path.
-- **SCLK on SPI0 (to U3) and SPI1 (to J18/J19):** an unbroken top-side run, as on the campod
-  header.
+- **SCLK on SPI0 (to U3):** an unbroken top-side run, as on the campod header.
 
 **Insensitive, so route them wherever:**
 - I2C1 to the INA219 and J20 (400 kHz with pull-ups).
 - The FC link's UART.
 - GPIO23 and the LED.
 - The soft-start gate network, a node with a millisecond time constant.
-- MOSI, MISO and CS on both SPI buses.
+- MOSI, MISO and CS on SPI0.
