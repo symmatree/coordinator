@@ -52,3 +52,42 @@ settled choice.
   wide tracks or pours; a net class for them is not set yet.
 - **The GH pigtail order** is from the campod docs, as seen from the back of the plug; check
   it against a made-up pigtail before committing the connector orientation.
+
+## Routing
+
+What each part of the board needs, most sensitive first.
+
+- **The DS3234 (U3):** no signal traces under the package on either layer, with the bottom under it
+  solid ground. Its datasheet: "Avoid running signal traces under the package, unless a ground
+  plane is placed between the package and the signal line." Place it away from the heat sources:
+  - Q1 (about 0.75 W at 12 A),
+  - the shunt R1 (about 0.3 W),
+  - the Pi's SoC below.
+
+  The chip reads its temperature "once every 64 seconds" and compensates the crystal from that,
+  so a neighbour that warms between readings goes uncompensated.
+- **SQW (U3 pin 5 to U4):** the origin of every PPS edge, and the board's one high-impedance
+  signal: an open-drain output pulled up through R4's 10k. Coupling from a neighbour lands on it
+  far harder than on a driven line, so keep it short with R4 beside U4's input, over ground, and
+  away from SCLK and the power section. U4's Schmitt input guards against a double edge, not
+  against a shifted one.
+- **PPS_BUF (U4 to the three '541s):** one net fanning out to 24 inputs, and the edge every leg
+  copies. Run it short among U5-U7, over ground.
+- **The per-leg 1k (R6-R17, R18):** at the '541 output pins. A series resistor damps the cable
+  only from the driver end. The 1k also limits each output to a few milliamps, so 24 outputs
+  switching together need only ordinary decoupling: C8-C10 at each '541's VCC pin, with their
+  own vias.
+- **The input power path:**
+  - D1 at the XT30 pads, with a short, wide path to ground; a TVS only clamps if its path to
+    ground beats the path to the loads.
+  - The INA219's sense traces Kelvin-connected at R1's own pads.
+  - Pours or wide copper and several vias per layer change for the 10-12 A path.
+- **SCLK on SPI0 (to U3) and SPI1 (to J18/J19):** an unbroken top-side run, as on the campod
+  header.
+
+**Insensitive, so route them wherever:**
+- I2C1 to the INA219 and J20 (400 kHz with pull-ups).
+- The FC link's UART.
+- GPIO23 and the LED.
+- The soft-start gate network, a node with a millisecond time constant.
+- MOSI, MISO and CS on both SPI buses.
