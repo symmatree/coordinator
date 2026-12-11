@@ -563,6 +563,10 @@
       {
         "netclass": "power",
         "pattern": "/PI_5V"
+      },
+      {
+        "netclass": "power",
+        "pattern": "/VIN_SENSE"
       }
     ]
   },
