@@ -61,3 +61,8 @@ TX and RX are named from the FC. The I2C and serial sockets are both 4-pin.
 
 Each whip drapes off the nearest side of the FC rather than running in one bundle, so the
 whips do not weigh each other down and couple the FC back to the frame.
+
+Ground runs as three whips, from the FC's left, bottom and right sides, and 5V and 4V5 as two
+each; the board joins each set on one net. The PCB's reasons: every signal group has a ground
+return beside it, and a broken whip, the failure the breakout exists to contain, leaves ground
+and the rails connected. 9V has one pad on the FC and one whip.

@@ -18,7 +18,12 @@ I2C1_3V3, I2C2_3V3 = "3V3_I2C1", "3V3_I2C2"
 # --- whips: a solder pad per FC pad ---
 WIRE_SIG = "Connector_Wire:SolderWire-0.25sqmm_1x01_D0.65mm_OD1.7mm"
 WIRE_PWR = "Connector_Wire:SolderWire-0.5sqmm_1x01_D0.9mm_OD2.1mm"
-whips = [("G", GND, WIRE_PWR), ("5V", V5, WIRE_PWR), ("4V5", V4V5, WIRE_PWR), ("9V", V9, WIRE_PWR)]
+# Ground from three sides of the FC (left, bottom, right), so each signal group has a return
+#   beside it and one broken whip leaves ground connected; 5V and 4V5 doubled; the FC has one
+#   9V pad.
+whips = [(f"G ({side})", GND, WIRE_PWR) for side in ("left", "bottom", "right")]
+whips += [("5V (a)", V5, WIRE_PWR), ("5V (b)", V5, WIRE_PWR),
+          ("4V5 (a)", V4V5, WIRE_PWR), ("4V5 (b)", V4V5, WIRE_PWR), ("9V", V9, WIRE_PWR)]
 for u in ("1", "2", "3", "4", "6", "7"):
     whips += [(f"T{u}", f"T{u}", WIRE_SIG), (f"R{u}", f"R{u}", WIRE_SIG)]
 whips += [("SDA1", "SDA1", WIRE_SIG), ("SCL1", "SCL1", WIRE_SIG),
