@@ -34,6 +34,45 @@
 		(45 "User.4" user)
 	)
 	(setup
+		(stackup
+			(layer "F.SilkS"
+				(type "Top Silk Screen")
+			)
+			(layer "F.Paste"
+				(type "Top Solder Paste")
+			)
+			(layer "F.Mask"
+				(type "Top Solder Mask")
+				(thickness 0.01)
+			)
+			(layer "F.Cu"
+				(type "copper")
+				(thickness 0.035)
+			)
+			(layer "dielectric 1"
+				(type "core")
+				(thickness 1.51)
+				(material "FR4")
+				(epsilon_r 4.5)
+				(loss_tangent 0.02)
+			)
+			(layer "B.Cu"
+				(type "copper")
+				(thickness 0.035)
+			)
+			(layer "B.Mask"
+				(type "Bottom Solder Mask")
+				(thickness 0.01)
+			)
+			(layer "B.Paste"
+				(type "Bottom Solder Paste")
+			)
+			(layer "B.SilkS"
+				(type "Bottom Silk Screen")
+			)
+			(copper_finish "None")
+			(dielectric_constraints no)
+		)
 		(pad_to_mask_clearance 0)
 		(allow_soldermask_bridges_in_footprints no)
 		(tenting
@@ -50,6 +89,7 @@
 		)
 		(capping no)
 		(filling no)
+		(zone_defaults)
 		(pcbplotparams
 			(layerselection 0x00000000_00000000_55555555_5755f5ff)
 			(plot_on_all_layers_selection 0x00000000_00000000_00000000_00000000)
@@ -1371,7 +1411,7 @@
 	(footprint "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm"
 		(layer "F.Cu")
 		(uuid "2059f2ce-cdd5-46fb-8837-7a58ceb14fbc")
-		(at 132 140)
+		(at 35.5 -51.5)
 		(descr "SOIC, 20 Pin (JEDEC MS-013AC, https://www.analog.com/media/en/package-pcb-resources/package/233848rw_20.pdf)")
 		(tags "SOIC SO")
 		(property "Reference" "U3"
@@ -4105,7 +4145,7 @@
 	(footprint "Package_TO_SOT_SMD:SOT-23"
 		(layer "F.Cu")
 		(uuid "6312778f-688f-4f2c-b3a2-2fd89da22495")
-		(at 132 80)
+		(at 11.5 10)
 		(descr "SOT, 3 Pin (JEDEC TO-236 Var AB https://www.jedec.org/document_search?search_api_views_fulltext=TO-236)")
 		(tags "SOT TO_SOT_SMD")
 		(property "Reference" "Q2"
@@ -7689,11 +7729,11 @@
 	(footprint "Capacitor_SMD:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "947812bf-4d0e-4c94-ac18-2bfed8084134")
-		(at 210 0)
+		(at 3.5 10 -90)
 		(descr "Capacitor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "capacitor")
 		(property "Reference" "C5"
-			(at 0 -1.43 0)
+			(at 0 -1.43 90)
 			(layer "F.SilkS")
 			(uuid "96c7d6e4-d6f8-43d5-b062-d9b9c8b9fc22")
 			(effects
@@ -7704,7 +7744,7 @@
 			)
 		)
 		(property "Value" "100n"
-			(at 0 1.43 0)
+			(at 0 1.43 90)
 			(layer "F.Fab")
 			(uuid "9e86510a-32ac-4820-bc19-12f2bd41932d")
 			(effects
@@ -7715,7 +7755,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 0 0 0)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "f613c7ca-f6ed-44bc-ae1f-16b024976ae6")
@@ -7726,7 +7766,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 0 0 0)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "9c89b20d-e526-49d5-96f6-774e4ad291e5")
@@ -7737,7 +7777,7 @@
 			)
 		)
 		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
+			(at 0 0 90)
 			(layer "F.SilkS")
 			(hide yes)
 			(uuid "e93a92a1-3c65-4764-9cad-d0be6f581f36")
@@ -7751,16 +7791,6 @@
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
-			(start -0.14058 -0.51)
-			(end 0.14058 -0.51)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "b73c6466-9d2a-4ee0-9ace-cbb5805b4dab")
-		)
-		(fp_line
 			(start -0.14058 0.51)
 			(end 0.14058 0.51)
 			(stroke
@@ -7769,6 +7799,16 @@
 			)
 			(layer "F.SilkS")
 			(uuid "08265194-429d-4d23-9e4f-44a15394cee5")
+		)
+		(fp_line
+			(start -0.14058 -0.51)
+			(end 0.14058 -0.51)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "b73c6466-9d2a-4ee0-9ace-cbb5805b4dab")
 		)
 		(fp_rect
 			(start -1.48 -0.73)
@@ -7793,7 +7833,7 @@
 			(uuid "f5155233-9fd0-41c7-99d2-dec18f3e2a35")
 		)
 		(fp_text user "${REFERENCE}"
-			(at 0 0 0)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(uuid "9e822cdf-e4db-4e6a-ad6b-2498448ec337")
 			(effects
@@ -7804,7 +7844,7 @@
 			)
 		)
 		(pad "1" smd roundrect
-			(at -0.775 0)
+			(at -0.775 0 270)
 			(size 0.9 0.95)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
@@ -7812,7 +7852,7 @@
 			(uuid "66b3d40d-f8d7-4e28-8821-10308dca8fa6")
 		)
 		(pad "2" smd roundrect
-			(at 0.775 0)
+			(at 0.775 0 270)
 			(size 0.9 0.95)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
@@ -7981,7 +8021,7 @@
 	(footprint "Battery:BatteryHolder_Keystone_3000_1x12mm"
 		(layer "F.Cu")
 		(uuid "9a7de0b6-d3d3-48e8-befb-370c91b09238")
-		(at 80 0)
+		(at 35 -80.5)
 		(descr "http://www.keyelco.com/product-pdf.cfm?p=777")
 		(tags "Keystone type 3000 coin cell retainer")
 		(property "Reference" "BT1"
@@ -8680,7 +8720,7 @@
 	(footprint "Package_TO_SOT_SMD:SOT-23-6"
 		(layer "F.Cu")
 		(uuid "a9ef4220-14e9-4b5e-988d-c85db06288db")
-		(at 106 140)
+		(at 7 10)
 		(descr "SOT, 6 Pin (JEDEC MO-178 Var AB https://www.jedec.org/document_search?search_api_views_fulltext=MO-178)")
 		(tags "SOT TO_SOT_SMD")
 		(property "Reference" "U2"
@@ -13328,6 +13368,150 @@
 		(fill no)
 		(layer "Edge.Cuts")
 		(uuid "90b488ab-5b33-4116-aef9-2a016fba57c7")
+	)
+	(segment
+		(start 5.8625 10.95)
+		(end 3.675 10.95)
+		(width 1)
+		(layer "F.Cu")
+		(net "/+5V")
+		(uuid "70cc8fd9-bedf-428d-83f0-062ee6a17812")
+	)
+	(segment
+		(start 3.675 10.95)
+		(end 3.5 10.775)
+		(width 1)
+		(layer "F.Cu")
+		(net "/+5V")
+		(uuid "987859f0-406b-467e-bfea-cb8d2ba1259b")
+	)
+	(segment
+		(start 9.6125 10)
+		(end 10.5625 9.05)
+		(width 0.3)
+		(layer "F.Cu")
+		(net "/PI_GATE")
+		(uuid "bbfa35d8-6435-4f7a-9e9f-355fc03aa134")
+	)
+	(segment
+		(start 8.1375 10)
+		(end 9.6125 10)
+		(width 0.3)
+		(layer "F.Cu")
+		(net "/PI_GATE")
+		(uuid "dd3ce811-80de-4d3d-9b10-19726f4a2343")
+	)
+	(segment
+		(start 6.95 8.2)
+		(end 7.5 7.65)
+		(width 0.3)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "0c3b96d6-681f-4859-a50a-3bf5be34cf50")
+	)
+	(segment
+		(start 12.4375 8.2875)
+		(end 11.8 7.65)
+		(width 1)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "1a227774-bbdb-483b-9576-2ebde84b8f56")
+	)
+	(segment
+		(start 11.8 7.65)
+		(end 7.5 7.65)
+		(width 1)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "1cfef84f-2e7e-4186-842b-b417c7e3a2ff")
+	)
+	(segment
+		(start 7.5 7.65)
+		(end 6.1 6.25)
+		(width 1)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "1e808010-7c84-46c6-bb9e-2f1d576ac0de")
+	)
+	(segment
+		(start 7.52 2.23)
+		(end 8.37 2.23)
+		(width 1)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "3b9e0604-04bf-4b6b-b589-859222073ac4")
+	)
+	(segment
+		(start 6.1 3.65)
+		(end 7.52 2.23)
+		(width 1)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "6c302e7c-e7a1-4ad0-b270-79de3db2925c")
+	)
+	(segment
+		(start 6.95 10.35)
+		(end 6.95 8.2)
+		(width 0.3)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "837f0e20-a1e7-4c2c-a21f-be2601cfb89b")
+	)
+	(segment
+		(start 8.1375 10.95)
+		(end 7.55 10.95)
+		(width 0.3)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "90429f2e-7d8e-4d3e-aa1f-3892862fe2af")
+	)
+	(segment
+		(start 8.37 2.23)
+		(end 10.91 2.23)
+		(width 1)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "bfbf1899-3793-4087-b30e-f96f949d06e5")
+	)
+	(segment
+		(start 12.4375 10)
+		(end 12.4375 8.2875)
+		(width 1)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "dbe50655-1201-498a-ace3-d5c437c74824")
+	)
+	(segment
+		(start 7.55 10.95)
+		(end 6.95 10.35)
+		(width 0.3)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "e8566d72-3987-49eb-8468-42b42bba894f")
+	)
+	(segment
+		(start 6.1 6.25)
+		(end 6.1 3.65)
+		(width 1)
+		(layer "F.Cu")
+		(net "/PI_5V")
+		(uuid "f2c15ef9-6dbf-4a90-8016-1a14ce6dc620")
+	)
+	(segment
+		(start 3.675 9.05)
+		(end 3.5 9.225)
+		(width 0.3)
+		(layer "F.Cu")
+		(net "/PI_VCAP")
+		(uuid "ba5e8caa-fc92-4dac-a9a5-6d3d8b30149f")
+	)
+	(segment
+		(start 5.8625 9.05)
+		(end 3.675 9.05)
+		(width 0.3)
+		(layer "F.Cu")
+		(net "/PI_VCAP")
+		(uuid "c31e10c3-3315-4be4-bc90-d8e96060d0aa")
 	)
 	(embedded_fonts no)
 )
