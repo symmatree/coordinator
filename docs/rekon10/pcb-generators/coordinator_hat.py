@@ -51,7 +51,7 @@ part("Q2", "Transistor_FET", "Q_NMOS_GSD", "IRLML0030",
      {"1": "PI_GATE", "2": V5, "3": "PI_5V"})
 
 # --- 5 V aux outputs ---
-for i in range(3):
+for i in range(2):
     part(f"J{2+i}", "Connector_Generic", "Conn_01x02", "5V aux (JST XA 2-pin)",
          "Connector_JST:JST_XA_B02B-XASK-1_1x02_P2.50mm_Vertical", {"1": V5, "2": GND})
 
@@ -59,7 +59,7 @@ for i in range(3):
 pi = {"1": V3, "17": V3, "2": "PI_5V", "4": "PI_5V",
       "3": "I2C1_SDA", "5": "I2C1_SCL", "8": "UART_TX", "10": "UART_RX", "18": "PPS_COORD",
       "19": "SPI0_MOSI", "21": "SPI0_MISO", "23": "SPI0_SCLK", "24": "SPI0_CE0",
-      "16": "PI_FC_GPIO", "35": "SPI1_MISO", "38": "SPI1_MOSI", "40": "SPI1_SCLK", "12": "SPI1_CE0", "11": "SPI1_CE1"}
+      "16": "PI_FC_GPIO"}
 for g in ["6", "9", "14", "20", "25", "30", "34", "39"]:
     pi[g] = GND
 part("J5", "Connector", "Raspberry_Pi_4", "Pi 4 header (female for dev)",
@@ -79,10 +79,10 @@ part("U4", "74xGxx", "74LVC1G17", "74LVC1G17",
      "Package_TO_SOT_SMD:SOT-23-5", {"2": "SQW", "3": GND, "4": "PPS_BUF", "5": V3})
 part("C7", "Device", "C", "100n", "Capacitor_SMD:C_0603_1608Metric", {"1": V3, "2": GND})
 
-# 541 outputs: U5 Y0 -> Coordinator (no series R), Y1 -> LED; legs 1-12 spread over U5-U7.
+# 541 outputs: U5 Y0 -> Coordinator (no series R), Y1 -> LED; legs 1-7 spread over U5-U6; unused
+# outputs left open.
 outs = {"U5": ["PPS_COORD", "LED_DRV"] + [f"BUF{i}" for i in range(1, 5)],
-        "U6": [f"BUF{i}" for i in range(5, 9)],
-        "U7": [f"BUF{i}" for i in range(9, 13)] + ["BUF_FC"]}
+        "U6": [f"BUF{i}" for i in range(5, 8)] + ["BUF_FC"]}
 Y = ["18", "17", "16", "15", "14", "13", "12", "11"]  # Y0..Y7
 A = ["2", "3", "4", "5", "6", "7", "8", "9"]          # A0..A7
 for k, (ref, nets) in enumerate(outs.items()):
@@ -97,7 +97,7 @@ for k, (ref, nets) in enumerate(outs.items()):
 part("R5", "Device", "R", "1k", "Resistor_SMD:R_0603_1608Metric", {"1": "LED_DRV", "2": "LED_A"})
 part("D2", "Device", "LED", "LED (PPS)", "LED_SMD:LED_0805_2012Metric", {"2": "LED_A", "1": GND})
 
-for i in range(1, 13):
+for i in range(1, 8):
     part(f"R{5+i}", "Device", "R", "1k", "Resistor_SMD:R_0603_1608Metric",
          {"1": f"BUF{i}", "2": f"PPS{i}"})
     part(f"J{5+i}", "Connector_Generic", "Conn_01x03", f"PPS{i} (5V, GND, PPS)",
@@ -105,15 +105,7 @@ for i in range(1, 13):
          {"1": V5, "2": GND, "3": f"PPS{i}"})
 
 # --- signal connectors ---
-gh8 = "Connector_JST:JST_GH_BM08B-GHS-TBT_1x08-1MP_P1.25mm_Vertical"
-gh4 = "Connector_JST:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical"
-for i, cs in enumerate(["SPI1_CE0", "SPI1_CE1"]):
-    # campod pigtail order: VCC, CS, INT1, MOSI, GND, MISO, GND, SCL
-    part(f"J{18+i}", "Connector_Generic_MountingPin", "Conn_01x08_MountingPin",
-         f"Accel {i} (SPI1 {cs[-3:]})", gh8,
-         {"1": V3, "2": cs, "4": "SPI1_MOSI", "5": GND, "6": "SPI1_MISO", "7": GND,
-          "8": "SPI1_SCLK", "MP": GND})
-# JST XA (positive lock): 4-pin for the display, 3-pin for the FC serial, so the two cannot be
+# JST XA (positive lock): 4-pin for the display, 5-pin for the FC link, so the two cannot be
 # swapped.
 part("J20", "Connector_Generic", "Conn_01x04", "SH1106 display (JST XA)",
      "Connector_JST:JST_XA_B04B-XASK-1_1x04_P2.50mm_Vertical",

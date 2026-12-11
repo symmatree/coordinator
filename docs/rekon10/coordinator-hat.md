@@ -34,42 +34,40 @@ mean -- is in [central-hub.md, *PPS*](central-hub.md#pps) and is not repeated he
 
 ## PPS consumers
 
-| consumer | count | status |
+| consumer | count | from |
 |---|---|---|
-| campods | 4 | flying hardware |
-| Coordinator (GPIO24, header 18) | 1 | flying hardware |
-| LED | 1 | flying hardware |
-| blackfly pod (chrony) | 1 | flying hardware |
-| blackfly trigger line ([flir-blackfly-s.md, *Trigger*](flir-blackfly-s.md#trigger)) | 1 | flying hardware |
-| FC (`S12`, [flight-platform.md](flight-platform.md)) | 1 | flying hardware |
-| four more cameras around the waist | 4 | future |
-| OAK-D or another camera taking a pulse | 1 | future |
-| **total** | **14** | 9 now |
+| campods | 4 | a 3-wire leg each |
+| blackfly host (chrony) | 1 | a 3-wire leg |
+| blackfly camera trigger ([flir-blackfly-s.md, *Trigger*](flir-blackfly-s.md#trigger)) | 1 | a 3-wire leg |
+| spare | 1 | a 3-wire leg |
+| FC (`S12`, [flight-platform.md](flight-platform.md)) | 1 | the FC link |
+| Coordinator (GPIO24, header 18) | 1 | on the board |
+| LED | 1 | on the board |
+| **total** | **10** | |
 
 ## PPS distribution
 
 ```
 DS3234 SQW --> 74LVC1G17 (Schmitt) --+--> 74AHC541 #1  (8 outputs)
                                      +--> 74AHC541 #2  (8 outputs)
-                                     +--> 74AHC541 #3  (8 outputs)
 ```
 
-24 outputs against 14 consumers, so headers can be spread around the board without every one
-being used.
+10 of the 16 outputs are used (`coordinator-hat/README.md`, *Parts*); the other six are left
+unconnected.
 
 **Why one Schmitt gate instead of a first tier of buffers.** The two tiers on the hub board
 exist only for the AHC input transition-rate limit, 100 ns/V at VCC = 3.3 V, which SQW's
 open-drain RC edge cannot meet into many tied inputs. A Schmitt-trigger input has no
 transition-rate limit, so SQW drives one input and its pull-up is no longer set by edge rate.
-The 1G17's push-pull output drives the tied inputs of all three '541s: 24 inputs at up to
-10 pF each is about 240 pF, which a push-pull output charges in nanoseconds against the
+The 1G17's push-pull output drives the tied inputs of both '541s: 16 inputs at up to
+10 pF each is about 160 pF, which a push-pull output charges in nanoseconds against the
 ~330 ns rise the 100 ns/V limit allows.
 
 | part | package | pitch | role |
 |---|---|---|---|
 | `DS3234S#` | 20-pin 300-mil SO | 1.27 mm | RTC with integrated TCXO; SPI0, CE0 |
 | `SN74LVC1G17DBVR` | SOT-23-5 | 0.95 mm | Schmitt-trigger buffer on SQW |
-| `SN74AHC541DW` x 3 | SOIC-20 wide | 1.27 mm | octal buffer, flow-through pinout (inputs one side, outputs the other); inputs tied, OEs grounded |
+| `SN74AHC541DW` x 2 | SOIC-20 wide | 1.27 mm | octal buffer, flow-through pinout (inputs one side, outputs the other); inputs tied, OEs grounded |
 
 Per package: 0.1 uF from VCC to GND at the pins. The DS3234 also needs its backup-cell
 holder on the board, since that comes off the breakout: a 12 mm coin-cell holder, for the same
@@ -85,7 +83,6 @@ Taken from the current wiring ([central-hub.md](central-hub.md#coordinator-spi-b
 | 17-24 | 3V3, PPS in (GPIO24, 18), SPI0 MOSI/MISO/SCLK, CE0 (24), GND | DS3234 on SPI0 CE0; a buffer output to header 18 |
 | 1, 3, 5, 7, 9 | 3V3, SDA1, SCL1, GPIO4, GND | SH1106 front-panel display, on a 4-pin JST XA |
 | 6, 8, 10 | GND, TXD (GPIO14), RXD (GPIO15) | FC link, a 5-pin JST XA (*Connectors*) |
-| 35, 38, 40, 12, 11 | SPI1 MISO, MOSI, SCLK, CE0, CE1 (`spi1-2cs` overlay) | two accelerometer connectors, one per chip select; SPI0 is left to the DS3234 |
 | 2, 4 | 5V | the Coordinator's power, from the board's 5 V bus (*Power*, below) |
 | 16 | GPIO23 | spare signal to the FC connector, through 1k, 100k pull-down |
 
@@ -106,8 +103,7 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
   differ; on the bench here it is a barrel jack into a mains adapter that is already live. It
   carries the whole bus current.
 - **Outputs:** every off-board PPS leg is a 3-pin JST XA carrying 5 V, GND and PPS, so each also
-  has power available: 12, one per PPS consumer in the table above other than the LED and the
-  Coordinator's own input. The FC's PPS leg rides the FC link instead, so one of the 12 is spare.
+  has power available: 7, for the consumers in the table above marked as a 3-wire leg.
   A B03B-XASK-1 header on the board; an XAP-03V-1 housing and SXA-001T-P0.6 contacts on the cable,
   the contacts the rest of the vehicle's XA cables use. JST rates XA at 3 A per contact, above
   any leg's load (Seth chose it over Molex Micro-Fit 3.0, 2026-12-10, for size and cost; a load
@@ -120,8 +116,8 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
   back into the bus. Each campod has its own at the Zero end, on its header board.
 - **Power monitor:** voltage and current on the input feed, an INA219 on I2C1 read by the
   Coordinator.
-- **Other loads:** three 2-pin JST XA outputs (5 V, GND) for whatever else needs power,
-  so no load is a solder joint on the board.
+- **Other loads:** two 2-pin JST XA outputs (5 V, GND), so no load is a solder joint on the
+  board. One powers the USB hub for the rampods.
 
 ## Connectors
 
@@ -133,7 +129,6 @@ distribution*](central-hub.md#5v-supply-and-distribution)), moves onto the board
   out-of-band signal in either direction (unconnected at the FC for now; pad S11 is a candidate).
   The display's XA is 4-pin, so the two cannot be swapped. The breakaway JST stays inline in the
   middle of the wire, where a tug is more likely to separate it cleanly.
-- The campod accelerometer pigtail is an 8-pin JST GH ([campod.md](../campod.md), *Electrical*).
 
 ## Open
 
