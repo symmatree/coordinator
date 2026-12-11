@@ -34,3 +34,21 @@ share a pad row their pin order runs opposite ways, so one footprint cannot take
 Each socket therefore has both footprints, each with its own pin map onto the same nets; the
 side-entry one sits on the edge, the vertical one just inboard with its signal pads toward the
 header. Fit one of each pair. The unfitted footprint is a short stub on each SPI line.
+
+## Routing
+
+- **SCLK and PPS:** on the top side, over unbroken ground, with no layer changes and no stubs.
+  Each one's edge is what the far end uses: SCLK clocks every bit, and PPS is the timing
+  measurement.
+- **CS, MOSI, MISO, 3V3:** anywhere, including the bottom-layer crossings the reversed GH
+  footprints force. These are driven lines at the accelerometers' 3 MHz SPI clock
+  (`containers/campod-camera/accel/adxl345.go`), over a few centimetres, so a via or a short
+  parallel run does not move them near a threshold.
+- **The ideal diode:** U1's GATE, ANODE and CATHODE straight to Q1's pins; C1 close to U1 but away
+  from Q1; C3 at J1; wide traces through Q1 (LM74700 datasheet, section 12.1).
+
+The sockets feed short pigtails, at most part of an arm's length. Short cables are ordinary for
+SPI at a few MHz; vendor forum reports put the trouble past about half a metre, or at clock rates
+much above this one (for example
+[ST community](https://community.st.com/mems-sensors-48/what-is-the-maximum-distance-supported-by-the-spi-bus-to-connect-an-lsm6dsox-12750):
+a 2 m cable failed where 30 cm worked).
