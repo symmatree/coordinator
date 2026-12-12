@@ -35,10 +35,12 @@ def mission(step_deg: float, hold_s: int, yaw_rate: float) -> str:
 
     item(NAV_WAYPOINT)  # home; the FC answers with its own
     # A CONDITION_YAW runs during the NAV item after it, and that item's timer includes the turn.
-    item(NAV_LOITER_TIME, hold_s)
+    # param3 1: the FC keeps a loiter's param3 only as its direction and reads a 0 back as 1, so 1
+    # is what round-trips through `coord fc-mission push` (missions.md, NAV_LOITER_TIME).
+    item(NAV_LOITER_TIME, hold_s, 0, 1)
     for _ in range(n):
         item(CONDITION_YAW, step_deg, yaw_rate, 1, 1)  # relative, clockwise
-        item(NAV_LOITER_TIME, hold_s)
+        item(NAV_LOITER_TIME, hold_s, 0, 1)
     return fc_mission.write_waypoints(items)
 
 
