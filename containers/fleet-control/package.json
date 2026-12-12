@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "fastify": "5.12.8",
+    "fastify": "5.12.9",
     "mqtt": "5.17.0",
     "node-ssh": "14.0.0",
     "zod": "4.6.7"
