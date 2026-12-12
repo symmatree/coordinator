@@ -63,29 +63,96 @@ Read these in order at the start of a session. The first three are loaded alread
    tried first. Skim; open the entry for the part in hand.
 10. **`~/datasets/flights/rekon10/2026-11-07-crash/README.md`** -- the crash record, before
     any question about the motors or ESC.
-11. **Open issues of this role:** coordinator#674, coordinator#739, coordinator#740, and
-    coordinator#169 (the fore/aft split). Read body and comments before characterising any
-    of them.
+11. **Open issues of this role:** coordinator#884 (rangefinder, GPS and baro altitude, and the
+    EKF height source), coordinator#169 (the fore/aft split), coordinator#739, coordinator#740.
+    coordinator#674 (compass under flight current) closed 2026-12-08: the underslung battery
+    handles it. Read body and comments before characterising any of them.
 12. **`~/ardupilot`** for what a driver or default actually does. Behaviour claims come from
     the source, not the wiki.
 
-## Where things stand (2026-11-29)
+## Where things stand (2026-12-05)
 
 What is built and how it is wired is in the docs; this is what is in motion.
 
-**Calibration:** the accel six-pose is done (2026-11-28, export #769; pinned by
-coordinator#770); the compass calibration, from export coordinator#777, by coordinator#783.
+**The three PCBs (2026-12-11):**
+- **The campod header board** is laid out by Seth (coordinator#929) and ordered from OSHPark. Its
+  KiCad files are his; do not regenerate it.
+- **The HAT** was slimmed to the first board's needs (coordinator#933): seven XA 3-wire legs, two
+  5 V aux outputs (one powers the rampods' hub), the SH1106 and FC-link sockets, two '541s. Seth is
+  starting its layout, so treat its KiCad files as his from now on.
+- **The FC breakout** is still generated. It has three ground whips and doubled 5V and 4V5
+  (coordinator#931); it has no outline yet.
 
-**The rangefinder is tied under the right-front arm** (2026-11-29), after working on the bench
-over UART. Its fragment is `ardupilot/inputs/rangefinder.param`; coordinator#779 sets its position
-for this mount (merged). Its first run on the vehicle, over I2C, is the check.
+All power and PPS legs are JST XA (coordinator#927), so every cable but the GH accelerometer
+pigtails crimps SXA contacts (PA-24; 28-22 AWG). Each board's README has a *Routing* section on
+which lines are layout-sensitive. KiCad holds an open file in memory, so take turns on a file
+with him. He does not plan to wait for the PCBs before flying.
 
-**Motor direction:** last report (2026-11-25) was that configurator positions 2 and 3 had been
-reversed (SW, NW), so 2 needed undoing and 4 (SE) reversing. Whether that is done is not
-recorded; NW and SE are the CW pair (`ardupilot.md`, "Which motor is which").
+**The Mouser order** is the three `bom-mouser.csv` files plus the ESP32-P4-DevKit for
+flight-platform's campod test: 36 lines, about $288 on 2026-12-11. Whether it is placed is not
+recorded. Pricing used the Mouser and Digi-Key APIs (keys in `~/.config/mouser/credentials` and
+`~/.config/digikey/credentials`); the script was scratch.
 
-**Open PRs:** coordinator#771 (this file, and the facts it moved into docs), held open and
-updated as the session goes.
+**Settled in conversation, with his reasons where he gave them:**
+- All three boards order from Mouser alone, to save the shipping and hassle of a split order.
+- The FC breakout's I2C and serial sockets are both 4-pin XA, not keyed by pin count: he does not
+  want more housing types in inventory.
+- One terminal family per connector type (Micro-Fit 43030-0007, 20-24 AWG; he will use 22 AWG
+  wire), so there are no near-identical terminals to confuse.
+- Four DS3234s, and three FC breakout boards (one for the rover's Blitz FC). The campod header
+  board's order is sized for five boards; that count was this role's, not his.
+- The campod header board fits the vertical GH sockets; the side-entry footprints stay on the
+  edge, unfitted, so a stack-of-Zeros layout stays possible.
+
+**Open on the boards:**
+- Whether the PM02D pulls SDA/SCL up to 5 V; it shares I2C1 with the 3.3 V rangefinder. A meter
+  on its SDA with nothing else connected answers it.
+- coordinator#824 plans Radxa Zero 3W campods. Whether the header board fits a Radxa (the parts
+  around its mounting holes stopped the Zero mount; `campod.md`, *Zero mounts*) and how its 5 V
+  header pins relate to its USB-C power are unchecked.
+
+**Routing, as discussed (2026-12-05), for when he lays out:** two layers, bottom mostly a ground
+pour, signals on top with short bottom-side crossings; keep crossings from slicing the pour under
+the PPS legs and SPI. On the HAT, the 10 A path as top-side pours (or 2 oz copper) with several
+vias per layer change, the power section grouped along one edge, the INA219 sense traces Kelvin-
+connected at the shunt's own pads, wide thermal-relief spokes on the high-current through-hole
+pads. Decoupling caps at the pins with their own via to ground. The Kelvin connection is a board
+requirement and belongs in `coordinator-hat/README.md` *Before routing* once he starts routing.
+
+**From the issue survey (2026-12-03), offered and not yet taken up:** coordinator#739 -- the
+Lucid's top-side image in `~/ardupilot` (hwdef `TBS_LUCID_H7/Top.png`) labels pads AirS, Vbat2,
+Cur2 and RSSI, the four ADC candidates the issue could not confirm; coordinator#239 -- its premise
+predates the 2026-11-29 recalibration; coordinator#169 -- no data point yet from the rebuilt
+airframe.
+
+**Battery monitors (2026-12-06):** on 2026-12-05 the FC analog channel (`BAT` 1, the hwdef's
+stock scale) counted 0.52x the PM02D while armed and read zero at ground-idle current; 11-29's
+fit was 0.48. Recharging took 4.21 Ah, an upper bound on that flight's use; the figures are in
+that flight's `NOTES.md` on the NAS. He suspects the PM02D is the correct one. In-flight current
+cannot be clamp-measured, so the charger bound is the check. `power-sensors.ipynb` on log 37
+has fitted it: coordinator#883 (merged 2026-12-07) sets `BATT2_*` to match, taking the PM02D
+as the reference; it is on the FC once that fragment is applied and re-exported. Measuring the
+shunts directly (four-wire, at a known bench current) is a later check.
+
+**Vibration (2026-12-06):** he reviewed the harmonic notch himself in ArduPilot's Filter Review
+web tool. The motor soft mounts are first recorded on 2026-10-25; the last flight before it with
+an FC log is `archive/260923-new-props`. The motors themselves changed after the 2026-11-07
+crash, so comparing 260923 with a recent flight changes both. A `vibration-spectrogram.ipynb`
+comparison of the two was offered, not yet run.
+
+**CAD:** he models in Fusion. A STEP round trip loses the timeline; a Fusion API script keeps
+it, and OpenSCAD (as `oak-d-mount.scad`) suits parts this role would own end to end.
+
+**Planned, recorded as he described them:** a campod mount holding the Zero with the camera
+ribbon between fixed points on it (`campod.md`, *Zero mounts*), and the Coordinator on the side
+of the battery holder with the cables through its tunnel (`sensor-raft.md`).
+
+**Altitude (2026-12-07):** the rangefinder works (coordinator#884, first results there); RTK-fixed
+GPS tracks it within about 0.3 m and baro drifts by metres. `docs/flight-data-interpretation.md`,
+*Altitude*, holds the method and what to trust. The same issue carries moving the EKF's height
+source from baro to GPS, with Seth's criteria in its comments: routinely getting and holding RTK fixed,
+and/or relying on the rangefinder near the ground. The comparison script is in each flight's
+`scripts/rangefinder_alt.py`; the next pass belongs in a notebook.
 
 ## How to work here
 
@@ -153,6 +220,21 @@ with something observed behind it.
 **Name a value for what it is.** I called the BATT2 scales "uncalibrated" over and over, which
 read as a known error; they are the hwdef's stock values, and that is all the fragment
 should say.
+
+**When he describes a concept, record it, and raise only an issue you can point to.** He
+described the campod mount and the Coordinator's place by the battery holder; I answered with a
+warning about battery leads in a tunnel they are nowhere near, restated where the accelerometer
+sits wrongly, and re-raised the mounting holes and connector placement we had just settled. He
+wanted his description in the docs and any actual issue; there was none.
+
+**A record is of its moment; do not chase the vehicle's state between flights.** I asked whether
+the ESC still had its XT30s when weighed and whether the blackfly was on the vehicle. A weighing
+is of what was on the scale; each flight has its flown config, and neither of us can say what the
+next one carries. Correct what a doc gets wrong as written, not what may since have changed.
+
+**Write only the detail the reader needs.** A count of planned legs, a planning AUW, a "why"
+nobody asked for: each is an extra fact that goes stale and then reads as current. When in doubt,
+leave it out, or point at the doc that owns it.
 
 **Cross-session messages are unreliable.** Four messages to another session's socket expired
 undelivered with no prompt shown to him, and he was attached at the time. A finding that needs
