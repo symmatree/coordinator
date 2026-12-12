@@ -14,6 +14,11 @@ PRs have landed in `containers/`. What is *not* in scope is owning the collectio
 ground platform files flights, the flight platform converges devices, and this role is their
 consumer.
 
+This role owns the analysis notebooks and the runner, and their failures. A problem it surfaces
+in another layer stays that layer's: camera sync is flight-platform's (it is that software's
+mechanism), and the vehicle's magnetic and electrical environment is flight-hardware's. This role
+observes, surfaces and confirms with analysis; it does not take those problems on.
+
 ## The charge on this file
 
 Update it at the END of a session, not during. A working period is not a place for small
@@ -75,12 +80,12 @@ mast, and a TFS20-L rangefinder. The pack rides underslung on the sensor raft
 A pod carries zero, one or two ADXL345s by flight; the flight's README says which and where.
 
 **Open, this role's:**
-- coordinator#878: problems in how `time-sync.ipynb` presents things, from the operator's review.
-- **Not yet done:** `power-sensors.ipynb` joining the runner. The operator's rule: every
-  notebook that isn't flight-specific runs in the standard set (an autotune analysis, say, would
-  not); `power-sensors` is not flight-specific.
-- coordinator#644 (draft, SIFT + RANSAC between consecutive stills): the operator has not
-  decided; the mapping pipeline is ODM, and it is the mapping role's lane now.
+- **Not yet done:** `image-sharpness-vs-motion.ipynb`'s `in_flight` regime runs from liftoff to
+  disarm, not to touchdown, so the last frames on the ground count as flight (2026-12-06-four-no-cap:
+  the three least sharp "in flight" stills were on the ground, vibe 2-3).
+- **Not yet done:** a pod session with accel and no stills never gets `vibration-spectrogram`:
+  `time-sync.ipynb` pairs a pod session to a `.bin` by its exposures (`pod_session_fc_log`), so a
+  session with none is paired to nothing (campod-sw on 2026-12-06-four-no-cap).
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
 Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
@@ -88,6 +93,8 @@ with the workflow's `flight` parameter (`docs/flight-analysis-runner.md`, "One f
 nightly, `0 4 * * *` UTC (11 pm Eastern), is the backstop. Runs share one lock, so two never
 write the same files at once; before the lock, on 2026-12-06, a manual job alongside the nightly
 left two `time-sync` notebooks empty and one output not matching its provenance.
+- **What is in the set:** the operator's rule is that every notebook that isn't flight-specific
+  runs in it (an autotune analysis, say, would not).
 - **Placement:** lancer, 6Gi request, 8Gi limit (tiles#1019). `vibration-spectrogram` peaks at
   5.67 GiB on a 20-minute log; at 4Gi it was killed, and with a 1Gi request it was scheduled onto
   a worker that then ran out of memory (tiles-wk-2, 2026-12-06).
@@ -100,8 +107,7 @@ left two `time-sync` notebooks empty and one output not matching its provenance.
 timestamp goes to FC time through the PPS edges both sides logged: `analysis/clock_join.py`, run
 once per flight by `time-sync.ipynb` into `derived/time-sync-fc-map.csv` (`AGENTS.md`;
 `docs/flight-data-interpretation.md`, "Getting to FC time"). What the FC's UTC does depends on
-which way its oscillator is wrong (`docs/time-base.md`). coordinator#878 holds the operator's
-review of how `time-sync.ipynb` presents things.
+which way its oscillator is wrong (`docs/time-base.md`).
 
 **2026-12-05-rotation-canopy**, the first payload flight since the rebuild (two pods, se and sw):
 - **Regimes** with times and both pods' frame numbers are in the flight's `NOTES.md`.
