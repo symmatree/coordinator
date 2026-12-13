@@ -88,6 +88,10 @@ export's values; Guided takeoff to 12 m, then Auto; per item, how long it was cu
 at its start and end, the time turning and still, and the drift. Calm air and ideal sensors: it
 checks what the commands do, not how the vehicle flies them in wind.
 
-**Build.** The [SITL] results above are from `~/ardupilot/build/sitl/bin/arducopter`, which reports
-**ArduCopter V4.7.0-beta7 (97775f82)**; the FC runs **V4.7.3 (d9c5097c)**. The loiter-time points
-are also read in the 4.7.3 source (above); the rest has not been checked on a 4.7.3 SITL build.
+**Build.** SITL is `~/ardupilot/build/sitl/bin/arducopter`, built from that checkout at the FC's
+own commit: it reports **ArduCopter V4.7.3 (d9c5097c)**, as the FC does. To rebuild it there:
+`git checkout Copter-4.7.3 && git submodule update --init --recursive`, then `./waf configure
+--board sitl && ./waf copter` with `empy==3.3.4` importable (waf stops without that version). The
+[SITL] results above were first taken on V4.7.0-beta7; on 4.7.3 (2026-12-12) the stepped rotation
+flew the same: each loiter after a turn current 6.0 s, 1.39 s turning and 4.73 s still (median;
+min 4.69), steps 9.5-10.2 deg, 359.7 deg in all, drift under 0.02 m.
