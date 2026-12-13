@@ -41,17 +41,49 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-08)
+## Where things stand (2026-12-13)
 
 **The vehicle:** coordinator and four campods, cameras on all four (B0310s), campod-se the sync
-leader; no OAK; SH1106 off. The campod mounts were reprinted and all four are back; one ZIF
-socket (campod-nw's) is suspect but its camera has probed on every boot since. The mounts are
-the open hardware problem (stress and wiggle on solder joints and ribbons), and whether an
-OAK flies again depends on them. The coordinator is on a new, larger card since 12-05 (the
-first reflashed card went read-only with 242 btrfs write I/O errors, not throttled; Seth threw
-it out). The 12-06 flight ran the converge from `269e9e1`. The coordinator, se, ne and nw now run `cd51be6`
-(12-08 bench); campod-sw last converged at `179ee85` and the bench cycle leaves it out until its
-ribbon is reseated (coordinator#902) -- put it back in `CAMPODS` then.
+leader; no OAK; SH1106 off. All four Zeros are on the new standalone mounts (12-12). All five
+nodes run the converge from `b927749` (`bench-20261213-four-pods`), and the bench cycle runs all
+four pods again (coordinator#937). All-up flight weight 3008.5 g (Seth, 12-13). The coordinator
+is on a new, larger card since 12-05.
+
+**The pods' USB data links (12-12):** two failed, each from the Zero's side.
+- **campod-sw:** its gadget link kept coming up at full speed for about 16 minutes at boot,
+  leaving it off the bus with green power.
+- **campod-se:** dropped its link during a collect's sustained transfer (at 248 MB) and never
+  came back. With its data line swapped, it carried the next full collect.
+
+Seth's reading is the boards' micro-USB sockets, loosened by crashes that tore the cable out.
+The journals show a marginal data connection and do not say which part. In the 12-13 flight
+all four links came up high-speed with no disconnects. The physical side is flight-hardware's.
+
+**campod-sw's accelerometers:** two fitted for 12-13, one flat under the SW arm and one on the
+side of the sensor raft. Both chip selects read `DEVID 0xFF` at that boot, so the reader never
+ran and the flight has no accel record. On 12-12 the arm position had probed and passed its
+self-test. Not chased yet.
+
+**`2026-12-13-autocal`, the stepped-rotation calibration** (fc-log-3; config and Seth's notes in
+its `NOTES.md`). Two full rotations in Auto, with Loiter repositioning between them; wind about
+10 mph SSW gusting to 20. Collected whole and the runner has run.
+- **Stills:** 608 on every pod. All six pairs matched 608 of 608, medians within 27 us, worst
+  185 us. All four pods map to FC time.
+- **Clocks:** all five nodes were on the PPS for all of the armed time, phase sd 2.4-4.3 us.
+- **Clean so far:** 0 `BAD_DATA` in the coordinator's `vehicle.tlog` (coordinator#430), and 0
+  dataflash drops (coordinator#946).
+- **Station keeping** (`derived/wind-response-fc-log-3.json`):
+  - horizontal error 3.8 cm median, 16 cm at the 99th percentile;
+  - height control error 0.07 m, but the baro's error was 0.69 m rms, and the vehicle flew on
+    it. That is the vertical "breathing" Seth saw; it led to the GPS height switch below and
+    to coordinator#945.
+- **Push by heading:** wind on the right side read about 0.45 m/s^2 against 0.12-0.18 on the
+  left rear quarter. Either a fixed body-frame lean or the wind changing between passes; not
+  separated yet.
+- **Battery:** 4.0 Ah in 610 s armed (half the 8 Ah pack), lowest loaded 20.14 V
+  (coordinator#923).
+- **Vibration:** max 25.9 m/s^2, no clipping.
+- **ESC telemetry:** unusable (coordinator#948).
 
 **First flight without a crash in a while:** `2026-12-05-rotation-canopy` (southern pair,
 fc-log-37; Seth's description of the regimes is its `NOTES.md`). Collected. campod-sw never
@@ -68,22 +100,29 @@ session, the PPS journal). ne and nw map to FC time; se and sw do not, because t
 `pps.log` was deleted on the device before collection (coordinator#889, fixed). Wind response
 is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
 
-**Bench cycles since the flight:**
-- `bench-20261207-clock-stamp`: failed at the ready wait -- campod-sw's camera probed but sent no
-  frame in 900 s, the four-no-cap symptom.
-- `bench-20261207-no-sw` (without sw): passed. Every node still booted from systemd's built-in
-  epoch: PID 1 reads the saved clock before `/var` (its own subvolume) is mounted, so
-  coordinator#890/#891 never took effect; replaced by coordinator#906. Clients paired in one packet
-  with the leader's estimate right from the start.
-- `bench-20261208-leader-restart`: passed (23 min, deploy 12 of them). The leader restarted its
-  sync at its first frame (coordinator#907); its first sent estimate was within 10 us of its
-  measured interval; ne and nw paired in one packet and held within 57 us of se. It restarted a
-  second time on a 34 us wobble when chrony selected the PPS, because the trigger compared with
-  the programmed 1 s instead of the 999.978 ms the sensor reports -- coordinator#912. Its
-  leader's intervals were 1000.0 ms from the start, so the bad-start case #907 is for was not
-  exercised.
+**Bench cycles, 12-12 and 12-13:**
+- `bench-20261212-four-pods`: failed at the collect when campod-se's USB link dropped (above).
+- `bench-20261212-four-pods-2`: failed in the deploy when campod-sw's WiFi dropped during the
+  converge's fetch, 30 s after it associated. One occurrence.
+- `bench-20261213-four-pods`: passed.
+  - Ready 46-50 s after boot, and 248 of 248 frames paired on all six pairs, worst 61 us.
+  - The leader restarted its sync exactly once, with its first estimate right; coordinator#880
+    is closed on it. The boot clock showed "System time advanced to timestamp on
+    /usr/lib/clock-epoch"; coordinator#889 is closed with Seth's caveat that this shows the
+    mechanism runs, not that the cleanup can no longer bite.
+  - The cycle's own collect step failed once on an MQTT "connack timeout", 108 s after the
+    coordinator booted. The broker answered a minute later, and the same sessions were
+    collected through the standard route. Seth: leave it unfiled.
 
-**Landed for the payload since that flight** (the devices flew the converge from `269e9e1`):
+**Landed since 12-08:**
+- coordinator#937: the bench cycle runs campod-sw again.
+- coordinator#936, #938: `NAV_LOITER_TIME` writes param3 as 1, so a mission round-trips through
+  `coord fc-mission push` (the FC reads 0 back as 1). Seth: missions must round-trip.
+- coordinator#901: `wind-response.ipynb` counts Auto as hold and splits height error into
+  control and estimate error.
+- coordinator#949: the EKF takes its height from GPS (below).
+
+**Landed for the 12-06 flight** (the devices flew the converge from `269e9e1`):
 - coordinator#872: after a clock set, campod-camera counts settled from the restarted sync
   session.
 - coordinator#890, #891, #906: `coord-clock-stamp.service` (roles/chrony) touches
@@ -117,18 +156,24 @@ is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
   down. The four-pod cycle passed on 12-06 (`bench-20261206-four-pods-2`).
 
 **Open, with an owner here:**
-- **coordinator#880 (slow camera-sync convergence): explained and fixed, close after the next
-  cycle** shows one leader restart and pairing in one packet. Measured on the issue: clients line
-  up on `leader frame + k * frameDuration`, the leader's estimate seeded from its first intervals
-  (918.6 and 974.9 ms on `bench-20261206-four-pods-2`) and averaged over up to 99 frames; a
-  client's true offset is `correction - k * (measured interval - sent estimate)`, matched to the
-  frames within microseconds. The bad-start case cannot be produced on demand.
-- **coordinator#889 (PPS journal lost before collection): close when the next cycle's bundles
-  show** "System time advanced to timestamp on /usr/lib/clock-epoch". That shows the mechanism
-  runs, not that the cleanup can no longer bite: it only runs at the store's 64M cap, and a
-  16-minute bench most likely never reaches a rotation (Seth's point, agreed).
-- coordinator#430 (coordinator-mavlink writes bad bytes into `vehicle.tlog`): next on the
-  device side; the coordinator reported `bad_data 5` on the bus on 12-07.
+- **coordinator#953, the panel letters.** A pod's name goes lower case for 5 s on every
+  smallest (52 us) libcamera correction. On 12-13 the lower-case episodes matched the
+  corrections one for one (ne 5, nw 11, sw 2, se 0), while the pods stayed within 185 us.
+  Seth: the line has never been as useful as hoped; find out what it is telling us. The design
+  is his.
+- **coordinator#945, calibrating the baro offline** (drag, wind, prop wash). Seth: worth doing,
+  not critical path.
+  - It holds the ArduPilot source reading, sources and links, and Seth's sketch.
+  - Thrust compensation is compiled out of this firmware. Wind compensation needs an EKF drag
+    model, which is off.
+  - On 12-13, throttle and push rose together in gusts, so that flight does not separate prop
+    wash from wind.
+- **coordinator#884, the EKF height source:** GPS height applied on 12-13 (coordinator#949;
+  export coordinator#952). Still open: GPS read +0.62 m against the rangefinder over the
+  takeoff site.
+- coordinator#430 (coordinator-mavlink writes bad bytes into `vehicle.tlog`): 12-13 was clean.
+  The coordinator reported `bad_data 5` on the bus on 12-07.
+- coordinator#946 (the FC's dataflash dropped messages on 12-06): 0 dropped on 12-13.
 - coordinator#863: fleet-control's top-level `ready` is the camera's only; read the pod's own
   `raw.ready`.
 - coordinator#857: a reboot to a pod that is not on the bus is dropped and reported as sent.
@@ -141,6 +186,13 @@ is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
   installed by hand (not in the image yet); a raw stream started but no frame arrived in 30 s,
   and the driver logs `invalid GPIO` for a `reset` GPIO the overlay does not define. The
   overlay also has no focus-motor node.
+  - Seth's ruling (12-10, on the issue): the rampod builds its own frame-start phase lock. It
+    locks to campod-se's multicast for now. It moves to the pulse when either libcamera support
+    general enough for the Pi campods arrives, or the multicast source advertises pulse time.
+  - The Radxa Zero line looks discontinued, so Seth is looking at other campod hardware. Full
+    12 MP stills are the requirement (Seth: no 3 MP).
+  - Test board: an Olimex ESP32-P4-DevKit, to write raw full-frame IMX708 to microSD (the P4's
+    ISP stops at 1080p). Relayed to flight-hardware for Seth's order.
 
 - Filed for someday (Seth's ideas, options not decided): coordinator#913, an integration test of
   the payload stack (a test Zero, the bench stack, or a two-Zero-and-coordinator test stack with
@@ -162,17 +214,23 @@ stays; possibly `reset-gpios` for the IMX708 node.
 so its pin breaks at their next release. A reimage is a physical reflash (`Flash-Card.ps1`),
 then `docs/fleet-bringup.md`.
 
-**FC configuration on the FC** (export coordinator#900, 2026-12-07): `LOG_DISARMED` 3,
-`LOG_REPLAY` 0, `GPS1_POS_Z` -0.225, roll/pitch autotune of 11-29, SC = Auto (the stored
-mission), BATT2 fitted to the PM02D, the TFS20-L rangefinder (arming fails
-"Rangefinder 1: Not Detected" until fitted). The FC's dataflash logs were erased on 12-05
-after fc-log-37 was collected (pymavlink `LOG_ERASE` from the coordinator-mavlink image with
-the stack stopped). This FC's UTC runs +1684 ppm and only moves forward while disarmed
-(`AP_RTC::set_utc_usec` at `Copter-4.7.3`; `docs/time-base.md`, coordinator#852).
+**FC configuration on the FC** (export coordinator#952, 2026-12-13):
+- **Height:** `EK3_SRC1_POSZ` 3, GPS height. It falls back to the baro after 2 s without GPS,
+  or when vertical accuracy is over `EK3_GPS_VACC_MAX` (0.15 m) for 1 s. Float reads 5-8 cm,
+  so float flies on GPS too, including its step when the fix arrives. Every flight through
+  12-13 flew on the baro.
+- **Other settings:** `LOG_DISARMED` 3, `LOG_REPLAY` 0, `GPS1_POS_Z` -0.225, roll/pitch
+  autotune of 11-29, SC = Auto (the stored mission), BATT2 fitted to the PM02D, and the TFS20-L
+  rangefinder.
+- **Mission:** the stepped rotation, 74 items, loaded 12-12 from `8140d85`. It is equivalent
+  to the regenerated file from coordinator#938.
+- **Clock:** this FC's UTC runs +1684 ppm and only moves forward while disarmed
+  (`AP_RTC::set_utc_usec` at `Copter-4.7.3`; `docs/time-base.md`, coordinator#852).
 
 **Watching a flight:** the coordinator's panel line arrives over mLRS as STATUSTEXT and
 `GET /fc/status` shows it (free). `SE SW NE NW` upper case is camera settled and chrony on the
-PPS. With no OAK the mark stays `<*` and `co` lower case; Seth arms when he chooses. Seth's
+PPS; in flight a pod flickers lower case on each small sync correction (coordinator#953). With
+no OAK the mark stays `<*` and `co` lower case; Seth arms when he chooses. Seth's
 ruling: no more composite decision rules. `GET /pods` (free) is the second channel; read each
 pod's `raw.ready`, not fleet-control's top-level field.
 
@@ -242,7 +300,8 @@ forward. Use `date -u -s`. Files written in a future-dated moment make the bench
 session pick (latest activity) choose that junk session.
 
 **A reflashed card has new ssh host keys**; `ssh-keygen -R <name>` before a manual ssh.
-fleet-control does not check host keys.
+fleet-control does not check host keys. Reach the coordinator as `coordinator.local.symmatree.com`.
+The bare `coordinator` entry in this machine's `known_hosts` still holds the pre-reflash key.
 
 **The bench cycle's stages run in fleet-control's image.** After a `harness/` merge, wait for
 `GET /build` to show the merge and `current: true` before submitting `bench-simflight`.
@@ -296,7 +355,11 @@ as a reading, measure before concluding, and record the measurement on the issue
   boot clock (coordinator#889; the fix that works is #906).
 - coordinator#880's slow sync convergence explained by measurement, packet by packet, on its own
   flight, and fixed on the leader (#907, #912).
-- A wind-response notebook along the control chain (coordinator#895).
+- A wind-response notebook along the control chain (coordinator#895), with the height split
+  that showed 12-13's vertical motion was the baro, not control (coordinator#901).
+- 2026-12-13-autocal: the stepped-rotation calibration flown in Auto with all four cameras,
+  every still paired, every pod on FC time.
+- The EKF moved to GPS height from measurement (coordinator#884, #949).
 - The lane's docs brought up to the tree (coordinator#813-#819), the ansible comments to what
   each role does (#819), and `bootstrap`/`no-scheduled-maintenance` retired into the image
   (#822, dotfiles-symm#122).
