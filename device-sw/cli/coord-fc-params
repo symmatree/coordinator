@@ -51,7 +51,7 @@ import tarfile
 import time
 
 DEVICE = os.environ.get("COORD_FC_DEVICE", "/dev/ttyAMA0")
-BAUD = int(os.environ.get("COORD_FC_BAUD", "1500000"))
+BAUD = int(os.environ.get("COORD_FC_BAUD", "3000000"))
 # coord-fc-log's identity, for the same reason: not the FC, not a GCS.
 SRC_SYSTEM = 250
 SRC_COMPONENT = 1
@@ -86,6 +86,8 @@ def reexec_in_container() -> "None":
     cmd = [
         "podman", "run", "--rm", "-i", "--pull", "never", "--entrypoint", "python3",
         "--device", f"{DEVICE}:{DEVICE}",
+        # The rate rides in, so COORD_FC_BAUD on the host reaches the run inside.
+        "-e", f"COORD_FC_BAUD={BAUD}",
         "-v", f"{me}:{me}:ro",
         _fc_log().resolve_image(), me,
     ] + sys.argv[1:]

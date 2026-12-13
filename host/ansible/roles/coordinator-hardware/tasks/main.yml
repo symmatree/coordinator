@@ -13,7 +13,7 @@
 # The coordinator's boot config comes from the IMAGE, not from here:
 # dotfiles-symm pi-image/roles/coordinator/config.append.txt supplies
 # enable_uart=1 + dtoverlay=disable-bt (PL011 on GPIO14/15 for the FC at
-# 1.5 Mbaud, trading away onboard Bluetooth) and dtparam=i2c_arm=on for the
+# 3 Mbaud, trading away onboard Bluetooth) and dtparam=i2c_arm=on for the
 # front-panel display's I2C bus, and CMDLINE_REMOVE keeps the serial console off
 # that UART so kernel and systemd output is never transmitted into the FC's
 # MAVLink link. All three are built into the image, so routine convergence never

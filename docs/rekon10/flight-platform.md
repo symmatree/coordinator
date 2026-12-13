@@ -122,7 +122,7 @@ current are on AM32's generic constants for this target.
 | 1 | SERIAL1 | -- | -- | -- | free; pads T1/R1 |
 | 2 | SERIAL2 | Holybro F9P Rover Lite | GPS (5) | 115200 | also I2C compass |
 | 3 | SERIAL3 | Walksnail VTX | MSP DisplayPort (42) | 115200 | JST to **TX3/RX3** for data only; VTX power on other FC pads |
-| 4 | SERIAL4 | Coordinator (Pi 4B, VIO) | MAVLink2 (2) | 1500000 | Companion VIO link; cabled and active at 1.5 Mbaud (as-flown 2026-07-09) |
+| 4 | SERIAL4 | Coordinator (Pi 4B, VIO) | MAVLink2 (2) | 3000000 | Companion link; cabled and active |
 | 6 | SERIAL6 | Matek ELRS R24-TD | MAVLink2 (2) | 460800 | Boxer MAVLink; [ground-station.md](ground-station.md) |
 | 7 | SERIAL7 | RadioMaster RP4TD (mLRS) | MAVLink2 (2) | 57600 | Corrections up, telemetry down, to the attic Ranger; pads R7/T7 |
 | 8 | SERIAL8 | ESC | ESC telemetry (16) | auto | FC ribbon |

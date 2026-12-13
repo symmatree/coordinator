@@ -18,7 +18,7 @@ campod (Pi Zero 2 W) counterpart is [campod.md](campod.md); the order across dev
   controller but `i2c-dev` is what creates `/dev/i2c-1`; on the campod,
   `dtoverlay=dwc2` is device tree but `g_ether` is a module. A subsystem with only its
   image half looks present in `config.txt` and absent in `/dev`.
-- **There is no serial console.** The FC owns the primary UART (GPIO14/15) at 1.5 Mbaud, so
+- **There is no serial console.** The FC owns the primary UART (GPIO14/15) at 3 Mbaud, so
   the image strips `console=serial0,*` from `cmdline.txt` rather than sharing that line.
   **HDMI is the diagnostic** for a boot that does not come up. (The campod is the opposite:
   serial is its primary console.)

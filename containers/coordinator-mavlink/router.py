@@ -224,7 +224,7 @@ def quat_to_euler(w, x, y, z):
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--device", default=os.environ.get("MAVLINK_DEVICE", "/dev/serial0"))
-    ap.add_argument("--baud", type=int, default=int(os.environ.get("MAVLINK_BAUD", "1500000")))
+    ap.add_argument("--baud", type=int, default=int(os.environ.get("MAVLINK_BAUD", "3000000")))
     ap.add_argument("--socket", default=os.environ.get("MAVLINK_POSE_SOCKET", DEFAULT_SOCKET))
     ap.add_argument(
         "--source-system", type=int, default=int(os.environ.get("MAVLINK_SRC_SYSTEM", "1"))
@@ -337,7 +337,7 @@ def log_fc_time(fh, offset_us, rtt_us, boot_us, unix_us, local_us):
     that monotonic to UTC for free. Composing them puts only the TIMESYNC residual in
     the answer. Comparing SYSTEM_TIME's UTC against our own receive time instead -- the
     obvious one-liner -- eats the whole one-way delay, which is buffering and
-    scheduling rather than the ~100 us of wire time at 1.5 Mbaud.
+    scheduling rather than the ~50 us of wire time at 3 Mbaud.
 
     rtt_us is carried because a reader should weigh the sample rather than trust it,
     and it is otherwise not measured at all. flight-analysis measured the FC's RTC

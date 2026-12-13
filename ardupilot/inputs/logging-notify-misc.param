@@ -58,7 +58,7 @@ MAV1_EXTRA3,1
 #   * RC_CHANNELS lets a spare switch on the radio annotate a flight from the air
 #     (mark arriving on station, mark a target, mark something felt wrong) instead of
 #     annotating a file afterwards.
-# 2 Hz to match the rest of the MAV2 row; the added traffic is ~4 msg/s on a 1.5 Mbaud
+# 2 Hz to match the rest of the MAV2 row; the added traffic is ~4 msg/s on a 3 Mbaud
 # link that currently carries ~41. NOT set on MAV3 -- that is the ELRS link and it is
 # already saturated (#197).
 MAV2_RC_CHAN,2

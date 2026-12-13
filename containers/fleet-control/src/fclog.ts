@@ -108,7 +108,8 @@ function lines(onLine: (line: string) => void): { push: (c: Buffer) => void; end
  * leaves something that looks like a log. `error` means a window could not be completed: the
  * stream is short and the file must not be filed.
  *
- * Progress is throttled. At the measured 84 KiB/s a 148 MB log is about half an hour, and the
+ * Progress is throttled. A log comes at the link's line rate (118-120 KiB/s at 1.5 Mbaud, about 50 min
+ * for 370 MB), and the
  * device emits progress far faster than a run log should carry it.
  */
 export async function fetchLog(

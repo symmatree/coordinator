@@ -42,5 +42,5 @@ board is about power and ground more than signals.
 
 **Insensitive, so route them wherever:**
 - Both I2C buses.
-- Every UART, the fastest being the coordinator's 1.5 Mbaud.
+- Every UART, the fastest being the coordinator's 3 Mbaud.
 - S11, the buzzer, and the 3V3 runs to the I2C sockets.

@@ -6,10 +6,16 @@
 # docs/ardupilot-extnav-fusion.md, docs/ardupilot-vio.md.
 #
 # --- Companion link (SERIAL4 -> coordinator Pi 4B) ---
-# Proto 2 = MAVLink2 (required for ExtNav ingest). 1.5 Mbaud is the working VIO rate.
+# Proto 2 = MAVLink2 (required for ExtNav ingest).
 #   provenance: 04b2592, bcd7c65 2026-07-08
 SERIAL4_PROTOCOL,2
-SERIAL4_BAUD,1500
+# 3 Mbaud (a value over 2000 is a literal rate, AP_SerialManager::map_baudrate), the most the
+#   coordinator's PL011 does at its 48 MHz clock. An FC log downloads at the line rate: 1.5 Mbaud
+#   gave 118-120 KiB/s on every log since 2026-11-29, and every collect waits on it. UART4 is
+#   NODMA on this board, so the FC takes an interrupt per byte; that cost follows the bytes
+#   sent, not the rate, so flight traffic (~2 KB/s) costs the same. Every coordinator-side
+#   reader of /dev/ttyAMA0 must match (docs/coordinator-mavlink.md).  provenance: 2026-12-13
+SERIAL4_BAUD,3000000
 #
 # Onboard telemetry to the coordinator on this link (MAV2 = SERIAL4). Flight-state, an
 # onboard tlog, and VIO yaw-align diagnosis. 2 Hz -- enough for monitoring, modest to
