@@ -92,7 +92,7 @@ class Session {
     // names always have.
     void frame(const Frame& f, const char* ext, const std::function<std::vector<uint8_t>()>& encode);
 
-    // Whether the sync has stopped correcting the frame timing, as the backend judges it.
+    // Whether the sync's corrections are within tolerance, as the backend judges it.
     // Published, and part of `ready` -- not of capturing(): a correction mid-flight is a
     // pod still aligning, not a reason to drop its frames.
     void set_sync_settled(bool settled);

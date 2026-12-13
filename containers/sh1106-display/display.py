@@ -89,7 +89,7 @@ def subsystem_letters(doc):
     the one on the arm. UPPER CASE is that subsystem good, lower case is not.
 
     C AND S HAVE THREE STATES, because each has a stage before "not yet good":
-      C  camera `ready`: warm, synced, and its sync no longer correcting (`sync_settled`)
+      C  camera `ready`: warm, synced, and its corrections within 200 us (`sync_settled`)
       c  warm and not ready
          no letter: not warm, or no camera document
       S  chrony has selected the PPS (`rtc.pps_selected`)
