@@ -3,8 +3,9 @@
 Over the airborne stills of a window, the ground moves through the frame while anything fixed to
 the vehicle stays put. Per pod, at a quarter of full resolution: the per-pixel median and median
 absolute deviation (MAD) over every `--every`-th still. A pixel is the vehicle where the median sits
-well below or above the frame's overall median level (`--dark`, `--bright`) and the MAD is low
-(under `--mad-factor` times the frame's median MAD); components under `--min-area` px are dropped
+well below or above the median level of its ring about the frame centre (`--dark`, `--bright`;
+`--rings` rings out to the corners, so the lens's darker corners are not read as an object) and the
+MAD is low (under `--mad-factor` times its ring's median MAD); components under `--min-area` px are dropped
 and the rest grown by `--grow` px for vibration. The thresholds were set by eye on campod-se of
 2026-12-06-four-no-cap (a ribbon-cable loop and a bracket); check the overlay before trusting a
 mask on another flight or mount.
@@ -45,6 +46,17 @@ def pod_stills(D: Path, pod: str, fc_bin: str, window: tuple[float, float], map_
     return out
 
 
+def radial_median(img: np.ndarray, rings: int) -> np.ndarray:
+    """Each pixel's value replaced by the median over its ring: `rings` equal steps of distance from
+    the frame centre, out to the corners."""
+    h, w = img.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(yy - (h - 1) / 2, xx - (w - 1) / 2)
+    idx = np.minimum((r / r.max() * rings).astype(int), rings - 1)
+    meds = np.array([np.median(img[idx == i]) for i in range(rings)])
+    return meds[idx]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("flight", type=Path)
@@ -58,6 +70,7 @@ def main() -> None:
     ap.add_argument("--mad-factor", type=float, default=2.0)
     ap.add_argument("--min-area", type=int, default=30)
     ap.add_argument("--grow", type=int, default=9)
+    ap.add_argument("--rings", type=int, default=24, help="rings about the frame centre for the level a pixel is judged against")
     a = ap.parse_args()
     D = a.flight
     fc_bin = next(iter(sorted(list(D.glob("*.bin")) + list((D / "fc").glob("*.bin"))))).name
@@ -65,7 +78,7 @@ def main() -> None:
     map_from = dict(kv.split("=") for kv in a.map_from.split(",") if kv)
     a.out.mkdir(parents=True, exist_ok=True)
     report = {"flight": D.name, "fc_window_s": window, "every": a.every, "thresholds": {
-        "dark": a.dark, "bright": a.bright, "mad_factor": a.mad_factor, "min_area_quarter_px": a.min_area, "grow_quarter_px": a.grow},
+        "dark": a.dark, "bright": a.bright, "mad_factor": a.mad_factor, "min_area_quarter_px": a.min_area, "grow_quarter_px": a.grow, "rings": a.rings},
         "coordinator_git_sha": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(), "pods": {}}
     for pod in [p for p in a.pods.split(",") if p]:
         fs = pod_stills(D, pod, fc_bin, window, map_from)[::a.every]
@@ -73,7 +86,10 @@ def main() -> None:
         med = np.median(stack, 0)
         mad = np.median(np.abs(stack - med), 0)
         level, spread = float(np.median(med)), float(np.median(mad))
-        obj = ((med < level - a.dark) | (med > level + a.bright)) & (mad < a.mad_factor * spread)
+        # Each pixel against its own ring about the frame centre, not the whole frame: the lens is
+        # darker and steadier toward the corners, which the frame-wide level read as a fixed dark object.
+        ring_level, ring_spread = radial_median(med, a.rings), radial_median(mad, a.rings)
+        obj = ((med < ring_level - a.dark) | (med > ring_level + a.bright)) & (mad < a.mad_factor * ring_spread)
         n, lab, stats, _ = cv2.connectedComponentsWithStats(obj.astype(np.uint8), 8)
         keep = np.isin(lab, [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] >= a.min_area]).astype(np.uint8)
         keep = cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (a.grow, a.grow)))
