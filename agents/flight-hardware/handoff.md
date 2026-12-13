@@ -124,20 +124,17 @@ Cur2 and RSSI, the four ADC candidates the issue could not confirm; coordinator#
 predates the 2026-11-29 recalibration; coordinator#169 -- no data point yet from the rebuilt
 airframe.
 
-**Battery monitors (2026-12-06):** on 2026-12-05 the FC analog channel (`BAT` 1, the hwdef's
-stock scale) counted 0.52x the PM02D while armed and read zero at ground-idle current; 11-29's
-fit was 0.48. Recharging took 4.21 Ah, an upper bound on that flight's use; the figures are in
-that flight's `NOTES.md` on the NAS. He suspects the PM02D is the correct one. In-flight current
-cannot be clamp-measured, so the charger bound is the check. `power-sensors.ipynb` on log 37
-has fitted it: coordinator#883 (merged 2026-12-07) sets `BATT2_*` to match, taking the PM02D
-as the reference; it is on the FC once that fragment is applied and re-exported. Measuring the
-shunts directly (four-wire, at a known bench current) is a later check.
+**Battery monitors (2026-12-13):** settled for now. On 2026-12-13, a pack charged the evening
+before to 24.9 V (the charger's setting, 4.15 V per cell) took 4.11 Ah to refill. The PM02D had
+counted 4041 mAh, and the FC's analog channel, now fitted to the PM02D by coordinator#883, 4040 mAh.
+Battery failsafe settings are coordinator#923, where Seth's rules for them are recorded. Figures are
+in that flight's `NOTES.md` on the NAS.
 
-**Vibration (2026-12-06):** he reviewed the harmonic notch himself in ArduPilot's Filter Review
-web tool. The motor soft mounts are first recorded on 2026-10-25; the last flight before it with
-an FC log is `archive/260923-new-props`. The motors themselves changed after the 2026-11-07
-crash, so comparing 260923 with a recent flight changes both. A `vibration-spectrogram.ipynb`
-comparison of the two was offered, not yet run.
+**Vibration (2026-12-13):** compare `VIBE` over airborne time only. Whole-log means (the
+flight-analysis stats cell) are diluted by ground time; I quoted 2-5 m/s^2 from them once, against
+airborne X means of 7-12 (IMU0) and 10-16 (IMU1) on 2026-11-29 to 12-13, with no clipping. Seth
+reviewed the harmonic notch in ArduPilot's Filter Review web tool. The motor soft mounts are first
+recorded on 2026-10-25; the last flight before them with an FC log is `archive/260923-new-props`.
 
 **CAD:** he models in Fusion. A STEP round trip loses the timeline; a Fusion API script keeps
 it, and OpenSCAD (as `oak-d-mount.scad`) suits parts this role would own end to end.
