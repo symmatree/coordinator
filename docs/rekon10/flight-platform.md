@@ -291,7 +291,7 @@ Per the listing: Samsung 21700 40T cells in 6S2P; 10C discharge, 1C (8 A) charge
 904 g +/- 25 g; XT60. The listing gives no charge voltage. Samsung's abridged spec for the
 INR21700-40T ([PDF](https://cdn.simpower.co.nz/wp-content/uploads/2021/09/INR21700-40T.pdf)): CCCV
 charge to 4.20 V, 2 A standard and 6 A rated; 2.5 V end of discharge; 35 A continuous. In 6S2P each
-cell carries half the pack current. The ToolkitRC M6DAC V2's Li-ion mode charges to a fixed 4.10 V
-per cell, 24.60 V for the pack ([ground-station.md](ground-station.md)).
+cell carries half the pack current. The packs are charged to 4.15 V per cell, 24.9 V for the pack,
+on the ToolkitRC M6DAC V2 ([ground-station.md](ground-station.md)).
 
 **iFlight XT60 Anti Spark Filter Module** -- inline XT60 [attachments/Anti%20Spark%20Filter%20Instruction_20240918.pdf](https://github.com/symmatree/fables/blob/main/Drones/rekon10/attachments/Anti%20Spark%20Filter%20Instruction_20240918.pdf). Always plug / unplug the battery side of this module.
