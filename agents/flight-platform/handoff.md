@@ -159,8 +159,20 @@ is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
 - **coordinator#953, the panel letters.** A pod's name goes lower case for 5 s on every
   smallest (52 us) libcamera correction. On 12-13 the lower-case episodes matched the
   corrections one for one (ne 5, nw 11, sw 2, se 0), while the pods stayed within 185 us.
-  Seth: the line has never been as useful as hoped; find out what it is telling us. The design
-  is his.
+  Seth: the line has never been as useful as hoped; find out what it is telling us.
+  - **Seth's ruling:** a 200 us difference counts as synced (a rolling shutter reads out over
+    about 63 ms). coordinator#955 sets `SyncSettle`'s tolerance to 200 us, still keyed off the
+    frame-duration correction.
+  - **The metric itself, not built** (Seth is thinking about it; he finds it a fair amount of
+    mechanism). Seth would rather observe the measured difference than libcamera's response.
+    - libcamera's client (`sync.cpp`) computes its frame's wall-clock time minus the leader's
+      nearest frame only when a packet arrives (every 5 frames). It zeroes the result under
+      50 us, and exposes it only as `frameDurationOffset` and a Debug log line, not as
+      metadata.
+    - Two ways were proposed. One: the leader publishes its frame times on the pod bus, and each
+      client compares its own `frame_wall_clock_ns` every frame. That is the same quantity as
+      time-sync's `pod_pairs`. Two: campod-camera reads libcamera's multicast itself, which
+      means parsing its private packet layout.
 - **coordinator#945, calibrating the baro offline** (drag, wind, prop wash). Seth: worth doing,
   not critical path.
   - It holds the ArduPilot source reading, sources and links, and Seth's sketch.
