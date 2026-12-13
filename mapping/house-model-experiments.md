@@ -353,6 +353,39 @@ OpenSfM, unmasked, no rig -- each still's pose free); its review in `review/` (c
 - **Body rate in the rotation's dwells** (FC IMU at about 25 Hz): yaw settled in about 0.5 s of the
   stick, but roll and pitch from the wind kept the total rate over 2 deg/s for most of each dwell.
 
+- **The masked rotation-only run against the all-stills run** (`flight-2026-12-06-four-no-cap-rotation-under-10`,
+  165 stills under 10 deg/s; review notebook on both): in the rotation, median / p90 residual 1.59 / 4.3 px
+  against 2.16 / 7.5 px, 11.6% of observations over 4 px against 24.5%, 19 badly placed points against
+  6,741. Its whole solution sits 17.7 deg from the all-stills run's as one rotation (15 deg of yaw, 9 of
+  tilt), the same for every shared still to 0.1 deg: its camera centres span 0.4 x 0.4 x 0.8 m, too little
+  for position priors to fix a heading or tilt (inference). Pod-to-pod rotations, which no world frame
+  enters, agree between the two runs to 0.15-0.37 deg.
+- **The priors' heights came from the baro.** `CAM.Alt` is the EKF's height, which was baro on this flight
+  (`EK3_SRC1_POSZ` 1), given to ODM at the receiver's stated 3-4 cm. Against each height source, after one
+  offset each, the all-stills run's solved camera heights in the rotation spread (robust sd): rangefinder
+  4.4 cm, RTK-fixed GPS 8.8 cm, the EKF 1.0 m, baro 0.68 m; in the climb the rangefinder 4.6 cm. Where the
+  images fix height, the solve followed the rangefinder against the priors. No time lag within 0.6 s and
+  no change from 1 Hz to 25 Hz EKF moves these (`mapping/height-sources.ipynb`, `height-sources/` in both runs).
+- **Pod mounts, free-floating** (`mapping/rig-extrinsics.ipynb`, all-stills run, the rotation): azimuth /
+  depression / roll ne 33.5 / 70.8 / -3.8, nw 336.6 / 70.5 / -1.1, se 151.3 / 66.1 / +2.4 deg against the
+  model's 45 / 315 / 135 at 69.5 / 0. Each still's mount scatters 0.71 deg (median) against the EKF attitude
+  at 25 Hz and 1.62 deg against the once-a-second `CAM` attitude the priors interpolate; best time lag 0.02 s.
+- **Pod mounts, as a rig** (`mapping/rig_calibration.py`, `mapping/rig-calibration.ipynb`; one mount per pod and
+  a correction to the FC pose per capture, heights from the rangefinder): 456 pose parameters against the
+  free fit's 1,314, median residual 2.16 px against 1.97 (ODM's own 2.19 on the same observations); the rise
+  spread over captures (median 0.19 px). Orientations agree with ODM's to 0.22 deg (median) and centres to
+  3.6 cm after one rotation and offset; pod pairs to 0.22-0.45 deg. All three azimuths come out about 5.3 deg
+  below the free-floating values together, and the fitted FC yaw corrections scatter 0.80 deg per capture
+  (roll 0.20, pitch 0.16). On synthetic captures (`test_rig_calibration_recovers_known_mounts`) a pure hover
+  fixes the pods' mounts relative to each other and the lever arms but leaves a rotation of all of them about
+  the vertical weakly held (0.74 deg off), traded against a rotation of the whole scene; a 10 m lateral leg
+  brings it to 0.05 deg. Hence coordinator#922's lateral leg.
+- **The whole flight, masked, on ODM's defaults** (`flight-2026-12-06-four-no-cap-masked`) was OOM-killed in
+  `odm_orthophoto` after 10 h. With no boundary its cloud spans 9 x 16 km: about 680 points lie over 2 km out
+  (from a 1-in-20 sample), which sized the 3D mesh (8,930 faces), a 5.7 h 2.5D mesh, and the orthophoto. On the
+  settled settings with a 148 x 86 m boundary along the track (`flight-2026-12-06-four-no-cap-settled`) it
+  completed through `odm_report` in 5 h; `--boundary` crops the dense cloud in `odm_filterpoints` (ODM 3.6.2).
+
 **Current theories:**
 
 - **Most points are triangulated from views close in direction**, so their depth is weak, and far
@@ -365,14 +398,18 @@ OpenSfM, unmasked, no rig -- each still's pose free); its review in `review/` (c
 
 **Next steps:**
 
-- [ ] The masked rotation-only run (`flight-2026-12-06-four-no-cap-rotation-under-10`: 165 stills under
-  10 deg/s from `mapping/select-stills.ipynb`) against the all-stills run.
-- [ ] The whole flight, masked, through to ODM's report (a map), after it.
+- [x] The masked rotation-only run against the all-stills run (above).
+- [x] The whole flight, masked, through to ODM's report: `flight-2026-12-06-four-no-cap-settled`; its review is
+  to read.
 - [ ] The re-triangulation test above; layer 3 of the review (height above local ground, range, how
   concentrated the observations are).
 - [ ] The lens fit re-gated against its own lens until its reach stops growing; refit without
   position priors to test the 3.6% scale.
-- [ ] Fly `ardupilot/stepped-rotation.waypoints` for a calibration rotation without pilot input.
+- [ ] The free fit again with rangefinder heights in its priors; the rig fit's residual rise against body rate
+  (rolling shutter, coordinator#903).
+- [x] Fly the stepped rotation without pilot input: 2026-12-13-autocal, two rotations in Auto with a hand-flown
+  leg of about 5 m between them; ne and nw had their lens caps on, so a refly with all four. Its se and sw
+  stills are the dry run of the calibration (coordinator#922).
 
 ### Seasonal canopy leaf-in and collection viability
 
