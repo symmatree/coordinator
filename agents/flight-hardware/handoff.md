@@ -143,12 +143,16 @@ it, and OpenSCAD (as `oak-d-mount.scad`) suits parts this role would own end to 
 ribbon between fixed points on it (`campod.md`, *Zero mounts*), and the Coordinator on the side
 of the battery holder with the cables through its tunnel (`sensor-raft.md`).
 
-**Altitude (2026-12-07):** the rangefinder works (coordinator#884, first results there); RTK-fixed
-GPS tracks it within about 0.3 m and baro drifts by metres. `docs/flight-data-interpretation.md`,
-*Altitude*, holds the method and what to trust. The same issue carries moving the EKF's height
-source from baro to GPS, with Seth's criteria in its comments: routinely getting and holding RTK fixed,
-and/or relying on the rangefinder near the ground. The comparison script is in each flight's
-`scripts/rangefinder_alt.py`; the next pass belongs in a notebook.
+**Altitude (2026-12-13):** the EKF takes its height from GPS since coordinator#949
+(`EK3_SRC1_POSZ` 3), first flown on 2026-12-13-map-attempt-2. Seth takes off in RTK float so that a
+jump to fixed does not happen near the ground. On that flight the change to fixed came at 30 m and
+showed no altitude step. The rangefinder, GPS and baro comparison and the source decision live on
+coordinator#884.
+
+**Accelerometers (2026-12-13):** campod-sw carries two, one on the SW arm and one on the side of
+the raft. The raft one reads about 15 dB above the FC and touches its rail, which a loose mount
+would also explain (coordinator#274). Both read DEVID 0xFF on one boot and worked on the next with
+nothing touched.
 
 ## How to work here
 
