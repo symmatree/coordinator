@@ -510,10 +510,13 @@ underlying quantities, different message set and different names.
 
 ## Altitude
 
-**What the vehicle flies on:** the EKF's height is the baro (`EK3_SRC1_POSZ` 1). The EKF switches
-to the rangefinder near the ground during takeoff and landing (`EK3_RNG_USE_HGT`; the conditions
-are in `ardupilot/inputs/rangefinder.param`). GPS gives the EKF vertical velocity
-(`EK3_SRC1_VELZ` 3), not height.
+**What the vehicle flies on:** the EKF's height is GPS (`EK3_SRC1_POSZ` 3), falling back to the
+baro when GPS is lost or its vertical accuracy is over `EK3_GPS_VACC_MAX`. It was the baro
+(`EK3_SRC1_POSZ` 1) on every flight up to and including 2026-12-13-autocal; the FC's
+parameters in a flight's log say which. The EKF switches to the rangefinder near the ground
+during takeoff and landing (`EK3_RNG_USE_HGT`; the conditions are in
+`ardupilot/inputs/rangefinder.param`). GPS also gives the EKF vertical velocity
+(`EK3_SRC1_VELZ` 3).
 
 **What to score altitude against:**
 - **`RFND`**, the downward TFS20-L from 2026-11-29, is height above the ground under the vehicle.
