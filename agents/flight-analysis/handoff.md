@@ -86,6 +86,9 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 - **Not yet done:** a pod session with accel and no stills never gets `vibration-spectrogram`:
   `time-sync.ipynb` pairs a pod session to a `.bin` by its exposures (`pod_session_fc_log`), so a
   session with none is paired to nothing (campod-sw on 2026-12-06-four-no-cap).
+- **Not yet done:** `flight-analysis.ipynb`'s agent-readable `gps` block is labelled `armed` but
+  its `lat_range`/`lng_range` come from every GPS row, so pre-fix junk shows as a position
+  hundreds of km away (2026-12-13-autocal: status-1 rows at 0-12 s, lat 44.2-45.2).
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
 Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
