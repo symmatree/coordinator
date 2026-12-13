@@ -51,7 +51,7 @@ void Session::set_sync_settled(bool settled) {
 
 void Session::publish() {
     // Will arming now produce usable frames: every stream has delivered its warmup, and
-    // the camera's sync has stopped correcting if this session needs it.
+    // the camera's sync is settled if this session needs it.
     state_["ready"] = warm_ && (!cfg_.sync || sync_settled_);
     if (state_["ready"] == true && state_["ready_at_mono_s"].is_null()) state_["ready_at_mono_s"] = round3(mono_s());
     last_publish_ = mono_s();

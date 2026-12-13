@@ -55,7 +55,7 @@ export interface PodStatus {
   /** Camera started and buffers allocated, the part #434 is about. */
   warm?: boolean;
   /**
-   * The camera's sync has stopped correcting (five frames without a correction). Absent
+   * The camera's sync is settled (five frames whose correction is within 200 us). Absent
    * until the pod has heard the sync server.
    */
   syncSettled?: boolean;

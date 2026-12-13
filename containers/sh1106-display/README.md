@@ -29,7 +29,7 @@ deciding whether to arm. So it answers that first and explains itself second.
 
   | | |
   |---|---|
-  | `C` | camera `ready`: warm, synced, and its sync no longer correcting (five frames without a frame-duration correction) |
+  | `C` | camera `ready`: warm, synced, and its sync settled (five frames in a row whose frame-duration correction is within 200 us) |
   | `c` | camera warm and not ready yet; no letter when it is not warm |
   | `S` | chrony has selected the PPS: the clock is phased to the 1 Hz (`rtc.pps_selected`) |
   | `s` | the 1 Hz arriving and chrony not on it; no letter when there is no pulse |

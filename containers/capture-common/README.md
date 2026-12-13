@@ -25,7 +25,7 @@ completed request onto its loop's thread before handing it over. `Session` is no
 thread-safe.
 
 A session configured with `sync` (the campods) adds camera sync to `ready`:
-`set_sync_settled()` reports whether the sync has stopped correcting, and the status carries
+`set_sync_settled()` reports whether the sync is within the backend's tolerance, and the status carries
 `sync_settled`. It is not part of what is kept. libcamera's SyncReady is not used: it is a
 frame countdown that is wrong in both directions (Seth, 2026-12-06; coordinator#862).
 

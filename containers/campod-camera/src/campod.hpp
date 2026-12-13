@@ -34,27 +34,32 @@ inline float focus_dioptres(const std::string& focus) {
     return d;
 }
 
-// Whether the sync has stopped correcting: the panel's upper-case C, and part of `ready`.
+// Whether the sync is within tolerance: the panel's upper-case C, and part of `ready`.
 //
 // SyncReady is a countdown, not a measurement: libcamera's client goes ready at the frame
 // the server announced, having seen one packet, and latches. Its corrections go on after
 // that, each one a single frame stretched or shortened by the error (sync.cpp,
-// `status.frameDurationOffset`), so a frame whose duration is off the pinned value by more
-// than the algorithm's own floor is a correction. Settled is kFrames in a row without one,
-// and any correction un-settles it. A frame with no duration, or a camera with nothing
-// pinned, is not evidence of quiet.
+// `status.frameDurationOffset`), so how far a frame's duration is off the pinned value is the
+// error it corrected. Settled is kFrames in a row within kSettledUs of the pin, and a frame
+// further off un-settles it. A frame with no duration, or a camera with nothing pinned, is not
+// evidence of quiet.
 class SyncSettle {
    public:
     // libcamera's kDefaultMinAdjustment: the algorithm skips smaller corrections, so a
     // frame within this of the pinned duration is uncorrected. The stock imx708 tuning
     // leaves it at the default (sync_tuning.py sets only ready_frame and sync_period).
     static constexpr int64_t kMinAdjustmentUs = 50;
+    // A correction up to this counts as synced (Seth, coordinator#953): against a rolling
+    // shutter read out over about 63 ms it is still a precise start. At the 50 us floor, every
+    // smallest correction (52 us, 74 us off the pin) un-settled a pod while the pods stayed
+    // within 185 us of each other (2026-12-13-autocal).
+    static constexpr int64_t kSettledUs = 200;
     // One sync_period (sync_tuning.py): a server packet arrives at least once in it.
     static constexpr int kFrames = 5;
 
     // One synced frame; returns whether the sync is settled as of it.
     bool frame(std::optional<int64_t> duration_us, std::optional<int64_t> pinned_us) {
-        const bool quiet = duration_us && pinned_us && std::llabs(*duration_us - *pinned_us) <= kMinAdjustmentUs;
+        const bool quiet = duration_us && pinned_us && std::llabs(*duration_us - *pinned_us) <= kSettledUs;
         quiet_ = quiet ? quiet_ + 1 : 0;
         return settled();
     }
@@ -112,7 +117,7 @@ class SyncRestart {
 //
 // Interval from SensorTimestamp, in ns, against the FrameDuration the camera reports for that
 // frame (999978 us on an imx708 pinned at 1000000), within libcamera's 50 us floor
-// (SyncSettle::kMinAdjustmentUs). Against the programmed duration instead, 22 us of the floor
+// (SyncSettle::kMinAdjustmentUs, not the settled tolerance). Against the programmed duration instead, 22 us of the floor
 // went on that difference and a 34 us wobble when chrony selected the PPS restarted the leader
 // a second time (bench-20261208-leader-restart). A dropped frame is an interval that is not.
 class LeaderSteady {
