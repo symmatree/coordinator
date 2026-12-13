@@ -3,6 +3,12 @@
 Ground truth for the mass budget, weighed on a scale that reads to 0.5 g. Each row is what was
 on the scale; where an item includes others, the row says so.
 
+## 2026-12-13, flight configuration
+
+| item | mass (g) | what is included |
+|---|---|---|
+| All up | 3008.5 | the whole vehicle as it flew that day: four campods with cameras on the new mounts, two accelerometers on campod-sw (one zip-tied flat to the bottom of the SW arm, one to the side of the sensor raft), and the flight battery |
+
 ## 2026-11-30, reassembled
 
 | item | mass (g) | what is included |
