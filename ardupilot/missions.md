@@ -57,6 +57,12 @@ the FC's version):
   1.39 s and 4.73 s.
 - [SITL] At the current location (lat, lon, alt 0) the vehicle held within 0.04 m and 0.3 m of
   height, and `WP_YAW_BEHAVIOR` 2 did not move the heading a `CONDITION_YAW` had set.
+- **Write param3 as 1, so the item round-trips.** The FC keeps param3 only as a direction flag
+  (`loiter_ccw = param3 < 0`) and reports it back as -1 or 1 (`AP_Mission.cpp`, 4.7.3). A 0 loads
+  as clockwise and reads back as 1, so `coord fc-mission push` reports every such item as a
+  mismatch, and the push exits 1 although the FC holds what was meant: 37 complaints loading
+  `stepped-rotation.waypoints` on 2026-12-12. Copter reads the flag only for circle loiters
+  (`NAV_LOITER_TURNS`, `mode_auto.cpp`), not for this hold.
 
 **`CONDITION_YAW` (115).** [doc] param1 the heading (absolute, 0 = North) or the change in heading
 (relative); param2 "the rotation speed (in deg/sec) ... 0 uses the default rate, ATC_RATE_WPY_MAX,
