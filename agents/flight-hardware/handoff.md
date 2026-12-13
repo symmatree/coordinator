@@ -64,34 +64,33 @@ Read these in order at the start of a session. The first three are loaded alread
 10. **`~/datasets/flights/rekon10/2026-11-07-crash/README.md`** -- the crash record, before
     any question about the motors or ESC.
 11. **Open issues of this role:** coordinator#884 (rangefinder, GPS and baro altitude, and the
-    EKF height source), coordinator#169 (the fore/aft split), coordinator#739, coordinator#740.
-    coordinator#674 (compass under flight current) closed 2026-12-08: the underslung battery
-    handles it. Read body and comments before characterising any of them.
+    EKF height source), coordinator#923 (flight time and battery failsafes), coordinator#924 (the
+    power-vs-speed flight), coordinator#940 and coordinator#941 (PCB second spin), coordinator#169
+    (the fore/aft and diagonal splits), coordinator#739, coordinator#740. coordinator#674 (compass
+    under flight current) closed 2026-12-08: the underslung battery handles it. Read body and
+    comments before characterising any of them.
 12. **`~/ardupilot`** for what a driver or default actually does. Behaviour claims come from
     the source, not the wiki.
 
-## Where things stand (2026-12-05)
+## Where things stand (2026-12-13)
 
 What is built and how it is wired is in the docs; this is what is in motion.
 
-**The three PCBs (2026-12-11):**
-- **The campod header board** is laid out by Seth (coordinator#929) and ordered from OSHPark. Its
-  KiCad files are his; do not regenerate it.
-- **The HAT** was slimmed to the first board's needs (coordinator#933): seven XA 3-wire legs, two
-  5 V aux outputs (one powers the rampods' hub), the SH1106 and FC-link sockets, two '541s. Seth is
-  starting its layout, so treat its KiCad files as his from now on.
-- **The FC breakout** is still generated. It has three ground whips and doubled 5V and 4V5
-  (coordinator#931); it has no outline yet.
+**The PCBs (2026-12-13): the first spin is ordered** from OSHPark (build log, "First custom PCBs
+ordered").
+- **The campod header board** is Seth's layout (coordinator#929). Six are at the fab.
+- **The Coordinator HAT** is Seth's layout of the slimmed board (coordinator#935). It awaits
+  panelization.
+- **The FC breakout** is still generated, with no layout and no board ordered. Its parts are in the
+  Mouser order.
+- The Mouser order (all three BOMs plus the ESP32-P4-DevKit) was in Warehouse Processing on
+  2026-12-13.
+- What a second spin should change is in Seth's coordinator#940 (campod header) and
+  coordinator#941 (HAT). Add findings from bring-up there.
 
-All power and PPS legs are JST XA (coordinator#927), so every cable but the GH accelerometer
-pigtails crimps SXA contacts (PA-24; 28-22 AWG). Each board's README has a *Routing* section on
-which lines are layout-sensitive. KiCad holds an open file in memory, so take turns on a file
-with him. He does not plan to wait for the PCBs before flying.
-
-**The Mouser order** is the three `bom-mouser.csv` files plus the ESP32-P4-DevKit for
-flight-platform's campod test: 36 lines, about $288 on 2026-12-11. Whether it is placed is not
-recorded. Pricing used the Mouser and Digi-Key APIs (keys in `~/.config/mouser/credentials` and
-`~/.config/digikey/credentials`); the script was scratch.
+The KiCad files for the two ordered boards are Seth's; never regenerate them. All power and PPS legs
+are JST XA, so every cable but the GH accelerometer pigtails crimps SXA contacts (PA-24, 28-22 AWG).
+Each board's README has a *Routing* section. He does not plan to wait for the boards before flying.
 
 **Settled in conversation, with his reasons where he gave them:**
 - All three boards order from Mouser alone, to save the shipping and hassle of a split order.
