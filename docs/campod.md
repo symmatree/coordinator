@@ -205,7 +205,8 @@ not connected.
 
 #### Header board
 
-A small board over the Zero's 40-pin, connecting header pins to ports; designed, not built. The
+A small board over the Zero's 40-pin, connecting header pins to ports; the first spin was ordered from OSHPark on 2026-12-13
+([build log](rekon10/flight-platform-build-log.md#first-custom-pcbs-ordered-2026-12-13)). The
 KiCad project is [rekon10/campod-header/](rekon10/campod-header/README.md). The
 [Coordinator HAT](rekon10/coordinator-hat.md) is the Coordinator's counterpart.
 

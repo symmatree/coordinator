@@ -758,3 +758,27 @@ gains are coordinator#782; `ardupilot/inputs/tuning.param` carries them.
 All up, with battery and all wiring, 3014 g ([masses.md](masses.md)), the first all-up weight.
 The lower module is at capacity: the area between the landing gear is basically solid with
 electronics and wiring.
+
+### First custom PCBs ordered (2026-12-13)
+
+The build moves from protoboard to custom boards, whether or not this spin works first time.
+
+**Boards, from OSHPark:** chosen because tariffs would have increased the cost massively, and
+there is no rush.
+- **Campod header board:** six, sent to the fab. OSHPark sells in threes. It is Seth's layout
+  (coordinator#929) of the board in [campod.md, *Header board*](../campod.md#header-board).
+- **Coordinator HAT:** awaiting panelization, expected on Monday 2026-12-14. Seth laid out the
+  slimmed board, [coordinator-hat.md](coordinator-hat.md), in coordinator#935.
+
+**Parts:** a single Mouser order, in Warehouse Processing on 2026-12-13. It covers the three
+boards' `bom-mouser.csv` files under `docs/rekon10/` and an ESP32-P4-DevKit for a campod test.
+The FC breakout's parts are in that order, but its board has no layout yet.
+
+**On the way to these boards:**
+- The power and PPS legs went from Molex Micro-Fit to JST XA, for size and cost. Every cable
+  except the GH accelerometer pigtails now crimps the same SXA contact.
+- The HAT was cut back to seven legs, two 5 V aux outputs and two buffers, so that layout was not
+  blocked on carrying everything it might need.
+
+**For a second spin:** what is already known goes in coordinator#940 (campod header) and
+coordinator#941 (HAT).
