@@ -23,10 +23,17 @@ MAV2_EXTRA2,2
 MAV2_EXTRA3,2
 #
 # --- EKF3 source sets ---
-# SRC1 = GPS -- the flown lane (POSXY/VELXY/VELZ=GPS, POSZ=Baro, YAW=compass).
+# SRC1 = GPS -- the flown lane (POSXY/VELXY/POSZ/VELZ=GPS, YAW=compass).
 EK3_SRC1_POSXY,3
 EK3_SRC1_VELXY,3
-EK3_SRC1_POSZ,1
+# Height from GPS: in RTK fixed it tracked the rangefinder within about 0.1-0.3 m on every
+#   flight compared, where the baro was off by 0.7 m rms on 2026-12-13-autocal and by metres
+#   within earlier flights (coordinator#884, #945). The EKF weights it by the receiver's
+#   vertical accuracy, floored at 1.5 x EK3_POSNE_M_NSE (0.75 m), and falls back to the baro
+#   when GPS is lost or fails EK3_GPS_VACC_MAX. The height steps when the receiver goes from
+#   float to fixed (docs/flight-data-interpretation.md, "Altitude").
+#   provenance: coordinator#884 2026-12-13
+EK3_SRC1_POSZ,3
 EK3_SRC1_VELZ,3
 EK3_SRC1_YAW,1
 # SRC2 was VIO/ExtNav (POSXY=6). Set to the GPS lane: VIO is removed for now and a
@@ -47,9 +54,13 @@ EK3_SRC3_YAW,1
 #   logged beside the GPS lane. Off: there is no VIO lane to compute, and dedicating a
 #   core to a second GPS lane buys nothing.  provenance: coordinator#313 2026-09-17
 EK3_SRC_OPTIONS,0
-# Reject GPS vertical velocity when reported vertical accuracy > 0.15 m.
+# GPS height is dropped for the baro when the reported vertical accuracy exceeds 0.15 m for
+#   1 s, and taken back after 3 s under it (AP_NavEKF3_VehicleStatus.cpp, 4.7.3). It gates
+#   height only, not GPS vertical velocity. Armed, RTK fixed read 0.01-0.03 m and float
+#   0.05-0.08 m on 2026-12-06 and 12-13, so float stays on GPS.
 EK3_GPS_VACC_MAX,0.15
-# Baro altitude noise, widened to absorb the measured hover propwash offset (~1.2 m).
+# Baro altitude noise, for when the baro is the fallback height: widened to absorb the
+#   measured hover propwash offset (~1.2 m).
 EK3_ALT_M_NSE,2
 #
 # --- VISION_POSITION_ESTIMATE ingest (VISO) ---

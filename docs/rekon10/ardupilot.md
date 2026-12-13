@@ -268,11 +268,15 @@ Verified against ArduPilot source (`AP_NavEKF3_PosVelFusion.cpp`, `AP_NavEKF_Sou
 
 **Altitude position (`EK3_SRC1_POSZ`) -- hard mutex.** `selectHeightForFusion()` is a strict `if / else if` chain that sets exactly one `activeHgtSource` per tick. Only one sensor's measurement feeds the EKF altitude correction at any moment. Options: `1` = Baro (default), `3` = GPS, `2` = RangeFinder, `6` = ExtNav/VIO. If the active source drops out (GPS timeout, range out of range, etc.) it falls back to Baro automatically. There is no "blend baro and GPS altitude based on quality" path -- pick one.
 
-**Rangefinder height near the ground.** With `EK3_SRC1_POSZ` on the baro, `EK3_RNG_USE_HGT`
-(70) has the EKF take its height from the TFS20-L when low and slow, and hand back to the baro
-above it; the thresholds and reasons are in
+**Height source.** `EK3_SRC1_POSZ` is 3, GPS height; the reasons and the fallback to the baro
+are in [`inputs/ekf-vio.param`](../../ardupilot/inputs/ekf-vio.param). `EK3_GPS_VACC_MAX`
+(0.15 m) gates GPS height only (`gpsAccuracyGoodForAltitude`, used only in
+`selectHeightForFusion()`'s fallback test).
+
+**Rangefinder height near the ground.** `EK3_RNG_USE_HGT` (70) has the EKF take its height
+from the TFS20-L when low and slow, and hand back to GPS height above it; the thresholds and reasons are in
 [`inputs/rangefinder.param`](../../ardupilot/inputs/rangefinder.param).
 
-**Vertical velocity (`EK3_SRC1_VELZ`) -- can fuse multiple simultaneously, but does not.** `useVelZSource()` returns true for any source that appears in any of the three source sets (SRC1/2/3) **only when** `EK3_SRC_OPTIONS` bit 0 (`FUSE_ALL_VELOCITIES`) is set. `EK3_SRC_OPTIONS` is 0, so only the active set's VelZ fuses. All three source sets are the GPS lane, so GPS vertical velocity is fused, gated by `EK3_GPS_VACC_MAX = 0.15 m` (reject GPS VelZ when reported VACC exceeds 0.15 m). Source sets, and VISO off: [`inputs/ekf-vio.param`](../../ardupilot/inputs/ekf-vio.param).
+**Vertical velocity (`EK3_SRC1_VELZ`) -- can fuse multiple simultaneously, but does not.** `useVelZSource()` returns true for any source that appears in any of the three source sets (SRC1/2/3) **only when** `EK3_SRC_OPTIONS` bit 0 (`FUSE_ALL_VELOCITIES`) is set. `EK3_SRC_OPTIONS` is 0, so only the active set's VelZ fuses. All three source sets are the GPS lane, so GPS vertical velocity is fused. Source sets, and VISO off: [`inputs/ekf-vio.param`](../../ardupilot/inputs/ekf-vio.param).
 
-**Barometer propwash offset.** In-flight analysis of loiter-around (2026-06-19) shows BARO reads ~1.2 m higher than GPS-normalized altitude during hover, converging toward zero as throttle drops on descent. Cause: low-pressure region under the props inflates the barometer. The offset is systematic (not random noise) and tracks throttle, with std ~0.5 m across the flight. `EK3_ALT_M_NSE = 2.0` accommodates this within the EKF noise budget. Switching `EK3_SRC1_POSZ` to GPS would trade the propwash bias for GPS vertical noise; at RTK float/fixed quality that is likely a better trade for precision altitude work. `EK3_GPS_VACC_MAX` would then gate when GPS altitude is accepted (the same threshold already gates GPS VelZ).
+**Barometer propwash offset.** In-flight analysis of loiter-around (2026-06-19) shows BARO reads ~1.2 m higher than GPS-normalized altitude during hover, converging toward zero as throttle drops on descent. Cause: low-pressure region under the props inflates the barometer. The offset is systematic (not random noise) and tracks throttle, with std ~0.5 m across the flight. `EK3_ALT_M_NSE = 2.0` accommodates this within the EKF noise budget when the baro is the fallback height.
