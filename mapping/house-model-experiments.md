@@ -63,6 +63,19 @@ One row per run. Fill in blanks from map docs and memory; question marks where w
 Higher-level truths distilled from the experiments so far.
 
 1. **Tighter boundaries can produce better reconstruction than wider ones.** ODM's `auto_boundary` derives a boundary from point cloud density, not camera positions -- for this scene it produced a ~180x180 m extent covering the entire flight area, roughly 4x the bounding box of the manual house-2 boundary (~84x84 m). The wider boundary performed worse on every metric: fewer reconstructed shots, worse GPS accuracy, and previously well-anchored images destabilized with 14-38 m displacements. The manual house-2 boundary appears near-optimal for this scene -- wide enough to include useful context around the house, narrow enough to exclude distant trees and terrain that introduce matching noise. "Include everything" is not a safe default; boundary tuning matters.
+   - **Caveat (2026-12-13): an unrecorded variable, or a wide spread between identical runs.** In ODM 3.5.6
+     (the version these runs used) and 3.6.2, `--boundary` and `--auto-boundary` act only from
+     `odm_filterpoints` on: `opendm/config.py` maps both to that stage, and only it reads them; they crop
+     the dense cloud, then the DEM and orthophoto. Each run's `task_output.txt` (`odm-maps/bond_ave-2026-02-21-*`)
+     shows the same: the boundary first appears at FPCFilter, after OpenSfM. Between house-2 and uncrop,
+     OpenSfM's input was the same -- the same 446 images and positions (`images.json`), every OpenSfM
+     option equal (`log.json`; they differ in boundary, `crop`, DTM and `dem_gapfill_steps`) -- yet
+     OpenSfM's results differ: 400 against 392 shots, CE90 1.57 against 2.43 m, and the displacements
+     above. So either something not recorded changed the solve (uncrop ran on a different, 47 GB machine;
+     Conclusion 2) or identical runs spread this widely. The measurements stand; what the boundary did to
+     the reconstruction, as distinct from the dense cloud and the products, is open. House against
+     house-2 changed `min_num_features` (10000 to 30000) as well as the boundary, and of the two only
+     the features reach OpenSfM.
 
 2. **Ultra-quality features and high-quality point cloud are feasible at this dataset size.** With ~446 input images at 1 cm GSD, `feature-quality: ultra` + `pc-quality: high` + `min_num_features: 30000` + `use-3dmesh: true` completes in 50-70 minutes on 32 cores with 32 GB RAM (house, house-2). The uncrop run used a 47 GB system but the same settings completed on 32 GB for the boundary-constrained runs. There is no reason to use lower quality settings for datasets of this scale.
 
@@ -170,6 +183,11 @@ Each topic tracks confirmed findings, current theories, disproven ideas, and nex
 - ~~Wider boundary = better reconstruction~~ -- uncrop (auto_boundary, 4x house-2 area) was worse on every metric.
 
 **Next steps:**
+- [ ] **Replicate house-2's OpenSfM to measure the spread between identical runs.** Run house-2's
+  images and settings twice more (tiles `imageset` template, house-2's boundary, ODM 3.6.2, to the end
+  of OpenSfM) and compare shots, CE90 and per-shot displacement across the runs. A spread like house-2
+  against uncrop's would mean single-run comparisons here need repeats; a small one would point at the
+  unrecorded difference between those two runs (see Conclusion 1's caveat).
 
 - [ ] **(e) Raise `resection_min_inliers`** to 50-100 to auto-reject poorly anchored images. Not an ODM flag; requires editing `opensfm/config.yaml`. Overlaps with north wall task (e/g).
 - [ ] Preserve `opensfm/` directory on next run to get per-shot reconstructed feature counts (currently not in exported ODM output on NAS).
