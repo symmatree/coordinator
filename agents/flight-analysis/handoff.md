@@ -71,13 +71,15 @@ where are that island's edges" terminates.
    deliberately free of interpretation; the arguments live in the theory ledger.
 6. **`analysis/README.md`** -- index of what each module and notebook does.
 
-## Where things stand (2026-12-06)
+## Where things stand (2026-12-14)
 
 **The vehicle** (flight-platform's handoff has the detail): rebuilt after 2026-11-16 with new
 motors, a replacement ESC on stock AM32 v2.22, the former backup FC on Copter 4.7.3, a taller GPS
 mast, and a TFS20-L rangefinder. The pack rides underslung on the sensor raft
 (`docs/rekon10/sensor-raft.md`), and on the current landing gear the airframe sits level at rest.
-A pod carries zero, one or two ADXL345s by flight; the flight's README says which and where.
+From 2026-12-13-map-attempt-2 the EKF's height source is GPS (`EK3_SRC1_POSZ` 3, coordinator#949).
+A pod carries zero, one or two ADXL345s by flight; the flight's README says which and where, and
+gravity says which chip select is which mount (`docs/rekon10/vibration-testing.md`, section 6).
 
 **Open, this role's:**
 - **Not yet done:** `image-sharpness-vs-motion.ipynb`'s `in_flight` regime runs from liftoff to
@@ -88,7 +90,8 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
   session with none is paired to nothing (campod-sw on 2026-12-06-four-no-cap).
 - **Not yet done:** `flight-analysis.ipynb`'s agent-readable `gps` block is labelled `armed` but
   its `lat_range`/`lng_range` come from every GPS row, so pre-fix junk shows as a position
-  hundreds of km away (2026-12-13-autocal: status-1 rows at 0-12 s, lat 44.2-45.2).
+  hundreds of km away (2026-12-13-autocal: status-1 rows at the start of the log, latitude
+  42.6-45.2).
 - **Not yet done:** `vibration-spectrogram.ipynb`'s `fc.hover_rpm` gives each motor a `curr_a`
   from ESC telemetry, which is unusable (coordinator#877; about 78 A per motor on
   2026-12-13-map-attempt-2), and labels motors by `MOTOR_POS` ("front-right") rather than by
@@ -118,30 +121,33 @@ left two `time-sync` notebooks empty and one output not matching its provenance.
 timestamp goes to FC time through the PPS edges both sides logged: `analysis/clock_join.py`, run
 once per flight by `time-sync.ipynb` into `derived/time-sync-fc-map.csv` (`AGENTS.md`;
 `docs/flight-data-interpretation.md`, "Getting to FC time"). What the FC's UTC does depends on
-which way its oscillator is wrong (`docs/time-base.md`).
+which way its oscillator is wrong (`docs/time-base.md`). On both 2026-12-13 flights one pod's
+clock wandered (PPS phase sd 200-270 us) after settling but outside the armed window; inside it
+every pod held single-digit microseconds. flight-platform follows that up.
 
-**2026-12-05-rotation-canopy**, the first payload flight since the rebuild (two pods, se and sw):
-- **Regimes** with times and both pods' frame numbers are in the flight's `NOTES.md`.
-- **Camera sync (coordinator#862):** answered on the issue from `time-sync`'s camera-sync section.
-  The manual clock steps before arming moved sw off se; after its step sw logged no correction
-  for 82 s, then the offset decayed with a time constant of about 110 s, so in the armed window the
-  shutters were a median 12.4 ms apart. That the slow decay is libcamera's `ClockRecovery`
-  de-jitter is read from the source, not tested.
-- **Vibration:** VIBE ran above 20 m/s^2 through the punch-out and the slow descent after it, and
-  spiked at touchdown. `flight-analysis`'s VIBE statistics stop 5 s before touchdown, so its
-  34 m/s^2 maximum is from the punch-out or descent. Its plot clips at about 21.
-- **Compass (coordinator#674):** test runs of `flight-analysis`'s compass section showed the field
-  changing little with current at payload draw and an 8.5 mG spread across a full rotation. Those
-  are test-run numbers; the result for the issue is the runner's compass output for this flight.
+**Camera sync:** since `time-sync` reconciles each client's packets with the leader's sent and
+actual frame period, the slow convergence on 2026-12-05 and the 2026-12-06 bench is read as the
+leader's frame-period estimate starting off and decaying (coordinator#880, flight-platform's
+measurement). On both 2026-12-13 flights the leader started clean and every client sat a median
+20-29 us from it over the armed window, at most 0.2 ms.
 
-**2026-11-29-autotune** (no payload): the FC's analog shunt reads 52% of the PM02D, implying
-`BATT2_AMP_PERVLT` about 77 against the 40 configured. ESC telemetry `Volt`/`Curr`/`Temp`/`CTot`
-is unusable (interpretation doc, `ESC` row; coordinator#877).
+**2026-12-13-map-attempt-2**, the first automated survey (map-test at 30 m, 3 m/s), and
+**2026-12-13-autocal**, the stepped-rotation calibration flown with ne's and nw's lens caps on
+(reflown later): each flight's `NOTES.md` has a "Findings (flight-analysis)" section with
+provenance. The survey's stills are the sharpest recorded (in-flight medians 2.40-2.66); grouped
+by phase, the collection legs had the steadiest rotation and the best tenth percentile, and the
+highest VIBE fell in RTL. Its heading agreed with GPS (coordinator#674); RTK fixed 89 s into the
+survey with a 0.34 m height step (coordinator#195), on the first flight with GPS height.
+
+**Power:** the analog sensor now matches the PM02D (gain 1.003-1.006 on 2026-12-13) with
+`BATT2_*` as fitted in coordinator#883. ESC telemetry `Volt`/`Curr`/`Temp`/`CTot` is unusable
+(interpretation doc, `ESC` row; coordinator#877).
 
 **Motors:** one table, `docs/rekon10/ardupilot.md`, "Which motor is which"; one lookup,
 `analysis/motors.py`; `AGENTS.md`, "Naming motors". Name motors by corner; front against rear is
-the forward-CG split (coordinator#169). ESC RPM is bi-directional DShot and good, apart from
-single-sample spikes (540800 on 2026-12-05) that nothing yet counts.
+the forward-CG split (coordinator#169: 18.8% on 2026-12-05 with two pods, 10.6% on
+2026-12-13-map-attempt-2 with four). ESC RPM is bi-directional DShot and good, apart from the
+540800 reads at motor start (interpretation doc, `ESC` row), which the notebooks do not yet drop.
 
 **2026-11-07-crash:** a NW motor failure on the climb (RPM per command fell 36%), the first `CAM`
 PPS edges in flight, and the flight `time-sync`'s edge map was first tested on. The README has it.
