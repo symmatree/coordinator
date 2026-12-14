@@ -82,24 +82,14 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 gravity says which chip select is which mount (`docs/rekon10/vibration-testing.md`, section 6).
 
 **Open, this role's:**
-- **Not yet done:** `image-sharpness-vs-motion.ipynb`'s `in_flight` regime runs from liftoff to
-  disarm, not to touchdown, so the last frames on the ground count as flight (2026-12-06-four-no-cap:
-  the three least sharp "in flight" stills were on the ground, vibe 2-3).
-- **Not yet done:** a pod session with accel and no stills never gets `vibration-spectrogram`:
-  `time-sync.ipynb` pairs a pod session to a `.bin` by its exposures (`pod_session_fc_log`), so a
-  session with none is paired to nothing (campod-sw on 2026-12-06-four-no-cap).
-- **Not yet done:** `flight-analysis.ipynb`'s agent-readable `gps` block is labelled `armed` but
-  its `lat_range`/`lng_range` come from every GPS row, so pre-fix junk shows as a position
-  hundreds of km away (2026-12-13-autocal: status-1 rows at the start of the log, latitude
-  42.6-45.2).
-- **Not yet done:** `vibration-spectrogram.ipynb`'s `fc.hover_rpm` gives each motor a `curr_a`
-  from ESC telemetry, which is unusable (coordinator#877; about 78 A per motor on
-  2026-12-13-map-attempt-2), and labels motors by `MOTOR_POS` ("front-right") rather than by
-  corner from `analysis/motors.py`.
-- **Not yet done:** no standard notebook reads the FC's own high-rate `GYR`/`ACC` unless a pod
-  session has accel (`vibration-spectrogram` runs per pod session), nor `FTN`/`FCN`; on a flight
-  without pod accelerometers the FC's vibration spectrum goes unread. Seth has not yet said
-  whether to build it.
+- coordinator#977 (ready): the notebook fixes from the 2026-12-13 review. Sortie times come once
+  from `flight-analysis`, from the FC's land detector, in `flight-analysis-<log>.json`, and the
+  per-pod notebooks read them (Seth: consume it from the JSON, not parallel copies); the sharpness
+  `in_flight` regime ends at touchdown; GPS range over the armed window; per-motor RPM airborne,
+  without the exact 540800 reads (Seth: drop only the true spikes, no general dropper);
+  `vibration-spectrogram` without ESC current and by corner; accel-only pod sessions paired.
+- coordinator#976: the FC's own vibration spectrum without pod accelerometers. Seth: a
+  nice-to-have, since he plans to keep at least the two on campod-sw.
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
 Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
@@ -147,7 +137,8 @@ survey with a 0.34 m height step (coordinator#195), on the first flight with GPS
 `analysis/motors.py`; `AGENTS.md`, "Naming motors". Name motors by corner; front against rear is
 the forward-CG split (coordinator#169: 18.8% on 2026-12-05 with two pods, 10.6% on
 2026-12-13-map-attempt-2 with four). ESC RPM is bi-directional DShot and good, apart from the
-540800 reads at motor start (interpretation doc, `ESC` row), which the notebooks do not yet drop.
+540800 reads at motor release (interpretation doc, `ESC` row), which `flight-analysis` drops from
+its RPM statistics once coordinator#977 is in.
 
 **2026-11-07-crash:** a NW motor failure on the climb (RPM per command fell 36%), the first `CAM`
 PPS edges in flight, and the flight `time-sync`'s edge map was first tested on. The README has it.
