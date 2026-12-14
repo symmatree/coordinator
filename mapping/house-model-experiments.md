@@ -43,6 +43,7 @@ One row per run. Fill in blanks from map docs and memory; question marks where w
 | `...-prune-min40-core-mesh16m` | Same | Same | As mesh8m with `--mesh-size 16000000` | Mesh 31,504,715 faces (the Poisson output undecimated), meshing 510 s. OOM-killed the same way. Argo `mapping-sim-min40-core-mesh16m-v99kn`. |
 | `...-prune-min40-core-d13` | Same | Same | As mesh8m with `--mesh-size 100000000 --mesh-octree-depth 13` | Mesh 171,300,480 faces, meshing 1,997 s. OOM-killed the same way. Argo `mapping-sim-min40-core-d13-s5svw`. |
 | `...-prune-min40-core-ultra-tiles` | `-prune-min40-core`'s seven OpenMVS sub-scenes | Same | OpenMVS `DensifyPointCloud --resolution-level 1` (core: 2) on each `scene_000N.mvs`, one tile at a time, then `--filter-point-cloud -20`; no merge, no meshing (`build/ultra-tiles-wf.yaml`) | 177.6M filtered points over the seven tiles against 47.4M for the core's tiles. See Dense cloud and mesh resolution. Argo `mapping-sim-ultra-tiles-g2cpp`. |
+| `flight-2026-12-13-map-attempt-2` (map attempt 2) | campod stills of 2026-12-13-map-attempt-2: ne, nw, se, sw, 361 each (airborne, body rate under 10 deg/s and speed under 4 m/s through the readout: `inputs/stills/2026-12-13-map-attempt-2-rate-under-10.txt`) | `ardupilot/map-test.waypoints` in Auto: six lines 22-26 m apart along 23 deg, 30 m, 3 m/s; RTK float until 361.7 s FC, about 90 s into the lines; EKF height from GPS (coordinator#949) | the settled settings, 217 x 190 m boundary (`inputs/boundaries/`), vehicle masks (`inputs/masks/2026-12-13-map-attempt-2/`), through `odm_report` | pending; see Map attempt 2 |
 
 *Mission params: 02-21 grid/orbit used the same DroneLink plan as 02-16. Key collection differences were autofocus change mid-flight and camera settings; see [imagesets-bond_ave-2026-02-21-flight](https://github.com/symmatree/fables/blob/main/Datasets/imagesets-bond_ave-2026-02-21-flight.md). We still want structured mission params from DroneLink recorded locally (tiles#343).*
 
@@ -428,6 +429,45 @@ OpenSfM, unmasked, no rig -- each still's pose free); its review in `review/` (c
 - [x] Fly the stepped rotation without pilot input: 2026-12-13-autocal, two rotations in Auto with a hand-flown
   leg of about 5 m between them; ne and nw had their lens caps on, so a refly with all four. Its se and sw
   stills are the dry run of the calibration (coordinator#922).
+
+### Map attempt 2: 2026-12-13-map-attempt-2 (the yard, all four pods)
+
+The first flight with sharp imagery from all four pods over a planned survey: `map-test.waypoints` at
+30 m and 3 m/s, lens caps off (every pod's median sharpness 2.40-2.65 in the runner's
+`image-sharpness-vs-motion`, against about 0.1 for the capped pods of 2026-12-13-autocal). Its map is
+the most direct test yet of Level 1 for the campods; each earlier campod attempt failed for a reason
+this flight does not have (lens caps, a hover with no survey, ODM's defaults, no boundary).
+
+**Run:** `flight-2026-12-13-map-attempt-2` (experiments log), 1,444 stills. The body-rate limit drops the
+turns at the line ends (they reach 61 deg/s; 46 of 360 stills per pod in Auto are over 10 deg/s), the
+speed limit the climb and descent (up to 9 m/s). Collection keeps the lines; the calibration limits
+(coordinator#922) are not for collection.
+
+**What is looked at first:** whether the result is physically plausible -- no vertical jumps, no walls
+made of twigs, no impossible manifolds, no walkway in several partial copies. Only once it is does
+measuring begin: the ground control flags located with a second GPS on the ground, then with the
+total station.
+
+**What "usable" means (Seth):** set empirically over time by using the map -- evaluating drainage,
+planning landscaping, a prior and context for land navigation and for rover image collection, a base
+for extending the map overhead and under the canopy, rendering for Home Assistant and security views,
+precision enough to show change (trees falling, substantial earth moving), and eventually a prior for
+localization. Not a list of failure modes to enumerate in advance.
+
+**Rolling shutter here (Seth).** On the lines the readout shears about 13 px at 30 m from the 3 m/s
+alone, by arithmetic. Correcting it is worth doing if it is easy, if there is no good map without it,
+or if it sharpens or reduces something. The expectation is that it raises the inliers of a good solve
+or improves a bad one: uncorrected, each frame is internally inconsistent, so the solver splits the
+difference, drops some observations, or keeps them at high error. ODM's correction is translation only
+and, for campod stills, sees zero velocity unless the speed is written into each still
+(coordinator#903); coordinator#958 writes it.
+
+**Next steps:**
+
+- [ ] Look at the result for physical plausibility (above).
+- [ ] If it is plausible: the ground control flags, by ground GPS, then total station.
+- [ ] The same stills with each still's speed written and `--rolling-shutter --rolling-shutter-readout 68.1`,
+  against this run: inliers, residuals, and the solve where this one is bad.
 
 ### Seasonal canopy leaf-in and collection viability
 
