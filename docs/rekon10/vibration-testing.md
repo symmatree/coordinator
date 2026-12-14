@@ -198,6 +198,20 @@ close the loop on the whole chain.
 
 Not done yet. Recorded here so it is not re-derived.
 
+## 6. Which sensor is on which mount: gravity
+
+The chip-select labels (`camera`, `arm`) are only the reader's names; a flight's README says
+where each sensor was mounted. When two mounts differ in orientation, gravity tells the sensors
+apart: the ADXL345 measures x and y in the plane of its package and z normal to it, so the mean
+acceleration over a still stretch -- the ground before liftoff, or a whole hover-and-cruise
+capture, which averages to the same -- points along whichever axis is vertical.
+
+On 2026-12-13-map-attempt-2 (campod-sw; one sensor flat under the SW arm, one on the side of the
+sensor raft), the first 3 s on the ground gave `camera` (0.02, 0.21, -0.98) and `arm`
+(0.06, 0.99, -0.09) as unit vectors: `camera` flat, about 12 deg from level, and `arm` on edge.
+So there the `camera` chip select was the arm mount and `arm` the raft mount. The whole capture
+gave the same directions.
+
 ## Appendix: reader properties that matter to analysis
 
 From `containers/campod-camera/accel` (see its
