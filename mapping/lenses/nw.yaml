@@ -1,0 +1,21 @@
+# Camera module "nw": interim label, the corner it was on in the 2026-12-13 flights (modules are not
+# yet physically labelled; at a remount it may change corners, and this file is renamed when it gets a
+# real label). Its best-known intrinsics: ODM's self-calibration on 2026-12-13-map-attempt-2 (1,444
+# stills, all four pods sharp; cameras.json of runs/flight-2026-12-13-map-attempt-2 on the datasets
+# share, sha256 7645066b61692c56). OpenSfM's fisheye_opencv model; focal and principal point are in
+# units of the larger image side, as OpenSfM's cameras.json and ODM's --cameras take them (pixels in
+# the comments). OpenSfM holds k4 at 0.
+module: nw
+source: {flight: 2026-12-13-map-attempt-2, run: flight-2026-12-13-map-attempt-2, file: cameras.json, method: ODM 3.6.2 self-calibration}
+camera:
+  projection_type: fisheye_opencv
+  width: 4608
+  height: 2592
+  focal_x: 0.455138   # 2097.28 px
+  focal_y: 0.455846   # 2100.54 px
+  c_x: 0.007653   # 35.26 px from the image centre
+  c_y: 0.009501   # 43.78 px from the image centre
+  k1: 0.093066
+  k2: -0.080436
+  k3: 0.021680
+  k4: 0.0
