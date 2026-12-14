@@ -160,6 +160,25 @@ def test_flight_prior_interpolates_between_edges_and_turns_the_lever() -> None:
     assert track.pose(9.0) is None and track.pose(16.0) is None
 
 
+def test_flight_prior_pose_comes_from_pos_and_xkf1() -> None:
+    """The prior's pose is POS's position and XKF1's attitude at the still's time, interpolated
+    between their own samples; no sample within 0.2 s on either side gives no pose."""
+    import pandas as pd
+
+    from mapping.flight_priors import FcTrack
+
+    t = np.arange(0, 2.0001, 0.04)
+    pos = pd.DataFrame({"TimeUS": t * 1e6, "Lat": 40.5 + t * 1e-5, "Lng": -80.0 + 0 * t, "Alt": 300 + t})
+    xk = pd.DataFrame({"TimeUS": t * 1e6, "C": 0, "Roll": 0 * t, "Pitch": 0 * t, "Yaw": 10 * t})
+    fc = FcTrack(pos, xk)
+    lla, att = fc.pose(1.01)
+    assert abs(lla[0] - (40.5 + 1.01e-5)) < 1e-12 and abs(lla[2] - 301.01) < 1e-9
+    assert abs(att.as_euler("ZYX", degrees=True)[0] - 10.1) < 1e-6
+    assert fc.pose(2.5) is None
+    gap = pos[(pos.TimeUS < 0.9e6) | (pos.TimeUS > 1.3e6)]
+    assert FcTrack(gap, xk).pose(1.1) is None
+
+
 def test_mount_angles_invert_mount_rotation() -> None:
     from mapping.rig_calibration import mount_angles
     from mapping.sim.rig import mount_rotation
