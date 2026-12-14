@@ -404,6 +404,13 @@ OpenSfM, unmasked, no rig -- each still's pose free); its review in `review/` (c
   settled settings with a 148 x 86 m boundary along the track (`flight-2026-12-06-four-no-cap-settled`) it
   completed through `odm_report` in 5 h; `--boundary` crops the dense cloud in `odm_filterpoints` (ODM 3.6.2).
 
+- **The 2026-12-13-autocal dry run's solve is tilted about 24 deg east-west** (`flight-2026-12-13-autocal-se-sw-calibration`, se and
+  sw): each rotation's turning axis lies 24.0 / 24.5 deg from the solve's vertical, leaning west, against 2.6-3.0 deg
+  on 2026-12-06's excursion-anchored runs. The solve turns 330 deg per revolution about its own vertical, and its
+  captures wander 0.26-0.33 m east-west but 0.03 m north-south; inside the solve se and sw hold to 0.04 deg. Its
+  positions lie on one north-south line (two hovers about 5 m apart), which leaves rotation about that line free:
+  degenerate geometry that the tight priors should still have constrained. Hence an L-shaped leg (coordinator#922).
+
 **Current theories:**
 
 - **Most points are triangulated from views close in direction**, so their depth is weak, and far
