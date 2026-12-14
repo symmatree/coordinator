@@ -41,7 +41,9 @@ in this order:
    - **per DataFlash log** at the flight's root or under its `fc/` -- a `.bin` whose first bytes are
      the DataFlash header, so a firmware image or a fixture with that suffix is named in the log and
      skipped (coordinator#193): **`analysis/flight-analysis.ipynb`**, rendered `.ipynb` and `.pdf`
-     beside the log, with `flight-analysis-<stem>.polisher.json`. It runs after `time-sync` because
+     beside the log, with `flight-analysis-<stem>.json` (its agent-readable stats, including the
+     sortie times -- arm, motors released, liftoff, touchdown, disarm -- from the FC's land
+     detector, which the per-pod notebooks read) and `flight-analysis-<stem>.polisher.json`. It runs after `time-sync` because
      its links section takes the coordinator session paired with the log, and the armed window in
      UTC, from `time-sync.json`; its inputs are the `.bin`, that session's `vehicle.tlog` and
      `ground/*.tlog*`, so a newly collected tlog re-runs it.
@@ -102,8 +104,9 @@ digest, and output file hashes. `derived/polisher.json` is a map keyed by produc
 A product is **skipped** when its provenance entry already records the current notebook blob sha
 and the same input shas: the `.bin`, the paired coordinator session's `vehicle.tlog` and the ground
 tlogs for flight-analysis; every `.bin` and every session bundle for
-time-sync; the paired `.bin`, the session bundle and `derived/time-sync-fc-map.csv` for a per-pod notebook,
-which places its samples on FC time through that map.
+time-sync; the paired `.bin`, the session bundle, that `.bin`'s `flight-analysis-<stem>.json` and
+`derived/time-sync-fc-map.csv` for a per-pod notebook, which takes its liftoff and touchdown from
+the first and places its samples on FC time through the second.
 
 This means:
 - New `.bin` files and new bundles are always processed.
