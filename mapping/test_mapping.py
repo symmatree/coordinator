@@ -286,6 +286,35 @@ def test_analytic_jacobians_match_finite_differences() -> None:
     check(rc._jacobian(x, q, L, sig), lambda v: rc._residuals(v, q, L, sig), x, rc._sparsity(q, L))
 
 
+def test_still_xmp_lands_where_odm_reads_it() -> None:
+    """The speed attributes go in as XMP after the Exif segment, the JPEG still decodes with its Exif,
+    and the attributes read back as ODM reads them (an rdf:Description's @prefix:Name)."""
+    import io
+    import re
+
+    from PIL import Image
+
+    from mapping.write_still_xmp import with_xmp
+
+    buf = io.BytesIO()
+    exif = Image.Exif(); exif[271] = "Arducam"; exif[272] = "campod-ne"
+    Image.new("RGB", (64, 32), (90, 120, 60)).save(buf, "JPEG", exif=exif.tobytes())
+    attrs = {"drone-dji:FlightXSpeed": -2.73, "drone-dji:FlightYSpeed": -1.139, "drone-dji:FlightZSpeed": -0.018}
+    out = with_xmp(buf.getvalue(), attrs)
+    im = Image.open(io.BytesIO(out)); im.load()
+    assert im.size == (64, 32) and im.getexif()[272] == "campod-ne"
+    assert out.find(b"Exif") < out.find(b"<x:xmpmeta")
+    xmp = out[out.find(b"<x:xmpmeta"):out.find(b"</x:xmpmeta") + 12].decode()
+    got = dict(re.findall(r'(drone-dji:\w+)="([^"]+)"', xmp))
+    assert {k: float(v) for k, v in got.items()} == attrs, got
+    try:
+        with_xmp(out, attrs)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("a second XMP segment was written")
+
+
 def main() -> None:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
