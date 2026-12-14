@@ -258,6 +258,30 @@ def test_rig_calibration_recovers_known_mounts() -> None:
         assert np.median(fit.residual_px) < 1.0, np.median(fit.residual_px)
 
 
+def test_analytic_jacobians_match_finite_differences() -> None:
+    """The free fit's and the rig fit's analytic Jacobians against central differences, column by
+    column, near (not at) the true parameters."""
+    from scipy.optimize._numdiff import approx_derivative, group_columns
+
+    from mapping import rig_calibration as rc
+
+    def check(J, fun, x, S):
+        Jn = approx_derivative(fun, x, method="3-point", sparsity=(S, group_columns(S))).toarray()
+        rel = (np.abs(J.toarray() - Jn) / (np.abs(Jn).max(axis=0) + 1e-9)).max()
+        assert rel < 1e-6, rel
+
+    p, truth = _calibration_problem()
+    for mode in ("pooled", "individual"):
+        L = lc.Layout(len(p.cameras), 4, mode == "pooled", len(p.shots), len(p.points))
+        x = lc._pack(p, L, list(truth)) + np.random.default_rng(0).normal(0, 1e-3, L.size)
+        pr = np.flatnonzero(np.isfinite(p.prior_sd) & np.all(np.isfinite(p.prior), 1))
+        check(lc._jacobian(x, p, L, pr), lambda v: lc._residuals(v, p, L, pr), x, lc._sparsity(p, L, pr))
+    q, truth = _rig_problem(lateral_m=10.0)
+    L, sig = truth["layout"], rc.Sigmas()
+    x = truth["x"] + np.random.default_rng(1).normal(0, 1e-3, L.size)
+    check(rc._jacobian(x, q, L, sig), lambda v: rc._residuals(v, q, L, sig), x, rc._sparsity(q, L))
+
+
 def main() -> None:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
