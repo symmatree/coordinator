@@ -26,8 +26,8 @@ def pod(ready=True, warm=True, settled=True, rtc=RTC_ON, accels=(True, True)):
     doc = {"node": "campod-se", "state": "ok", "ready": ready,
            "camera": {"phase": "capture", "warm": warm,
                       "sync_settled": settled, "ready": warm and settled, "frames": 12},
-           "accel": {"devices": [{"label": "camera", "present": accels[0]},
-                                 {"label": "arm", "present": accels[1]}]}}
+           "accel": {"devices": [{"label": "accel1", "present": accels[0]},
+                                 {"label": "accel2", "present": accels[1]}]}}
     if rtc is not None:
         doc["rtc"] = rtc
     return doc
@@ -58,29 +58,29 @@ def _render(status):
 
 
 # ---- the letters, which are what the panel says beyond yes/no -------------------------
-check("everything present reads C S Ac Aa",
-      subsystem_letters(pod()) == ["C", "S", "Ac", "Aa"], str(subsystem_letters(pod())))
-check("a missing arm accel lowers its letter only",
-      subsystem_letters(pod(accels=(True, False))) == ["C", "S", "Ac", "aa"])
+check("everything present reads C S A1 A2",
+      subsystem_letters(pod()) == ["C", "S", "A1", "A2"], str(subsystem_letters(pod())))
+check("a missing accel2 lowers its letter only",
+      subsystem_letters(pod(accels=(True, False))) == ["C", "S", "A1", "a2"])
 
 # C: the camera ready -- warm, synced and settled -- upper; warm and still aligning, lower;
 # not warm, nothing.
 check("a camera whose sync is still correcting lowers C only",
-      subsystem_letters(pod(settled=False)) == ["c", "S", "Ac", "Aa"])
+      subsystem_letters(pod(settled=False)) == ["c", "S", "A1", "A2"])
 check("a camera not yet warm has no C",
-      subsystem_letters(pod(warm=False)) == ["S", "Ac", "Aa"])
+      subsystem_letters(pod(warm=False)) == ["S", "A1", "A2"])
 check("a pod with no camera document has no C",
-      subsystem_letters({"accel": {"devices": [{"label": "arm", "present": True}]}}) == ["Aa"])
+      subsystem_letters({"accel": {"devices": [{"label": "accel2", "present": True}]}}) == ["A2"])
 
 # S: chrony on the 1 Hz upper; the 1 Hz arriving and chrony not on it, lower; no pulse,
 # nothing. nw and ne on 2026-11-07 were the lower case: pulse arriving, cameras synced to
 # NTP time, 191 and 197 ms off sw.
 check("the 1 Hz arriving with chrony not on it lowers S only",
-      subsystem_letters(pod(rtc=RTC_EDGE)) == ["C", "s", "Ac", "Aa"])
+      subsystem_letters(pod(rtc=RTC_EDGE)) == ["C", "s", "A1", "A2"])
 check("chrony that could not be asked is lower case too",
       subsystem_letters(pod(rtc=dict(RTC_EDGE, pps_selected=None)))[1] == "s")
-check("no pulse has no S", subsystem_letters(pod(rtc=RTC_NONE)) == ["C", "Ac", "Aa"])
-check("no clock document has no S", subsystem_letters(pod(rtc=None)) == ["C", "Ac", "Aa"])
+check("no pulse has no S", subsystem_letters(pod(rtc=RTC_NONE)) == ["C", "A1", "A2"])
+check("no clock document has no S", subsystem_letters(pod(rtc=None)) == ["C", "A1", "A2"])
 
 # AN ACCEL NOT CLAIMED GETS NO LETTER.
 check("a pod with no accel document gets no A letters",
@@ -240,7 +240,7 @@ check(f"the footer stays on the panel (ink to {FOOTER_Y + _row_h})",
 # The cells: the widest a cell gets is a campod with every letter and a wide name. The
 # left column must leave a gap before the right one starts, and the right must end on the
 # panel. Cell text has no descenders, so its height is the cap height.
-_widest = max((f"{n} C S Ac Aa" for n in ("NW", "SW", "NE", "SE")),
+_widest = max((f"{n} C S A1 A2" for n in ("NW", "SW", "NE", "SE")),
               key=lambda t: _probe.textlength(t, font=CELL_FONT))
 _cell = _probe.textbbox((0, 0), _widest, font=CELL_FONT)
 check(f"the left column's widest cell stops short of the right column "

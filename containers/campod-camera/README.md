@@ -93,7 +93,8 @@ no NTP, no PPS, and no network.
 whichever answers. SPI has no enumeration -- `/dev/spidev0.0` and `0.1` exist on every
 campod once `dtparam=spi=on` is in the image, wired or not -- so a `DEVID` read is the only
 presence test there is, and the reader does it anyway. Chip select is the identity: **CE0 is
-the camera-colocated sensor, CE1 the arm-end one**, by wiring convention.
+logged as `accel1` and CE1 as `accel2`**. The labels name the chip select and nothing else;
+where each part is attached changes between tests and is in each flight's README.
 
 **Its own unit**, off the same image, so a missing sensor or a bad joint cannot cost
 you the frames and neither program shares a signal path with the other. It probes once at
@@ -106,7 +107,7 @@ one container inside a boot re-enters the same directory, which is not a support
 
 | Var | Default | Meaning |
 |-----|---------|---------|
-| `CAMPOD_ACCEL_SEPARATION_M` | *(empty)* | camera-to-arm baseline in metres, recorded in the run header. The only input, because it is a per-vehicle **measurement** rather than a tuning knob. |
+| `CAMPOD_ACCEL_SEPARATION_M` | *(empty)* | distance between the two sensors in metres, recorded in the run header. The only input, because it is a per-vehicle **measurement** rather than a tuning knob. |
 | `CAMPOD_ACCEL_SYNC_KIB` | `128` | bytes buffered before kicking writeback; `0` stops kicking altogether. |
 | `CAMPOD_ACCEL_CAPTURE_FLAG` | `/tmp/campod_capture` | the same capture-intent file the camera gates on; samples are read and counted regardless, and written only while it says capture |
 | `CAMPOD_ACCEL_STATUS_FILE` | `/tmp/campod_accel_status` | the status document pod-link publishes |

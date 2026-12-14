@@ -29,7 +29,7 @@ func TestAbsentDeviceStillAppearsWithItsReason(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "status")
 
-	lv := &live{s: newSensor("camera", "/dev/null", newFake(), 3200, 16),
+	lv := &live{s: newSensor("accel1", "/dev/null", newFake(), 3200, 16),
 		pool: newPool(2), st: &stats{}}
 	lv.st.samples.Store(4096)
 	lv.st.lastSampleNS.Store(1234)
@@ -37,8 +37,8 @@ func TestAbsentDeviceStillAppearsWithItsReason(t *testing.T) {
 	w := &statusWriter{
 		path: path, session: "boot-id", reader: "test",
 		lives:     []*live{lv},
-		selfTests: map[string]string{"camera": "pass"},
-		absent:    []*deviceStatus{absentDevice("arm", errors.New("DEVID 0x00, expected 0xE5"))},
+		selfTests: map[string]string{"accel1": "pass"},
+		absent:    []*deviceStatus{absentDevice("accel2", errors.New("DEVID 0x00, expected 0xE5"))},
 	}
 	if err := w.write(9999); err != nil {
 		t.Fatalf("write: %v", err)
@@ -49,7 +49,7 @@ func TestAbsentDeviceStillAppearsWithItsReason(t *testing.T) {
 		t.Fatalf("got %d device rows, want one per chip select (%d)", len(got.Devices), len(devices))
 	}
 	// Wiring order, so two pods diff row-for-row.
-	if got.Devices[0].Label != "camera" || got.Devices[1].Label != "arm" {
+	if got.Devices[0].Label != "accel1" || got.Devices[1].Label != "accel2" {
 		t.Fatalf("rows out of wiring order: %q then %q", got.Devices[0].Label, got.Devices[1].Label)
 	}
 	cam, arm := got.Devices[0], got.Devices[1]

@@ -33,7 +33,7 @@ func drainWriter(p *pool, w *writer, wg *sync.WaitGroup) {
 
 func TestShutdownCompletesWithinADeadline(t *testing.T) {
 	dir := t.TempDir()
-	w, err := newWriter(filepath.Join(dir, "accel-camera.jsonl"),
+	w, err := newWriter(filepath.Join(dir, "accel-accel1.jsonl"),
 		map[string]any{"type": "header"}, 64*1024)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestCaptureLoopReturnsPromptlyOnStop(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		f.fifo = append(f.fifo, [3]int16{1, 2, 3})
 	}
-	s := newSensor("camera", "/dev/null", f, 3200, 16)
+	s := newSensor("accel1", "/dev/null", f, 3200, 16)
 	if err := s.configure(); err != nil {
 		t.Fatal(err)
 	}

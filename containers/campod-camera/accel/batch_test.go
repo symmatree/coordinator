@@ -96,7 +96,7 @@ func TestPoolAbsorbsItsFullDepthBeforeDropping(t *testing.T) {
 // is how 260923's two camera-only holes ended up unattributable after the fact.
 func TestDroppedBatchesReachTheStreamAsACounter(t *testing.T) {
 	f := &refillingSPI{inner: newFake()}
-	s := newSensor("camera", "/dev/null", f, 3200, 16)
+	s := newSensor("accel1", "/dev/null", f, 3200, 16)
 	if err := s.configure(); err != nil {
 		t.Fatal(err)
 	}

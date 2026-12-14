@@ -215,10 +215,11 @@ func bootID() string {
 }
 
 var devices = []struct{ label, path string }{
-	// Chip select IS the identity, by wiring convention: CE0 is bonded behind
-	// the camera, CE1 is at the arm end toward the motor.
-	{"camera", "/dev/spidev0.0"},
-	{"arm", "/dev/spidev0.1"},
+	// Chip select IS the identity, and the label names only the chip select:
+	// where each part is attached changes between tests and is recorded per
+	// flight, not here.
+	{"accel1", "/dev/spidev0.0"},
+	{"accel2", "/dev/spidev0.1"},
 }
 
 const (
