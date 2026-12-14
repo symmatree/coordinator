@@ -37,12 +37,16 @@ against the module's earlier intrinsics where there are any. Mapping flights the
 priors and do not need easily tracked targets to stay calibrated.
 
 The notebooks (`lens-calibration.ipynb`, `rig-calibration.ipynb`, `reconstruction-review.ipynb`)
-judge a solve -- what the data determined, how it compares with ODM, the FC and GPS -- and supply the
-values that become a prior; they are not a second stage of the solve. Intrinsics follow the camera
-module, mounts follow the corner.
+judge a solve -- what the data determined, how it compares with ODM, the FC and GPS -- and are not a
+second stage of it. A new best-known rig or lens is not taken from a notebook mechanically: it is
+proposed as a PR to `rigs/` or `lenses/` with its justification, and Seth and the mapping role decide
+it together; that is why they are checked-in state. Intrinsics follow the camera module, mounts
+follow the corner. With the rig under loose priors, the solve still has the freedom to show a mount
+that moves (a flapping belt, a slipped mount) as the solved extrinsics pulling away from the prior.
 
-Further model refinements are added one at a time as they earn their parameters, not as
-prerequisites: the FC's attitude as an orientation prior, and the FC's trajectory with slowly
+The rig is itself a model refinement: fewer parameters, closer to the physical truth. Further ones
+come the same way, one at a time as they earn their parameters, into the same solve rather than as
+separate stages: the FC's attitude as an orientation prior, and the FC's trajectory with slowly
 varying corrections in place of a pose per capture (coordinator#962).
 
 ## Running
