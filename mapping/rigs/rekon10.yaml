@@ -1,0 +1,21 @@
+# rekon10's campods as mounted for 2026-12-13-map-attempt-2. Mount angles (azimuth clockwise from
+# forward, depression below horizontal, roll; mapping/sim/rig.py's convention, relative to the FC
+# body as the FC reports it) are those mapping/rig-calibration.ipynb fitted on that flight's 1,444
+# stills (coordinator bd848980; runs/flight-2026-12-13-map-attempt-2/rig-calibration/ on the datasets
+# share). ne, nw and se agree in azimuth to 0.1-0.4 deg with mapping/rig-extrinsics.ipynb on
+# 2026-12-06-four-no-cap. Positions are as-built.yaml's model values, not the fit's lever arms, which
+# are untested. A remount moves a mount: OpenSfM's rig priors (rig_translation_sd, rig_rotation_sd,
+# 0.1 m and 0.1 rad) let each flight's solve move from these.
+rig:
+  pixel_um: 1.4
+  lenses:
+    b0310:
+      width: 4608
+      height: 2592
+      focal_px: 2200.0
+      k: [0.0, 0.0, 0.0, 0.0]
+  cameras:
+    - {name: ne, lens: b0310, azimuth_deg: 33.91, depression_deg: 70.72, roll_deg: -4.87, position_m: [0.100, -0.048, -0.03]}
+    - {name: se, lens: b0310, azimuth_deg: 151.22, depression_deg: 68.74, roll_deg: 1.13, position_m: [-0.100, -0.048, -0.03]}
+    - {name: sw, lens: b0310, azimuth_deg: 204.79, depression_deg: 70.31, roll_deg: 1.72, position_m: [-0.100, 0.048, -0.03]}
+    - {name: nw, lens: b0310, azimuth_deg: 336.71, depression_deg: 70.81, roll_deg: -1.79, position_m: [0.100, 0.048, -0.03]}
