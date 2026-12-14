@@ -6,6 +6,11 @@
 # 2026-12-06-four-no-cap. Positions are as-built.yaml's model values, not the fit's lever arms, which
 # are untested. A remount moves a mount: OpenSfM's rig priors (rig_translation_sd, rig_rotation_sd,
 # 0.1 m and 0.1 rad) let each flight's solve move from these.
+#
+# The mounts belong to the corners (the pods), not to the camera modules: the modules are not labelled,
+# nothing recorded identifies one (libcamera gives the model, imx708, and the connector's path), and
+# at a remount they may have changed corners (Seth). A lens fit keyed by pod therefore holds only
+# for the flight it came from; intrinsics are not carried per pod across a remount.
 rig:
   pixel_um: 1.4
   lenses:
