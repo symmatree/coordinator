@@ -149,10 +149,12 @@ jump to fixed does not happen near the ground. On that flight the change to fixe
 showed no altitude step. The rangefinder, GPS and baro comparison and the source decision live on
 coordinator#884.
 
-**Accelerometers (2026-12-13):** campod-sw carries two, one on the SW arm and one on the side of
-the raft. The raft one reads about 15 dB above the FC and touches its rail, which a loose mount
-would also explain (coordinator#274). Both read DEVID 0xFF on one boot and worked on the next with
-nothing touched.
+**Accelerometers (2026-12-13):** campod-sw carries two. Their chip-select labels run opposite to the
+mounts: `camera` (`spidev0.0`) is the one flat under the SW arm, and `arm` (`spidev0.1`) is the one
+on the side of the raft. flight-analysis found this from gravity at rest, and it is in the flight's
+`NOTES.md`. Place a sensor by its gravity vector, never by its label. The arm sensor reads about
+15 dB above the FC and touches its rail; the raft sensor reads a little below the FC
+(coordinator#274). Both read DEVID 0xFF on one boot and worked on the next with nothing touched.
 
 ## How to work here
 
