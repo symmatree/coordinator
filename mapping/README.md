@@ -21,6 +21,34 @@ captures show.
 | [`rig-calibration.ipynb`](rig-calibration.ipynb) | a flight run's stills in one window, solved three ways on the same observations -- ODM's solution, `lens_calibration`'s free fit, `rig_calibration`'s rig fit -- with residuals and pose-parameter counts, poses against ODM's after one rotation and offset for the whole solution, pod-to-pod rotations, the rig and the fitted corrections to the FC's pose, and residual by capture. Emits `rig.yaml` and `rig-calibration.json` into `rig-calibration/` beside the run. |
 | [`test_mapping.py`](test_mapping.py) | tests for the lens model and the lens fit (a known lens recovered within its error bars; a direction the data cannot see reported as such), run by `test.sh`. |
 
+## Calibration and mapping (Seth, 2026-12-14)
+
+There is no separate offline solve. ODM, through OpenSfM's bundle adjustment, is the one driver: each
+flight's run solves the camera positions, the rig and the lenses together, with priors on the rig
+(`rigs/`) and on each camera module's lens (`lenses/`). The prior's strength is set per run
+(OpenSfM's `rig_translation_sd`, `rig_rotation_sd`, `exif_focal_sd`, `principal_point_sd`,
+`radial_distortion_k*_sd`): loose where the flight's data determines a quantity, tight where it does
+not. Flight runs use the rig, under its loose priors, by default.
+
+There are still calibration flights. For a new camera module or mount configuration, a calibration
+mission (today: the stepped rotation with an L-shaped lateral leg, coordinator#922) is flown and run
+the same way; its solve sets that configuration's rig prior and each module's lens prior, checked
+against the module's earlier intrinsics where there are any. Mapping flights then start from those
+priors and do not need easily tracked targets to stay calibrated.
+
+The notebooks (`lens-calibration.ipynb`, `rig-calibration.ipynb`, `reconstruction-review.ipynb`)
+judge a solve -- what the data determined, how it compares with ODM, the FC and GPS -- and are not a
+second stage of it. A new best-known rig or lens is not taken from a notebook mechanically: it is
+proposed as a PR to `rigs/` or `lenses/` with its justification, and Seth and the mapping role decide
+it together; that is why they are checked-in state. Intrinsics follow the camera module, mounts
+follow the corner. With the rig under loose priors, the solve still has the freedom to show a mount
+that moves (a flapping belt, a slipped mount) as the solved extrinsics pulling away from the prior.
+
+The rig is itself a model refinement: fewer parameters, closer to the physical truth. Further ones
+come the same way, one at a time as they earn their parameters, into the same solve rather than as
+separate stages: the FC's attitude as an orientation prior, and the FC's trajectory with slowly
+varying corrections in place of a pose per capture (coordinator#962).
+
 ## Running
 
 Run from the repo root; the code is the `mapping` package (`python3 -m mapping.flight_priors ...`,
