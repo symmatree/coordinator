@@ -1,0 +1,205 @@
+diff --git a/opensfm/config.py b/opensfm/config.py
+index 07921a3c..e61e6d11 100644
+--- a/opensfm/config.py
++++ b/opensfm/config.py
+@@ -263,6 +263,9 @@ class OpenSfMConfig:
+     retriangulation_ratio: float = 1.2
+     # Use analytic derivatives or auto-differentiated ones during bundle adjustment
+     bundle_analytic_derivatives: bool = True
++    # Compute each optimized camera's intrinsics covariance in a global bundle (set for the final
++    # bundle of an incremental reconstruction; reported in reports/reconstruction.json)
++    bundle_compute_camera_covariances: bool = False
+     # Bundle after adding 'bundle_interval' cameras
+     bundle_interval: int = 999999
+     # Bundle when the number of points grows by this ratio
+diff --git a/opensfm/reconstruction.py b/opensfm/reconstruction.py
+index dc10c981..823b663b 100644
+--- a/opensfm/reconstruction.py
++++ b/opensfm/reconstruction.py
+@@ -1572,7 +1572,22 @@ def grow_reconstruction(
+         overidden_config["bundle_compensate_gps_bias"] = False
+         config = overidden_config
+ 
+-    bundle(reconstruction, camera_priors, rig_camera_priors, gcp, config)
++    final_config = config.copy()
++    final_config["bundle_compute_camera_covariances"] = True
++    final = bundle(reconstruction, camera_priors, rig_camera_priors, gcp, final_config)
++    report["camera_covariances"] = {
++        camera_id: {
++            "parameters": [
++                str(t).split(".")[-1]
++                for t in reconstruction.cameras[camera_id].get_parameters_types()
++            ],
++            "values": reconstruction.cameras[camera_id]
++            .get_parameters_values()
++            .tolist(),
++            "covariance": rows,
++        }
++        for camera_id, rows in final["camera_covariances"].items()
++    }
+     remove_outliers(reconstruction, config)
+     paint_reconstruction(data, tracks_manager, reconstruction)
+     return reconstruction, report
+diff --git a/opensfm/src/bundle/bundle_adjuster.h b/opensfm/src/bundle/bundle_adjuster.h
+index a19062ab..3d30312f 100644
+--- a/opensfm/src/bundle/bundle_adjuster.h
++++ b/opensfm/src/bundle/bundle_adjuster.h
+@@ -257,11 +257,14 @@ class BundleAdjuster {
+ 
+   void SetComputeCovariances(bool v);
+   bool GetCovarianceEstimationValid() const;
++  void SetComputeCameraCovariances(bool v);
++  std::map<std::string, MatXd> GetCameraCovariances() const;
+   void SetComputeReprojectionErrors(bool v);
+ 
+   // Minimization
+   void Run();
+   void ComputeCovariances(ceres::Problem *problem);
++  void ComputeCameraCovariances(ceres::Problem *problem);
+   void ComputeReprojectionErrors();
+ 
+   // Getters
+@@ -344,6 +347,8 @@ class BundleAdjuster {
+ 
+   bool compute_covariances_;
+   bool covariance_estimation_valid_;
++  bool compute_camera_covariances_;
++  std::map<std::string, MatXd> camera_covariances_;
+   bool compute_reprojection_errors_;
+ 
+   int max_num_iterations_;
+diff --git a/opensfm/src/bundle/python/pybind.cc b/opensfm/src/bundle/python/pybind.cc
+index c8c63e4c..87e0ff6a 100644
+--- a/opensfm/src/bundle/python/pybind.cc
++++ b/opensfm/src/bundle/python/pybind.cc
+@@ -95,6 +95,10 @@ PYBIND11_MODULE(pybundle, m) {
+            &bundle::BundleAdjuster::SetComputeCovariances)
+       .def("get_covariance_estimation_valid",
+            &bundle::BundleAdjuster::GetCovarianceEstimationValid)
++      .def("set_compute_camera_covariances",
++           &bundle::BundleAdjuster::SetComputeCameraCovariances)
++      .def("get_camera_covariances",
++           &bundle::BundleAdjuster::GetCameraCovariances)
+       .def("set_compute_reprojection_errors",
+            &bundle::BundleAdjuster::SetComputeReprojectionErrors)
+       .def("set_max_num_iterations",
+diff --git a/opensfm/src/bundle/src/bundle_adjuster.cc b/opensfm/src/bundle/src/bundle_adjuster.cc
+index 7433a22c..24fecce9 100644
+--- a/opensfm/src/bundle/src/bundle_adjuster.cc
++++ b/opensfm/src/bundle/src/bundle_adjuster.cc
+@@ -34,6 +34,7 @@ BundleAdjuster::BundleAdjuster() {
+   k4_sd_ = 1;
+   compute_covariances_ = false;
+   covariance_estimation_valid_ = false;
++  compute_camera_covariances_ = false;
+   compute_reprojection_errors_ = true;
+   adjust_absolute_position_std_ = false;
+   max_num_iterations_ = 500;
+@@ -408,6 +409,14 @@ bool BundleAdjuster::GetCovarianceEstimationValid() const {
+   return covariance_estimation_valid_;
+ }
+ 
++void BundleAdjuster::SetComputeCameraCovariances(bool v) {
++  compute_camera_covariances_ = v;
++}
++
++std::map<std::string, MatXd> BundleAdjuster::GetCameraCovariances() const {
++  return camera_covariances_;
++}
++
+ void BundleAdjuster::SetComputeReprojectionErrors(bool v) {
+   compute_reprojection_errors_ = v;
+ }
+@@ -1084,6 +1093,9 @@ void BundleAdjuster::Run() {
+   if (compute_covariances_) {
+     ComputeCovariances(&problem);
+   }
++  if (compute_camera_covariances_) {
++    ComputeCameraCovariances(&problem);
++  }
+   if (compute_reprojection_errors_) {
+     ComputeReprojectionErrors();
+   }
+@@ -1159,6 +1171,47 @@ void BundleAdjuster::ComputeCovariances(ceres::Problem *problem) {
+   }
+ }
+ 
++// Each optimized camera's intrinsics covariance block, in the order of its
++// parameter values. Cameras held constant have none. Empty if the solve
++// failed or Ceres could not compute the covariance.
++void BundleAdjuster::ComputeCameraCovariances(ceres::Problem *problem) {
++  camera_covariances_.clear();
++  if (last_run_summary_.termination_type == ceres::FAILURE) {
++    return;
++  }
++  ceres::Covariance::Options options;
++  if (!ceres::StringToCovarianceAlgorithmType(covariance_algorithm_type_,
++                                              &options.algorithm_type)) {
++    throw std::runtime_error("Covariance algorithm type " +
++                             covariance_algorithm_type_ + " doesn't exist.");
++  }
++  options.num_threads = num_threads_;
++  ceres::Covariance covariance(options);
++
++  std::vector<std::pair<const double *, const double *>> blocks;
++  for (auto &i : cameras_) {
++    if (i.second.GetParametersToOptimize().empty()) {
++      continue;
++    }
++    const double *data = i.second.GetValueData().data();
++    blocks.emplace_back(data, data);
++  }
++  if (blocks.empty() || !covariance.Compute(blocks, problem)) {
++    return;
++  }
++  for (auto &i : cameras_) {
++    if (i.second.GetParametersToOptimize().empty()) {
++      continue;
++    }
++    const auto &data = i.second.GetValueData();
++    MatXd block(data.size(), data.size());
++    if (covariance.GetCovarianceBlock(data.data(), data.data(), block.data()) &&
++        block.allFinite()) {
++      camera_covariances_[i.first] = block;
++    }
++  }
++}
++
+ void BundleAdjuster::ComputeReprojectionErrors() {
+   // Init errors
+   for (auto &i : points_) {
+diff --git a/opensfm/src/sfm/src/ba_helpers.cc b/opensfm/src/sfm/src/ba_helpers.cc
+index 4e15575a..641a186f 100644
+--- a/opensfm/src/sfm/src/ba_helpers.cc
++++ b/opensfm/src/sfm/src/ba_helpers.cc
+@@ -715,6 +715,8 @@ py::dict BAHelpers::Bundle(
+   ba.SetRigParametersPriorSD(config["rig_translation_sd"].cast<double>(),
+                              config["rig_rotation_sd"].cast<double>());
+ 
++  ba.SetComputeCameraCovariances(
++      config["bundle_compute_camera_covariances"].cast<bool>());
+   ba.SetNumThreads(config["processes"].cast<int>());
+   ba.SetMaxNumIterations(config["bundle_max_iterations"].cast<int>());
+   ba.SetLinearSolverType("SPARSE_SCHUR");
+@@ -731,6 +733,21 @@ py::dict BAHelpers::Bundle(
+ 
+   const auto timer_teardown = std::chrono::high_resolution_clock::now();
+   report["brief_report"] = ba.BriefReport();
++  // Each camera's intrinsics covariance, rows of the matrix, in the order of
++  // its parameter values; see BundleAdjuster::ComputeCameraCovariances.
++  py::dict camera_covariances;
++  for (const auto& c : ba.GetCameraCovariances()) {
++    py::list rows;
++    for (int r = 0; r < c.second.rows(); ++r) {
++      py::list row;
++      for (int col = 0; col < c.second.cols(); ++col) {
++        row.append(c.second(r, col));
++      }
++      rows.append(row);
++    }
++    camera_covariances[py::str(c.first)] = rows;
++  }
++  report["camera_covariances"] = camera_covariances;
+   report["wall_times"] = py::dict();
+   report["wall_times"]["setup"] =
+       std::chrono::duration_cast<std::chrono::microseconds>(timer_setup - start)

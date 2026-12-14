@@ -1,0 +1,12 @@
+diff --git a/SuperBuild/cmake/External-OpenSfM.cmake b/SuperBuild/cmake/External-OpenSfM.cmake
+index 09cc328..ccc5fe6 100644
+--- a/SuperBuild/cmake/External-OpenSfM.cmake
++++ b/SuperBuild/cmake/External-OpenSfM.cmake
+@@ -28,6 +28,7 @@ ExternalProject_Add(${_proj_name}
+   GIT_TAG           c5328439465e6ace011f39077d1077d7b1cdd65d
+   #--Update/Patch step----------
+   UPDATE_COMMAND    git submodule update --init --recursive
++  PATCH_COMMAND     bash -c "for p in ${CMAKE_MODULE_PATH}/opensfm-patches/*.patch; do git apply \"$p\" || exit 1; done"
+   #--Configure step-------------
+   SOURCE_DIR        ${SB_INSTALL_DIR}/bin/${_proj_name}
+   CONFIGURE_COMMAND ${CMAKE_COMMAND} <SOURCE_DIR>/${_proj_name}/src
