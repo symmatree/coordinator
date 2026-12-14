@@ -14,10 +14,17 @@ produces a pose and the FC has `VISO_TYPE` 0, so that path is idle
 
 ## The FC link
 
-The router opens `/dev/ttyAMA0` at 1.5 Mbaud. On the FC that is `SERIAL4`, `SERIAL4_PROTOCOL` 2
-and `SERIAL4_BAUD` 1500 (`ardupilot/inputs/ekf-vio.param`), which makes it MAVLink channel MAV2.
+The router opens `/dev/ttyAMA0` at 3 Mbaud. On the FC that is `SERIAL4`, `SERIAL4_PROTOCOL` 2
+and `SERIAL4_BAUD` 3000000 (`ardupilot/inputs/ekf-vio.param`), which makes it MAVLink channel MAV2.
 The `MAV2_*` stream rates in that fragment and in `logging-notify-misc.param` set what the FC
 streams to the router.
+
+Every reader of the port opens it at the same rate: the router (`MAVLINK_BAUD` in
+`stacks/coordinator/coordinator-mavlink.container`), and `coord fc-log`, `coord fc-params` and
+`coord fc-mission` (`COORD_FC_BAUD`, default 3000000). The FC takes a new `SERIAL4_BAUD` at its
+next boot, so a rate change is a fragment push over the old rate, a converge of the
+coordinator, then a power cycle. Until both ends match nothing talks to the FC;
+`COORD_FC_BAUD=<old rate>` on a `coord fc-*` command reaches it meanwhile.
 
 The quadlet maps the real node, not the `/dev/serial0` symlink, because a device mapping does
 not follow a symlink. The UART itself (`enable_uart=1`, `dtoverlay=disable-bt`, no serial
@@ -142,7 +149,7 @@ carry the covariance and `reset_counter` extensions.
 | Env / arg | Code default | Quadlet | Meaning |
 |-----------|--------------|---------|---------|
 | `MAVLINK_DEVICE` / `--device` | `/dev/serial0` | `/dev/ttyAMA0` | FC link; `udpout:host:port` for the harness |
-| `MAVLINK_BAUD` / `--baud` | 1500000 | 1500000 | UART baud |
+| `MAVLINK_BAUD` / `--baud` | 3000000 | 3000000 | UART baud |
 | `OAK_ARM_FILE` | `/tmp/fc_armed` | `/tmp/fc_armed` | arm file |
 | `MAVLINK_FC_LINK_FILE` | `/tmp/fc_link` | `/tmp/fc_link` | link-health file |
 | `MAVLINK_FC_TIME_FILE` | `/tmp/fc_time` | `/tmp/fc_time` | UTC-offset file for coord-rtc |
