@@ -64,22 +64,35 @@ work to do. The session's own notebook pod is on lancer too, so a heavy job comp
 memory. Ask Seth for the runs a
 piece of work needs, sized and sequenced against that.
 
-## Where the work stands (2026-12-08)
+## Where the work stands (2026-12-14)
 
-What has been found is in the experiments doc, "First campod reconstruction". What is in flight:
+Findings are in `mapping/house-model-experiments.md` (campod topic, map attempt 2 in the log, rolling
+shutter topic). What is open:
 
-- **On lancer:** `flight-lmq4v` (namespace `mapping`), the masked rotation-only run into
-  `mapping-sim/runs/flight-2026-12-06-four-no-cap-rotation-under-10`. One run at a time: the
-  whole-flight masked run through to ODM's report goes in after it (`flight` template with
-  `stills` empty, `masks=inputs/masks/2026-12-06-four-no-cap`, `--end-with odm_report` in `odm-args`).
-- **coordinator#911 (draft):** `mapping/reconstruction-review.ipynb`, layers 1 and 2. Layer 3 and the
-  re-triangulation test go on that branch.
-- **Seth's next asks, in order given:** compare the two runs; the map from the whole flight; layer 3;
-  the extrinsics extraction as a notebook section (it was a one-off script); re-gate the lens fit.
-
-How the selection and masks work: a run takes a list of stills and a mask directory; the choosing is
-in `mapping/select-stills.ipynb` and `mapping/vehicle_mask.py`, not in the template (Seth: the run
-must not become a union of every selection rule used). Missions: `ardupilot/missions.md`.
+- **Map attempt 2** (`runs/flight-2026-12-13-map-attempt-2`) is the first physically plausible map of the
+  yard: 1,444/1,444 stills, displacement median 0.06 m. Weak spots seen: the van's rear, the greenhouse
+  corner (thin in the sparse solve too, not bending poses). Not yet looked at: the textured model's walls,
+  and the wall-plane checks (method in the min40 baseline README; to become a notebook, verified first
+  against the DJI baseline's 1.5/3.1/8.5/17 cm). Ground control is Seth's, about a week out.
+- **Rig mode by default (Seth's ruling):** coordinator#963 (`flight_rig.py`, `rigs/rekon10.yaml`, mounts from
+  map attempt 2's rig fit) then tiles#1049 (draft until #963 merges). Next run, for Seth's yes: map attempt
+  2 in rig mode on corrected priors, against its free solve.
+- **Priors (coordinator#958, draft):** pose at mid-readout from `POS`/`XKF1`; `CAM` rows only for the time
+  map (they read the AHRS 0-20 ms after the pulse, median 10 ms); speed written as XMP for ODM's
+  rolling-shutter correction (translation only; zero velocity for our stills without it, coordinator#903).
+- **Bundle adjustment:** use OpenSfM's own C++ adjuster through ODM, not a bespoke solver (coordinator#962):
+  rig priors loose, a light patch to feed FC attitude and emit lens covariances; FC attitude and trajectory
+  are later refinements in the same solve. coordinator#961 (analytic Jacobians) is the Python reference.
+  coordinator#965 records the calibration model: one solve per flight, calibration flights set priors,
+  new best-known values go in by PR decided with Seth.
+- **Camera modules:** interim-labelled by corner; intrinsics per module in `mapping/lenses/` (coordinator#964);
+  flight-platform asked to name each corner's module in flight notes.
+- **Calibration flight (coordinator#922):** the dry run (2026-12-13-autocal, ne/nw capped) solved 24 deg
+  tilted east-west (a one-direction leg leaves rotation about it free); next: a box, two sides crabbing.
+- **Open experiments:** seeded ODM runs with synthetic tracks (coordinator#966); the centre-time pose
+  prediction (coordinator#903: positions inconclusive under tight priors; orientation lag scan next);
+  replicate house-2 to measure run spread (Conclusion 1's caveat, coordinator#947 merged).
+- **Other open PRs:** coordinator#918 (rig-extrinsics notebook), #959 (map attempt 2, usable, rolling shutter).
 
 ## How Seth wants the analysis framed
 
@@ -92,6 +105,17 @@ must not become a union of every selection rule used). Missions: `ardupilot/miss
   observations, ties), not one count, and do not ask for a number on one axis.
 - **Read the code or the docs before simulating**, and the repo's docs before calling a behaviour
   news (the FC clock's rate is in `docs/flight-data-interpretation.md`).
+
+## How to work (learned 2026-12-14)
+
+- Before any run: what claim it tests, what result would change a decision, and that the design can show
+  it without a confound. Hours-long runs need Seth's yes. Prefer reading existing runs.
+- Use the tools already built for the DJI work (polisher's `analyze_odm_reconstruction.py` on its
+  `symmetry/facts-scripts` branch; the baseline's wall checks; `house_glb.py`) before writing new ones.
+- Read the source to answer a code question: ODM 3.6.2 is checked out at `~/odm`, its OpenSfM at
+  `~/opensfm-odm`, ArduPilot 4.7.3 at `~/ardupilot` (SITL built at 4.7.3; waf needs empy 3.3.4).
+- An open point in wanted work is solved or asked about at once, never parked.
+- Use flight names, not workflow IDs.
 
 ## Real flights, and what to take from flight-analysis
 
