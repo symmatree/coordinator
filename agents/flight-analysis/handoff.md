@@ -82,12 +82,10 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 gravity says which chip select is which mount (`docs/rekon10/vibration-testing.md`, section 6).
 
 **Open, this role's:**
-- coordinator#977 (ready): the notebook fixes from the 2026-12-13 review. Sortie times come once
-  from `flight-analysis`, from the FC's land detector, in `flight-analysis-<log>.json`, and the
-  per-pod notebooks read them (Seth: consume it from the JSON, not parallel copies); the sharpness
-  `in_flight` regime ends at touchdown; GPS range over the armed window; per-motor RPM airborne,
-  without the exact 540800 reads (Seth: drop only the true spikes, no general dropper);
-  `vibration-spectrogram` without ESC current and by corner; accel-only pod sessions paired.
+- coordinator#977 is merged (2026-12-14): sortie times come once from `flight-analysis`, from the
+  FC's land detector, in `flight-analysis-<log>.json`, and the per-pod notebooks read them (Seth:
+  consume it from the JSON, not parallel copies). Its first runner run is the 2026-12-15 04:00 UTC
+  nightly, which redoes every flight.
 - coordinator#976: the FC's own vibration spectrum without pod accelerometers. Seth: a
   nice-to-have, since he plans to keep at least the two on campod-sw.
 
@@ -138,7 +136,7 @@ survey with a 0.34 m height step (coordinator#195), on the first flight with GPS
 the forward-CG split (coordinator#169: 18.8% on 2026-12-05 with two pods, 10.6% on
 2026-12-13-map-attempt-2 with four). ESC RPM is bi-directional DShot and good, apart from the
 540800 reads at motor release (interpretation doc, `ESC` row), which `flight-analysis` drops from
-its RPM statistics once coordinator#977 is in.
+its RPM statistics (coordinator#977).
 
 **2026-11-07-crash:** a NW motor failure on the climb (RPM per command fell 36%), the first `CAM`
 PPS edges in flight, and the flight `time-sync`'s edge map was first tested on. The README has it.
