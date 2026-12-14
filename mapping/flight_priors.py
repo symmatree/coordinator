@@ -14,9 +14,10 @@ For each still:
   about 25 Hz, interpolated linearly and by slerp. Not the `CAM` rows' pose: ArduPilot 4.7.3 stamps a
   `CAM` row with the pulse's time but reads the AHRS when its 50 Hz camera task next runs
   (`AP_Camera_Backend::check_feedback`), 0-20 ms later; against `POS` on 2026-12-13-map-attempt-2 the
-  rows' positions are a median 10 ms late, spread evenly over 0-20 ms. The `CAM` rows still decide
-  which stills get a prior: a still outside a run of PPS edges about a second apart is left out and
-  counted.
+  rows' positions are a median 10 ms late, spread evenly over 0-20 ms. The `CAM` rows serve only
+  the time map, through the PPS pulse times they stamp. A still gets a prior wherever the map places
+  it (between paired edges, across a missed one, and up to 60 s past either end at the fitted clock
+  rate: `clock_join.FcMap`) and the EKF streams cover it; otherwise it is left out and counted.
 - **Where the camera was:** that position + R(attitude) . camera offset, in metres FRD from the FC
   origin. Camera offsets come from a rig config's mounts (`sim/configs/as-built.yaml` by default: FLU,
   converted to FRD); those are the model's values, not a measurement of where the optical centres
@@ -86,29 +87,6 @@ def ned_to_lla(lat: float, lon: float, alt: float, ned: np.ndarray) -> tuple[flo
             alt - ned[2])
 
 
-class CamTrack:
-    """The FC's pose at each PPS edge, from its `CAM` rows, and the pose between two edges."""
-
-    MAX_EDGE_GAP_S = 1.5  # edges are a second apart; a longer gap is a missed edge
-
-    def __init__(self, cam):
-        cam = cam.sort_values("TimeUS")
-        cam = cam[(cam.Lat != 0) | (cam.Lng != 0)]  # rows before the EKF has a position carry zeros
-        assert len(cam) >= 2, "fewer than two CAM rows with a position"
-        self.t = cam.TimeUS.to_numpy(float) / 1e6
-        self.lla = cam[["Lat", "Lng", "Alt"]].to_numpy(float)
-        self.attitude = Slerp(self.t, Rotation.from_euler("ZYX", cam[["Y", "P", "R"]].to_numpy(float), degrees=True))
-
-    def pose(self, t: float) -> tuple[np.ndarray, Rotation, float] | None:
-        """(lat, lon, alt), body-to-NED attitude and the fraction of the way from the earlier edge,
-        at FC time t (s); None outside a run of edges or across a missed one."""
-        i = int(np.searchsorted(self.t, t))
-        if not np.isfinite(t) or i == 0 or i == len(self.t) or self.t[i] - self.t[i - 1] > self.MAX_EDGE_GAP_S:
-            return None
-        w = (t - self.t[i - 1]) / (self.t[i] - self.t[i - 1])
-        return self.lla[i - 1] + w * (self.lla[i] - self.lla[i - 1]), self.attitude(t), float(w)
-
-
 class FcTrack:
     """The FC's EKF pose at any FC time, from `POS` (position) and `XKF1` core 0 (attitude)."""
 
@@ -164,8 +142,7 @@ def main() -> None:
     assert len(bins) == 1, f"expected one FC log, found {[b.name for b in bins]}; name it with --fc-bin"
     fc_bin = bins[0] if bins[0].is_absolute() or bins[0].exists() else D / bins[0]
 
-    F, _, _ = parse_log(fc_bin, ["CAM", "GPA", "XKF1", "POS"])
-    edges = CamTrack(F["CAM"])
+    F, _, _ = parse_log(fc_bin, ["GPA", "XKF1", "POS"])
     fc = FcTrack(F["POS"], F["XKF1"])
     xk = F["XKF1"]
     xk = xk[xk.C == 0].sort_values("TimeUS")
@@ -198,11 +175,10 @@ def main() -> None:
             wall = side["exposure_wall_ns"] / 1e9
             t_first = float(fmap.to_fc(wall))
             t = t_first + a.readout_s / 2 + side["exposure_us"] / 2e6
-            on_edges, pose = edges.pose(t), fc.pose(t)
-            if on_edges is None or pose is None:
+            pose = fc.pose(t)
+            if pose is None:
                 skipped[pod] = skipped.get(pod, 0) + 1
                 continue
-            w = on_edges[2]
             lla, attitude = pose
             (lat, lon, alt), lever_ned = camera_position(lla, attitude, cams[pod])
             h, v = acc_at(t)
@@ -212,7 +188,6 @@ def main() -> None:
                                       "drone-dji:FlightZSpeed": v_enu[2]}}
             records.append({"image": jpg.name, "session": sess.name, "exposure_wall_s": wall, "fc_s": t,
                             "fc_first_row_s": t_first, "velocity_enu_m_s": v_enu,
-                            "fraction_of_edge_interval": round(float(w), 4),
                             "gap_to_pps_edge_s": float(fmap.gap_s(np.array([wall]))[0]),
                             "lever_ned_m": [round(float(x), 4) for x in lever_ned], "h_acc_m": float(h), "v_acc_m": float(v)})
 
@@ -227,7 +202,7 @@ def main() -> None:
         "map_from": {f"campod-{k}": f"campod-{v}" for k, v in map_from.items()}, "pods": pods,
         "stills_list": None if a.stills is None else {"file": str(a.stills), "sha256": sha256(a.stills), "names": len(only)},
         "pose_time": {"rule": "first row's exposure start + readout_s / 2 + exposure / 2", "readout_s": a.readout_s},
-        "pose_source": {"position": "POS", "attitude": "XKF1 core 0", "edges": "CAM (which stills get a prior)"},
+        "pose_source": {"position": "POS", "attitude": "XKF1 core 0"},
         "skipped_outside_map_or_log": skipped, "stills": records,
     }, indent=1))
     (a.out / "stills-meta.json").write_text(json.dumps({
