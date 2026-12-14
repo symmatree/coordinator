@@ -295,6 +295,105 @@ def pixel_residuals(x: np.ndarray, L: Layout, cam: np.ndarray, R_cw: np.ndarray,
     return res
 
 
+def skew(v: np.ndarray) -> np.ndarray:
+    """(N, 3) -> (N, 3, 3): [v]x, so that skew(v) @ u = v x u."""
+    S = np.zeros(v.shape[:-1] + (3, 3))
+    S[..., 0, 1], S[..., 0, 2], S[..., 1, 2] = -v[..., 2], v[..., 1], -v[..., 0]
+    S[..., 1, 0], S[..., 2, 0], S[..., 2, 1] = v[..., 2], -v[..., 1], v[..., 0]
+    return S
+
+
+def left_jacobian(w: np.ndarray) -> np.ndarray:
+    """(N, 3) rotation vectors -> (N, 3, 3) SO(3) left Jacobians: exp(w + dw) = exp(J dw) exp(w) to
+    first order, so d(exp(w) v)/dw = -[exp(w) v]x J."""
+    th = np.linalg.norm(w, axis=-1)[..., None, None]
+    W = skew(w)
+    small = th < 1e-6
+    t = np.where(small, 1.0, th)
+    a = np.where(small, 0.5, (1 - np.cos(t)) / t ** 2)
+    b = np.where(small, 1 / 6, (t - np.sin(t)) / t ** 3)
+    return np.eye(3) + a * W + b * (W @ W)
+
+
+def projection_derivatives(x: np.ndarray, L: Layout, cam: np.ndarray, ray: np.ndarray):
+    """For camera-frame rays (N, 3) through each observation's lens in x: the pixel (N, 2), its
+    derivative by the ray (N, 2, 3), by fx, fy, cx, cy (N, 2, 4), and by k1..k_nk (N, 2, nk)."""
+    fx, fy, cx, cy = (x[4 * cam + j] for j in range(4))
+    k = np.stack([x[L.k_index(cam, j)] for j in range(L.n_k)], 1)
+    px, py, pz = ray[:, 0], ray[:, 1], ray[:, 2]
+    r = np.maximum(np.hypot(px, py), 1e-12)
+    th = np.arctan2(r, pz)
+    t2 = th * th
+    poly = np.zeros_like(th)
+    dpoly = np.zeros_like(th)  # d(theta_d)/d(theta) - 1
+    for j in range(L.n_k - 1, -1, -1):
+        poly = (poly + k[:, j]) * t2
+    for j in range(L.n_k):
+        dpoly += (2 * j + 3) * k[:, j] * th ** (2 * j + 2)
+    td = th * (1 + poly)
+    s = td / r
+    uv = np.stack([fx * px * s + cx, fy * py * s + cy], 1)
+    rho2 = r * r + pz * pz
+    dth = np.stack([pz / rho2 * px / r, pz / rho2 * py / r, -r / rho2], 1)
+    dr = np.stack([px / r, py / r, np.zeros_like(r)], 1)
+    ds = ((1 + dpoly) / r)[:, None] * dth - (s / r)[:, None] * dr
+    J_ray = np.empty((len(r), 2, 3))
+    J_ray[:, 0] = fx[:, None] * (px[:, None] * ds)
+    J_ray[:, 0, 0] += fx * s
+    J_ray[:, 1] = fy[:, None] * (py[:, None] * ds)
+    J_ray[:, 1, 1] += fy * s
+    J_lens = np.zeros((len(r), 2, 4))
+    J_lens[:, 0, 0], J_lens[:, 0, 2] = px * s, 1.0
+    J_lens[:, 1, 1], J_lens[:, 1, 3] = py * s, 1.0
+    J_k = np.empty((len(r), 2, L.n_k))
+    for j in range(L.n_k):
+        g = th ** (2 * j + 3) / r
+        J_k[:, 0, j], J_k[:, 1, j] = fx * px * g, fy * py * g
+    return uv, J_ray, J_lens, J_k
+
+
+def observation_jacobian(rows: np.ndarray, L: Layout, cam: np.ndarray, J_lens: np.ndarray, J_k: np.ndarray,
+                         blocks: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """COO triplets for the pixel rows of N observations (rows: their first row index; the v row is
+    rows + 1): the lens columns, then each (first column (N,), derivative (N, 2, w)) block."""
+    R, C, V = [], [], []
+    def put(col0, D):
+        for j in range(D.shape[2]):
+            for a in range(2):
+                R.append(rows + a); C.append(col0 + j); V.append(D[:, a, j])
+    put(4 * cam, J_lens)
+    for j in range(L.n_k):
+        for a in range(2):
+            R.append(rows + a); C.append(L.k_index(cam, j)); V.append(J_k[:, a, j])
+    for col0, D in blocks:
+        put(col0, D)
+    return np.concatenate(R), np.concatenate(C), np.concatenate(V)
+
+
+def _jacobian(x: np.ndarray, p: Problem, L: Layout, prior_rows: np.ndarray) -> sp.csr_matrix:
+    """`_residuals`' Jacobian, analytically. A shot's pose is R = exp(w) (world -> camera) and centre
+    c; the ray is R (X - c)."""
+    n = len(p.obs_shot)
+    sh = x[L.shot0:L.point0].reshape(-1, 6)
+    X = x[L.point0:].reshape(-1, 3)
+    Rs = Rotation.from_rotvec(sh[:, :3]).as_matrix()
+    Jl = left_jacobian(sh[:, :3])
+    R = Rs[p.obs_shot]
+    ray = np.einsum("nij,nj->ni", R, X[p.obs_point] - sh[p.obs_shot, 3:])
+    cam = p.shot_cam[p.obs_shot]
+    _, J_ray, J_lens, J_k = projection_derivatives(x, L, cam, ray)
+    d_w = J_ray @ (-skew(ray) @ Jl[p.obs_shot])
+    d_c = J_ray @ -R
+    d_X = J_ray @ R
+    r, c, v = observation_jacobian(2 * np.arange(n), L, cam, J_lens, J_k, [
+        (L.shot0 + 6 * p.obs_shot, d_w), (L.shot0 + 6 * p.obs_shot + 3, d_c), (L.point0 + 3 * p.obs_point, d_X)])
+    pr_r = 2 * n + np.arange(3 * len(prior_rows))
+    pr_c = L.shot0 + 6 * np.repeat(prior_rows, 3) + 3 + np.tile(np.arange(3), len(prior_rows))
+    pr_v = np.repeat(1 / p.prior_sd[prior_rows], 3)
+    m = 2 * n + 3 * len(prior_rows)
+    return sp.csr_matrix((np.concatenate([v, pr_v]), (np.concatenate([r, pr_r]), np.concatenate([c, pr_c]))), shape=(m, L.size))
+
+
 def _residuals(x: np.ndarray, p: Problem, L: Layout, prior_rows: np.ndarray) -> np.ndarray:
     sh = x[L.shot0:L.point0].reshape(-1, 6)
     X = x[L.point0:].reshape(-1, 3)
@@ -386,7 +485,8 @@ def _adjust_once(p: Problem, mode: str, n_k: int, start: str, max_iter: int, use
         else np.zeros(0, dtype=np.int64)
     t0 = time.time()
     x, J, status, message, iters = _levenberg_marquardt(
-        lambda v: _residuals(v, p, L, prior_rows), x0, _sparsity(p, L, prior_rows), L, max_iter)
+        lambda v: _residuals(v, p, L, prior_rows), x0, _sparsity(p, L, prior_rows), L, max_iter,
+        jac_fn=lambda v: _jacobian(v, p, L, prior_rows))
     secs = time.time() - t0
     n = len(p.obs_shot)
     res = _residuals(x, p, L, prior_rows)[:2 * n].reshape(-1, 2)
@@ -433,9 +533,10 @@ def _schur_step(J: sp.csr_matrix, r: np.ndarray, L: Layout, lam: float) -> np.nd
 
 
 def _levenberg_marquardt(fun, x0: np.ndarray, sparsity: sp.csr_matrix, L: Layout, max_iter: int,
-                         ftol: float = 1e-6, max_rejects: int = 6) -> tuple[np.ndarray, sp.csr_matrix, int, str, int]:
-    """Plain least squares by Levenberg-Marquardt with Schur-complement steps. The Jacobian is by
-    forward differences over `sparsity`'s column groups. -> (x, J at x, status, message, iterations);
+                         ftol: float = 1e-6, max_rejects: int = 6, jac_fn=None) -> tuple[np.ndarray, sp.csr_matrix, int, str, int]:
+    """Plain least squares by Levenberg-Marquardt with Schur-complement steps. The Jacobian is
+    `jac_fn(x)` when given, else by forward differences over `sparsity`'s column groups.
+    -> (x, J at x, status, message, iterations);
     status 1 converged, 0 stopped at `max_iter`.
 
     Converged is an accepted step that lowers the cost by less than `ftol` of it, or `max_rejects`
@@ -446,8 +547,11 @@ def _levenberg_marquardt(fun, x0: np.ndarray, sparsity: sp.csr_matrix, L: Layout
     # public interface, so a scipy upgrade in the notebook image can move them.
     from scipy.optimize._numdiff import approx_derivative, group_columns
 
-    groups = group_columns(sparsity)
-    jac = lambda v, f0: sp.csr_matrix(approx_derivative(fun, v, method="2-point", f0=f0, sparsity=(sparsity, groups)))
+    if jac_fn is not None:
+        jac = lambda v, f0: jac_fn(v)
+    else:
+        groups = group_columns(sparsity)
+        jac = lambda v, f0: sp.csr_matrix(approx_derivative(fun, v, method="2-point", f0=f0, sparsity=(sparsity, groups)))
     x = x0.copy()
     r = fun(x)
     cost = float(r @ r)

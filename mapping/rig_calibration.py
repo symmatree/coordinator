@@ -204,6 +204,50 @@ def _residuals(x: np.ndarray, q: RigProblem, L: RigLayout, sig: Sigmas) -> np.nd
     return np.concatenate([res.ravel(), (cap / sd).ravel(), lever_z])
 
 
+def _jacobian(x: np.ndarray, q: RigProblem, L: RigLayout, sig: Sigmas) -> sp.csr_matrix:
+    """`_residuals`' Jacobian, analytically. With E = exp: the pod's mount R_bc = R_bc0 E(w), the
+    capture's body R_wb E(dth), the camera R_cw = (R_wb E(dth) R_bc)^T, centre
+    p_wb + dp + R_wb E(dth) t, and the ray R_cw (X - centre)."""
+    p = q.base
+    n = len(p.obs_shot)
+    rig = x[L.rig0:L.cap0].reshape(-1, 6)
+    cap = x[L.cap0:L.point0].reshape(-1, 6)
+    X = x[L.point0:].reshape(-1, 3)
+    Ew = Rotation.from_rotvec(rig[:, :3]).as_matrix()
+    Ed = Rotation.from_rotvec(cap[:, :3]).as_matrix()
+    R_bc = q.R_bc0 @ Ew
+    Rwb = q.R_wb @ Ed[q.shot_cap]                               # per shot
+    R_cw = np.transpose(Rwb @ R_bc[p.shot_cam], (0, 2, 1))
+    t = rig[p.shot_cam, 3:]
+    centre = q.p_wb + cap[q.shot_cap, 3:] + np.einsum("sij,sj->si", Rwb, t)
+    o_s, o_cam, o_cap = p.obs_shot, p.shot_cam[p.obs_shot], q.shot_cap[p.obs_shot]
+    d = X[p.obs_point] - centre[o_s]
+    ray = np.einsum("nij,nj->ni", R_cw[o_s], d)
+    _, J_ray, J_lens, J_k = lc.projection_derivatives(x, L, o_cam, ray)
+    Rc = R_cw[o_s]
+    # mount rotation: ray = E(-w) (R_bc0^T Rwb^T d)
+    d_w = J_ray @ (lc.skew(ray) @ lc.left_jacobian(-rig[o_cam, :3]))
+    # capture rotation: through the camera's rotation, and through the lever arm's centre
+    qv = np.einsum("nji,nj->ni", Ed[o_cap], np.einsum("nji,nj->ni", q.R_wb[o_s], d))   # E(-dth) R_wb^T d
+    rot = np.einsum("nji,njk->nik", R_bc[o_cam], lc.skew(qv) @ lc.left_jacobian(-cap[o_cap, :3]))
+    Et = np.einsum("nij,nj->ni", Ed[o_cap], t[o_s])
+    dc = q.R_wb[o_s] @ (-lc.skew(Et) @ lc.left_jacobian(cap[o_cap, :3]))
+    d_th = J_ray @ (rot - Rc @ dc)
+    d_dp = J_ray @ -Rc
+    d_t = J_ray @ (-Rc @ Rwb[o_s])
+    d_X = J_ray @ Rc
+    r, c, v = lc.observation_jacobian(2 * np.arange(n), L, o_cam, J_lens, J_k, [
+        (L.rig0 + 6 * o_cam, d_w), (L.rig0 + 6 * o_cam + 3, d_t),
+        (L.cap0 + 6 * o_cap, d_th), (L.cap0 + 6 * o_cap + 3, d_dp), (L.point0 + 3 * p.obs_point, d_X)])
+    sd = np.array([np.radians(sig.roll_deg), np.radians(sig.pitch_deg), np.radians(sig.yaw_deg),
+                   sig.horizontal_m, sig.horizontal_m, sig.vertical_m])
+    pr_r = [2 * n + np.arange(6 * L.n_cap), 2 * n + 6 * L.n_cap + np.arange(L.n_cam)]
+    pr_c = [L.cap0 + np.arange(6 * L.n_cap), L.rig0 + 6 * np.arange(L.n_cam) + 5]
+    pr_v = [np.tile(1 / sd, L.n_cap), np.full(L.n_cam, 1 / sig.lever_z_m)]
+    m = 2 * n + 6 * L.n_cap + L.n_cam
+    return sp.csr_matrix((np.concatenate([v] + pr_v), (np.concatenate([r] + pr_r), np.concatenate([c] + pr_c))), shape=(m, L.size))
+
+
 def _sparsity(q: RigProblem, L: RigLayout) -> sp.csr_matrix:
     p = q.base
     n = len(p.obs_shot)
@@ -264,7 +308,8 @@ def _adjust_once(q: RigProblem, mode: str, n_k: int, lenses: list[KannalaBrandt]
     else:
         x0 = x_prev
     t0 = time.time()
-    x, J, status, message, iters = lc._levenberg_marquardt(lambda v: _residuals(v, q, L, sig), x0, _sparsity(q, L), L, max_iter)
+    x, J, status, message, iters = lc._levenberg_marquardt(lambda v: _residuals(v, q, L, sig), x0, _sparsity(q, L), L, max_iter,
+                                                           jac_fn=lambda v: _jacobian(v, q, L, sig))
     n = len(p.obs_shot)
     res = _residuals(x, q, L, sig)[:2 * n].reshape(-1, 2)
     rig = x[L.rig0:L.cap0].reshape(-1, 6)
