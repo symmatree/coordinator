@@ -270,7 +270,6 @@ A concrete form of frozen-skeleton localization (Reconstruction quality, theory 
 - The anchor reconstruction is never edited. The next pass reads the anchors plus every accepted layer as its fixed set; dropping a layer that a later check rejects is deleting its directory and rerunning what came after.
 - A located frame adds no anchors by itself: it was placed against points the anchors already had. What the next layer can use is the points triangulated from features the anchors do not have, seen by a new frame and by an anchor frame or another new frame. So each pass is location, then triangulation, and the triangulation is the bridge.
 - Merging is a last step: the anchors plus the chosen layers written as one `reconstruction.json` for ODM's dense stage.
-- Implementation: `analysis/mapping_sim/anchored_pass.py` with one config per layer in `analysis/mapping_sim/configs/anchored/`, in coordinator#742, not merged. Layers of the house-2 baseline go in `mapping-sim/baselines/bond-2026-02-21-house-2-min40-core/layers/NN/` on the datasets share.
 
 **External priors:** the house walls are close to flat and straight, and the building's overall size is known. These can be used first as checks (do anchor points on a wall fit a plane? do the corners match the footprint?), and later as constraints if we choose. The footprint measurement for the north-wall corner is still open.
 
@@ -283,7 +282,7 @@ A concrete form of frozen-skeleton localization (Reconstruction quality, theory 
 
 **Next steps:**
 
-- [x] Build the pass on the anchors from `-prune-min40`'s 270-shot connected model (its GPS-placed partials are not anchors); first targets are the 78 frames it leaves out, the 81 in partials, and 0635/0636. Layer 1 run 2026-11-15 (code in coordinator#742, not merged; `layers/01/` in the baseline directory):
+- [x] Build the pass on the anchors from `-prune-min40`'s 270-shot connected model (its GPS-placed partials are not anchors); first targets are the 78 frames it leaves out, the 81 in partials, and 0635/0636. Layer 1 run 2026-11-15 (unconfirmed but possible, from ad hoc analysis; `layers/01/` in the baseline directory):
   - Anchors: the core's 486,478 points filtered to 198,795 with 3 or more views within 2 px and 0.5 m below to 20 m above the DTM. Prior from EXIF, with the fitted camera-side rotation: median 3.5 deg, p95 8.5 deg from the core's solved attitudes; GPS median 0.47 m, p95 0.93 m horizontally.
   - Of the 164 frames outside the core, 111 were not tried: their prior sees fewer than 40 anchor points. 53 were tried; 3 were accepted (grid 0728, 0959, 0960, west of the house), with 48-73 inliers, median residual 1.0-1.3 px, 0.2-0.6 m from GPS and 3-6 deg from the prior. They add 112 points, 101 of them two-view.
   - 42 got no seed pose: the wide-window guided matching kept 0-71 matches, against 200-6,400 anchor points in view. That includes close-orbit 0629-0636 (3-16 matches each, against 2,000-4,600 points). 8 fell short of 40 inliers (12-27, with 0.3-1.1 m from GPS and 3-10 deg from the prior); 0842 had 6 and was 3.4 m off.
