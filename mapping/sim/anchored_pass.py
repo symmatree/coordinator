@@ -97,7 +97,7 @@ class Brown:
         """Normalised image coordinates -> ideal (x/z, y/z)."""
         d = ((uv - [self.cx, self.cy]) / [self.fx, self.fy]).reshape(-1, 1, 2).astype(np.float64)
         crit = (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 100, 1e-12)
-        return cv2.undistortPointsIter(d, np.eye(3), self.dist, None, None, crit).reshape(-1, 2)
+        return cv2.undistortPoints(d, np.eye(3), self.dist, None, None, None, crit).reshape(-1, 2)
 
     def in_frame(self, uv: np.ndarray) -> np.ndarray:
         return (np.abs(uv[:, 0]) <= self.half[0]) & (np.abs(uv[:, 1]) <= self.half[1])
