@@ -163,6 +163,12 @@ def provenance(nb_rel: str, nb_sha: str, objects: list, results: list, start: st
     }
 
 
+def fa_json(bin_path: Path) -> Path:
+    """flight-analysis's agent-readable stats for one log, beside it; the per-pod notebooks read
+    liftoff and touchdown from it."""
+    return bin_path.parent / f"flight-analysis-{bin_path.stem.replace(' ', '-')}.json"
+
+
 def process(bin_path: Path, objects: list, flight: Path, notebook_sha: str) -> None:
     """flight-analysis for one log. objects: the .bin first, then the tlogs its links section
     reads, so a newly collected tlog re-runs it."""
@@ -177,7 +183,8 @@ def process(bin_path: Path, objects: list, flight: Path, notebook_sha: str) -> N
     print(f"  run: {bin_path.name}", flush=True)
     start = datetime.now(timezone.utc).isoformat()
     out_pdf = run_notebook(NOTEBOOK_DIR / NOTEBOOK_REL, out_ipynb, {"input_file": str(bin_path), "flight_dir": str(flight)})
-    sidecar.write_text(json.dumps(provenance(NOTEBOOK_REL, notebook_sha, objects, [out_ipynb, out_pdf], start), indent=2) + "\n")
+    sidecar.write_text(json.dumps(provenance(NOTEBOOK_REL, notebook_sha, objects,
+                                             [out_ipynb, out_pdf, fa_json(bin_path)], start), indent=2) + "\n")
     print(f"  done: {out_pdf.name}", flush=True)
 
 
@@ -416,12 +423,17 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
             continue
         bin_obj = next(o for o in bin_objs if o["name"] == fc_bin.name)
         sess_obj = {"name": f"captures/{sess}", "sha256": bsha}
+        fj = fa_json(fc_bin)
+        if not fj.exists():
+            print(f"  skip {sess}: no {fj.name} (flight-analysis on {fc_log} did not run)")
+            continue
+        fa_obj = {"name": str(fj.relative_to(flight)), "sha256": sha256_file(fj)}
         for nb_rel, needs, usable in POD_NBS:
             if not any(usable(p) for p in sdir.glob(needs)):
                 continue
             stem = Path(nb_rel).stem
             key = f"{stem}-{node}"
-            objs = [bin_obj, sess_obj] + fc_map
+            objs = [bin_obj, sess_obj, fa_obj] + fc_map
             if derived_fresh(prov.get(key), nb_shas[nb_rel], objs):
                 print(f"  skip (fresh): {key}")
                 continue
