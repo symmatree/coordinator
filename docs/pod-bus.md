@@ -210,10 +210,10 @@ something nobody measured.
     "session": "<boot-id>", "reader": "campod-accel (go) c6dc61e",
     "as_of_boot_ns": 1832100000000,
     "devices": [
-      {"label": "camera", "present": true, "self_test": "pass",
+      {"label": "accel1", "present": true, "self_test": "pass",
        "samples": 5862400, "batches": 2051840, "drops": 0, "errs": 0,
        "last_sample_boot_ns": 1832098000000},
-      {"label": "arm", "present": false, "detail": "arm (/dev/spidev0.1): DEVID 0x00, expected 0xE5"}
+      {"label": "accel2", "present": false, "detail": "accel2 (/dev/spidev0.1): DEVID 0x00, expected 0xE5"}
     ]
   },
   "rtc": {"boot_id": "<boot-id>", "as_of_mono_s": 1831.2, "edge": true, "pps_selected": true}

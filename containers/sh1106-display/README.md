@@ -10,9 +10,9 @@ An **echo of the pod bus**, and nothing else: `rekon/pod/+/status` and
 `rekon/capture/intent`.
 
 ```
-oak C S           SE C S Ac Aa
-SW C S Ac Aa      NE C s Ac Aa    1 Hz arriving, chrony not on it yet -> not ready
-nw c S Ac aa                      sync still correcting, arm accel missing -> not ready
+oak C S           SE C S A1 A2
+SW C S A1 A2      NE C s A1 A2    1 Hz arriving, chrony not on it yet -> not ready
+nw c S A1 a2                      sync still correcting, accel2 missing -> not ready
 
 idle disarm 25G               .   . blinks once a second
 ```
@@ -33,8 +33,8 @@ deciding whether to arm. So it answers that first and explains itself second.
   | `c` | camera warm and not ready yet; no letter when it is not warm |
   | `S` | chrony has selected the PPS: the clock is phased to the 1 Hz (`rtc.pps_selected`) |
   | `s` | the 1 Hz arriving and chrony not on it; no letter when there is no pulse |
-  | `Ac` | accelerometer on the camera mount |
-  | `Aa` | accelerometer on the arm |
+  | `A1` | accelerometer on chip select CE0 (`spidev0.0`) |
+  | `A2` | accelerometer on chip select CE1 (`spidev0.1`) |
 
   Upper case is good. The clock is its own letter because libcamera's sync aligns wall
   clocks: a pod on NTP alone reports its camera synced while off its neighbours. **An

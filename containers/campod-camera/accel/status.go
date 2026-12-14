@@ -17,7 +17,7 @@ package main
 // A SKIPPED DEVICE STILL APPEARS. An ADXL345 whose DEVID read does not come back
 // is dropped from the capture set, and would otherwise vanish from the record
 // entirely -- indistinguishable from a pod built with one sensor. The field fault
-// these parts actually have is a half-seated header, so "the arm end is absent,
+// these parts actually have is a half-seated header, so "accel2 is absent,
 // DEVID read 0x00" is the sentence worth getting off the vehicle before a flight
 // rather than after one.
 

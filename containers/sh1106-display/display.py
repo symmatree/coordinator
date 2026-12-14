@@ -10,13 +10,13 @@ component reads, and one that knew nothing about the campods at all.
 WHAT IS ON IT, AND WHY THAT. This is the field instrument: no network, no table, someone
 standing over the vehicle deciding whether to arm. So it answers that first, by inverting
 the whole screen when every campod is ready, and then explains itself -- one cell per pod,
-two to a row, `SE C S Ac Aa`, where the name's case is that pod's own verdict and each
+two to a row, `SE C S A1 A2`, where the name's case is that pod's own verdict and each
 letter is one subsystem, upper case when it is there. The operator decides what is an acceptable defect and what is a reason
 to wait, which needs the parts shown separately, not one bit.
 
   C   camera synced and settled        S   chrony on the 1 Hz
   c   camera warm, still aligning      s   the 1 Hz arriving, chrony not on it
-  Ac  accelerometer on the camera      Aa  accelerometer on the arm
+  A1  accelerometer on CE0             A2  accelerometer on CE1
 
 No C is a camera not warm or not there, and no S is no pulse.
 
@@ -85,8 +85,8 @@ CAMPODS = ("campod-se", "campod-sw", "campod-ne", "campod-nw")
 def subsystem_letters(doc):
     """The per-subsystem letters for one pod, in a fixed order.
 
-    `C` the camera, `S` the clock, `Ac` and `Aa` the accelerometer on the camera mount and
-    the one on the arm. UPPER CASE is that subsystem good, lower case is not.
+    `C` the camera, `S` the clock, `A1` and `A2` the accelerometers on chip selects CE0 and
+    CE1. UPPER CASE is that subsystem good, lower case is not.
 
     C AND S HAVE THREE STATES, because each has a stage before "not yet good":
       C  camera `ready`: warm, synced, and its corrections within 200 us (`sync_settled`)
@@ -119,7 +119,7 @@ def subsystem_letters(doc):
         letters.append("S" if rtc.get("pps_selected") is True else "s")
     for device in (doc.get("accel") or {}).get("devices") or []:
         label = str(device.get("label") or "?")
-        tag = f"A{label[:1].lower()}"
+        tag = f"A{label.removeprefix('accel')}"
         letters.append(tag if device.get("present") is True else tag.lower())
     return letters
 
@@ -282,7 +282,7 @@ def write_panel_text(path, text):
 # MEASURED, NOT ASSUMED. PIL's default font is proportional; its ink runs from 2 px to
 # 12 px below the given y, and 15 characters fit the footer. The first layout here was
 # written for 6x8 and clipped its own footer. The pod cells use the same face one size
-# down: at the default size `NW C S Ac Aa` is 64 px, a whole half-panel, and at 9 it is
+# down: at the default size `NW C S A1 A2` is 64 px, a whole half-panel, and at 9 it is
 # 61, which fits two columns. Pod names and subsystem letters have no descenders, so a
 # cell row costs 11 px. `test_display.py` asserts the fit rather than trusting this comment.
 CHARS_PER_ROW = 15
@@ -301,7 +301,7 @@ def draw_status(draw, width, height, status):
                          campod is on the bus and ready AND the FC is heard, so the
                          one-bit answer is the screen's brightness and costs no line of
                          its own
-      2. a cell per pod -- `SE C S Ac Aa`, two to a row. The name's case repeats that pod's
+      2. a cell per pod -- `SE C S A1 A2`, two to a row. The name's case repeats that pod's
                          own verdict, the letters say which subsystem is not there yet. A
                          pod that is not publishing HAS NO CELL, so the cells are the
                          inventory too

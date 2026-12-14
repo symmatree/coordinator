@@ -90,7 +90,7 @@ func (f *fakeSPI) Close() error { f.closed = true; return nil }
 
 func TestProbeGatesOnDevID(t *testing.T) {
 	f := newFake()
-	s := newSensor("camera", "/dev/null", f, 3200, 16)
+	s := newSensor("accel1", "/dev/null", f, 3200, 16)
 	if err := s.probe(); err != nil {
 		t.Fatalf("probe should succeed with DEVID 0xE5: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestProbeGatesOnDevID(t *testing.T) {
 
 func TestConfigureWritesTheDatasheetCodes(t *testing.T) {
 	f := newFake()
-	s := newSensor("camera", "/dev/null", f, 3200, 16)
+	s := newSensor("accel1", "/dev/null", f, 3200, 16)
 	if err := s.configure(); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestConfigureWritesTheDatasheetCodes(t *testing.T) {
 }
 
 func TestConfigureRejectsAnUnsupportedRate(t *testing.T) {
-	s := newSensor("camera", "/dev/null", newFake(), 2500, 16)
+	s := newSensor("accel1", "/dev/null", newFake(), 2500, 16)
 	if err := s.configure(); err == nil {
 		t.Fatal("2500 Hz is not on the ADXL345's menu -- it offers halvings of 3200 " +
 			"only -- and configure must say so rather than silently pick something else")
@@ -134,7 +134,7 @@ func TestConfigureRejectsAnUnsupportedRate(t *testing.T) {
 
 func TestDrainIsOneIoctlRegardlessOfBatchSize(t *testing.T) {
 	f := newFake()
-	s := newSensor("camera", "/dev/null", f, 3200, 16)
+	s := newSensor("accel1", "/dev/null", f, 3200, 16)
 	for i := 0; i < 16; i++ {
 		f.fifo = append(f.fifo, [3]int16{int16(i), int16(-i), 1000})
 	}
@@ -156,7 +156,7 @@ func TestDrainIsOneIoctlRegardlessOfBatchSize(t *testing.T) {
 
 func TestDecodeAcrossTheSignBoundary(t *testing.T) {
 	f := newFake()
-	s := newSensor("camera", "/dev/null", f, 3200, 16)
+	s := newSensor("accel1", "/dev/null", f, 3200, 16)
 	want := [][3]int16{{0, 1, -1}, {4095, -4096, 2048}, {-1, 0, 1}}
 	f.fifo = append(f.fifo, want...)
 	b := &Batch{X: make([]int16, 0, fifoDepth), Y: make([]int16, 0, fifoDepth), Z: make([]int16, 0, fifoDepth)}
@@ -172,7 +172,7 @@ func TestDecodeAcrossTheSignBoundary(t *testing.T) {
 
 func TestOverrunIsReportedWhenTheFIFOCameBackFull(t *testing.T) {
 	f := newFake()
-	s := newSensor("camera", "/dev/null", f, 3200, 16)
+	s := newSensor("accel1", "/dev/null", f, 3200, 16)
 	for i := 0; i < 10; i++ {
 		f.fifo = append(f.fifo, [3]int16{1, 2, 3})
 	}
@@ -190,7 +190,7 @@ func TestOverrunIsReportedWhenTheFIFOCameBackFull(t *testing.T) {
 
 func TestSelfTestVerdict(t *testing.T) {
 	f := newFake()
-	s := newSensor("camera", "/dev/null", f, 3200, 16)
+	s := newSensor("accel1", "/dev/null", f, 3200, 16)
 	if err := s.configure(); err != nil {
 		t.Fatal(err)
 	}

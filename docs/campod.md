@@ -161,8 +161,10 @@ that part is top contact and 2.00 mm high, a different connector.
 
 #### Accelerometers
 
-Each campod reads (up to) a pair of ADXL345 accelerometers on pigtails, logged as `camera` (CE0)
-and `arm` (CE1). Where they are mounted changes between tests.
+Each campod reads (up to) a pair of ADXL345 accelerometers on pigtails, logged as `accel1` (CE0)
+and `accel2` (CE1). Where they are mounted changes between tests, and each flight's README
+says where they were. Captures made before the reader carried these names label CE0 `camera` and
+CE1 `arm` (`accel-camera.jsonl`, `accel-arm.jsonl`); those names say nothing about placement either.
 
 Sourced from [3d west](https://west3d.com/products/adxl345-accelerometer?variant=41129750888616) but the text on the page
 is wrong, this is not the Adafruit unit with the level shifter; only active components is a "4B2K" regulator-looking chip
@@ -192,9 +194,9 @@ Connections to socket breakout board
 * 21 MISO
 * 22 (n/c)
 * 23 SCLK
-* 24 CE0 (CS0, camera)
+* 24 CE0 (CS0, accel1)
 * 25 (n/c)
-* 26 CE1 (CS1, arm)
+* 26 CE1 (CS1, accel2)
 
 **One ground, on pin 20.** An earlier plan paired a ground with each chip select -- GND0 with
 CS0 on 24/25, GND1 with CS1 on 26 -- so each CS could be twisted with its own return. It has
@@ -215,7 +217,7 @@ KiCad project is [rekon10/campod-header/](rekon10/campod-header/README.md). The
 - **5 V** goes to pins 2 and 4 through an ideal diode (LM74700 with an IRLML0030), so the Zero's
   gadget USB, or a supply on its micro-USB, cannot drive current back up the cable. A 22 uF bulk
   capacitor sits after the diode.
-- **Out:** the two accelerometers on SPI0, CE0 (camera) and CE1 (arm) each to its own 8-pin GH
+- **Out:** the two accelerometers on SPI0, CE0 (accel1) and CE1 (accel2) each to its own 8-pin GH
   socket, in the pigtail's order (*Electrical*, above). Each socket has two footprints in
   parallel: a side-entry one on the board edge and a vertical one just inboard of it, with one
   of the pair fitted. The vertical ones are the ones to fit; the side-entry footprint keeps the option
