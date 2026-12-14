@@ -20,7 +20,7 @@ ground truth `verify.py` checks the fragments against. Hardware/build narrative 
 | `gen_defaults_sitl.py` | Dumps a firmware version's code-defaults from SITL -- used on a firmware bump to tell "the default changed" from "our value changed." |
 | `*.waypoints` | Missions, QGC WPL 110 as Mission Planner saves them. Loaded with `coord fc-mission push` (see [Loading a mission](#loading-a-mission)). The file format, what each command does in Copter, and what has been checked in SITL: [missions.md](missions.md). |
 | `rotation_mission.py` | Writes `stepped-rotation.waypoints`: a full turn in place in fixed yaw steps, holding after each (see [missions.md](missions.md)). |
-| `scripts/*.lua` | Lua that runs on the FC. Deployed by copying to `APM/scripts/` on the FC's SD card (`SCR_ENABLE` is 1); the firmware loads the directory at boot. One file today, `pps-feedback-arm.lua`, which arms the PPS feedback pin each boot -- see `docs/rekon10/ardupilot.md`, "Camera feedback pin". |
+| `scripts/*.lua` | Lua that runs on the FC. Deployed by copying to `APM/scripts/` on the FC's SD card (`SCR_ENABLE` is 1); the firmware loads the directory at boot. `pps-feedback-arm.lua` arms the PPS feedback pin each boot -- see `docs/rekon10/ardupilot.md`, "Camera feedback pin". `payload-collect.lua` turns the mission's collect markers (`DO_SEND_SCRIPT_MESSAGE`, id 1) into `NAMED_VALUE_FLOAT` "collect" for the payload (coordinator#970). |
 
 The fragments are hand-curated: they carry the rationale and provenance behind the
 build, which is the point. Grouping is by device, so things that interact sit together:
