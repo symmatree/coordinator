@@ -266,8 +266,12 @@ def test_analytic_jacobians_match_finite_differences() -> None:
     from mapping import rig_calibration as rc
 
     def check(J, fun, x, S):
-        Jn = approx_derivative(fun, x, method="3-point", sparsity=(S, group_columns(S))).toarray()
-        rel = (np.abs(J.toarray() - Jn) / (np.abs(Jn).max(axis=0) + 1e-9)).max()
+        # Per column, the largest difference over the largest numeric entry, kept sparse: dense, the
+        # two Jacobians took 26.8 GiB, past the CI runner's memory.
+        Jn = approx_derivative(fun, x, method="3-point", sparsity=(S, group_columns(S))).tocsc()
+        diff = abs(J.tocsc() - Jn).max(axis=0).toarray().ravel()
+        scale = abs(Jn).max(axis=0).toarray().ravel() + 1e-9
+        rel = (diff / scale).max()
         assert rel < 1e-6, rel
 
     p, truth = _calibration_problem()
