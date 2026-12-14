@@ -136,11 +136,29 @@ frame twist.
 
 **Vibration:** compare `VIBE` over airborne time only; whole-log means are diluted by ground time.
 Airborne X means are 7-12 (IMU0) and 10-16 (IMU1), no clipping. Seth reviewed the notch in the
-Filter Review web tool. campod-sw's two ADXL345s have chip-select labels opposite to their mounts:
-`camera` (`spidev0.0`) is flat under the SW arm, `arm` (`spidev0.1`) is on the side of the raft.
-Place a sensor by its gravity vector. The arm sensor reads about 15 dB above the FC and touches its
-rail; the raft sensor reads slightly below the FC (coordinator#274). Both read DEVID 0xFF on one
-boot and worked on the next with nothing touched; something they share is the likely place to look.
+Filter Review web tool.
+
+The campod ADXL345s are labelled by chip select only: `accel1` is CE0 (`spidev0.0`), `accel2` is CE1
+(`spidev0.1`) (coordinator#974; captures before that say `camera` and `arm`). Where each sat is in
+the flight's NOTES; place a sensor by its gravity vector. On 2026-12-13-map-attempt-2, CE0 was flat
+under the SW arm and CE1 on the side of the raft:
+- **The arm sensor** reads about 15 dB above the FC and touches its rail (coordinator#274). Below
+  about 100 Hz it is incoherent with the FC even at 0.3-1 Hz, where the vehicle moves as one body,
+  and its mean shifts by up to 0.17 g with its vibration level. Its band levels there are not arm
+  motion; its rotor lines are usable.
+- **The raft sensor** tracks the FC below 5 Hz (coherence 0.83-0.96, gain about 1). From 5 to 90 Hz
+  it is within 1-5x its motors-off floor.
+- **Isolation, raft over arm (H2), at the rotor lines:** 1x rev (92-130 Hz) -3.6 dB, and the raft is
+  level with the FC there (horizontal coherence 0.93-0.95). 130-200 Hz -23 dB; blade-pass -17 dB.
+- **Masses:** about 1.94 kg on the isolators and 1.07 kg on the frame (`masses.md`).
+
+What carries the 1x line across is not established: a raft-side resonance near it, a stiff path
+bridging the isolators, or stiff isolators. A motors-off tap test with the raft sensor
+(`analysis/ringdown.py`) separates them. Scripts and parsed data from that analysis were in the
+2026-12-14 session's scratchpad, not the repo.
+
+Both sensors read DEVID 0xFF on one boot and worked on the next with nothing touched; something
+they share is the likely place to look.
 
 **FC serial and logging:**
 - **ESC telemetry (coordinator#948):** the dropped bytes are ArduPilot discarding frames that
@@ -149,10 +167,9 @@ boot and worked on the next with nothing touched; something they share is the li
   it to 0 is the fix. AM32 source is `~/am32`, read at tag v2.22 without changing its checkout.
 - **Dataflash drops (coordinator#946):** only on 2026-12-06 so far. Seth wants logging set to what
   fits.
-- **The FC-Coordinator link** runs at its 1.5 Mbaud ceiling, about 120 KiB/s, measured from
-  fleet-control's Loki logs. Seth is game to try 3 Mbaud after downloads are safe. UART4 has no DMA,
-  but in-flight traffic is about 2 KB/s, so only bench downloads are at stake. Flight-platform has
-  the measurements.
+- **The FC-Coordinator link** is at 3 Mbaud (coordinator#956, on the FC per export
+  coordinator#975). UART4 has no DMA, but in-flight traffic is about 2 KB/s, so only bench
+  downloads are at stake. Flight-platform has the measurements.
 
 **Planned, recorded as he described them:** a campod mount holding the Zero with the ribbon between
 fixed points (`campod.md`, *Zero mounts*); the Coordinator on the side of the battery holder, cables
@@ -255,6 +272,10 @@ ranking with the mechanism: SCLK and PPS matter; driven data lines over centimet
 
 **Labels are not mounts.** I read campod-sw's accelerometer chip-select names as their mounts and
 argued from that; the gravity vector showed they were swapped.
+
+**If the handoff PR is still open, read this file from its branch.** The workspace's `handoff.md`
+is a link into the coordinator checkout, which starts on `main`. On 2026-12-14 the previous
+session's handoff (coordinator#826) was unmerged, and I started from the 2026-11-29 copy.
 
 **Cross-session messages are unreliable.** Four messages to another session's socket expired
 undelivered with no prompt shown to him, and he was attached at the time. A finding that needs
