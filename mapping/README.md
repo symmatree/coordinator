@@ -59,3 +59,22 @@ Run from the repo root; the code is the `mapping` package (`python3 -m mapping.f
 of its size run on the cluster: the `tiles` `mapping` WorkflowTemplates
 (`tanka/environments/mapping/`), on lancer. On the NAS `datasets` share, renders and runs are kept
 under `mapping-sim/` as before; each run's `run.json` says what it was made from.
+
+## ODM, patched and built from source (Seth, 2026-12-14)
+
+ODM does the work, with better parameterization and reporting than it has stock. That is the path
+between writing our own solver and living with ODM's limitations, or OpenSfM's: what ODM and
+OpenSfM already do well stays theirs, and where the model or the output falls short, a small
+change to their source closes the gap.
+
+- **Parameterization.** Fewer, more physical parameters in the same solve: the rig in place of a
+  free pose per still, then the FC's attitude as an orientation prior and its trajectory in place
+  of per-capture poses (coordinator#962). Most of this is already OpenSfM's model and config; a
+  patch adds what its `reconstruct` does not feed.
+- **Reporting.** What the solve determined, from the solve itself: first the lens intrinsics'
+  covariance (coordinator#972), which OpenSfM computes for no camera today.
+- **The build.** Patches to OpenSfM are applied inside ODM's own build, as ODM applies its patch to
+  Ceres (`PATCH_COMMAND` in `SuperBuild/cmake/`), and the image is built with ODM's own Dockerfile.
+  To that build code it looks stock. There is no second build pass over the published image: these
+  projects' deployment is often crufty, and this combines two of them. The same build targets lancer's hardware, an AMD CPU
+  and GPU, rather than the generic target the published image uses (coordinator#971).
