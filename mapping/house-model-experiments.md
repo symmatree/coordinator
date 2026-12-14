@@ -508,6 +508,18 @@ Tracked in coordinator#903. The campod sensor reads out in 68.1 ms (`analysis/im
   looking 45 deg off track sees the readout's translation partly along its axis (scale changing row to row) and
   partly across it (shear). Both follow from the velocity, the mount and the row time, so in steady straight
   flight each camera's distortion can be undone. Rotation is not corrected by ODM, so it is kept down instead.
+- **Rolling shutter is one more reason observations thin out toward the edges (Seth).** Corners carry
+  the most shear (the readout rows furthest from the pose's instant), the most lens distortion and the
+  most extreme angles off the axis, so OpenSfM drops them. That is right for the solve, but leaves the
+  outer lens uninterrogated (2026-12-06: observations thin past about 60 deg; the lens fit's reach
+  stopped at about 65). Distortion grows with radius and shear with row distance, so the top and bottom
+  edges carry both and the side edges mostly distortion. **Prediction:** the solved poses sit toward the
+  frame-centre-time pose, not randomly about the priors. So far:
+  - 2026-12-13-map-attempt-2's positions sit on their first-row-time priors along track to 0.000 m
+    (se 0.002) against a predicted 0.10 m lead. The tight RTK priors may dominate position, so this does
+    not separate the cases (coordinator#903).
+  - 2026-12-06's orientation lag scan (`rig-extrinsics.ipynb`) found +0.02 s from the first row, between
+    the first and middle rows, at a 0.02 s step.
 - **The DJI's -70 degree forward-facing gimbal angle reduces RS relative to nadir.** Forward velocity partially along the camera's line of sight gives ~12% less RS displacement than a pure nadir camera at the same speed (cos^2 geometry). This is relevant as a baseline comparison for the Rekon multi-camera array, where cross-track cameras see slightly more RS (see [arm-pods.md](../docs/rekon10/arm-pods.md) rolling shutter section).
 
 **Disproven:**
@@ -524,6 +536,11 @@ Tracked in coordinator#903. The campod sensor reads out in 68.1 ms (`analysis/im
   a correction has to undo.
 - [ ] **Map attempt 2's stills with speed written and `--rolling-shutter --rolling-shutter-readout 68.1`,** against
   the run without: inliers, residuals, and the solve where that one is bad.
+- [ ] **Where a pose sits in time, from orientation:** a finer lag scan of solved orientation against the
+  FC attitude on a flight with steady turning (existing data; the priors do not constrain orientation).
+- [ ] **Which observations survive, on synthetic tracks** (coordinator#966): projected with per-row poses and
+  distortion beyond OpenSfM's model, fed to OpenSfM without images; whether survivors draw toward the
+  frame centre as each knob is turned up, and how the two interact.
 - [ ] **Motion blur is a separate limit on lateral speed.** If the readout's shear is sharp and reversible, the
   survey could fly well above 3 m/s; blur over the exposure would then set the limit.
 - [ ] **Line straightness analysis on close-orbit house images.** Select close-orbit images from 02-21 with prominent architectural edges (house walls, window frames, gutters). Rectify for lens distortion (DJI EXIF provides camera model). Run a line segment detector (LSD) on rectified images. Measure deviation of detected segments from best-fit straight lines. Check for:
