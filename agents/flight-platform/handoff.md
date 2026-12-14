@@ -295,13 +295,6 @@ lists sizes and UTC `last_activity_utc` only; an overnight session is the bigges
 is the one whose last activity is just after the disarm. On 12-06 the wrong one (`8be1d2af`)
 was collected first and time-sync paired nothing.
 
-**A flight's NOTES.md names each corner's camera module** in its Payload section, e.g.
-"Camera modules: ne ne, nw nw, se se, sw sw" (Seth, through mapping, 2026-12-13). Seth tracks
-the modules in inventory like propellers and motors. Until they are physically labelled
-(conformal coating rejects tape and stickers), a module's label is the corner it was on in the
-2026-12-13 flights; note any remount that moved one. Intrinsics belong to the module and the
-mount to the corner (coordinator#963, #964).
-
 **Read ArduPilot's source, at the FC's tag.** `~/ardupilot`, checked out at the tag matching
 the FC (`Copter-4.7.3` now). Every FC failure in this repo's history was us violating its
 protocol; `AP_Logger_MAVLinkLogTransfer.cpp` answers the log-transfer questions, and
