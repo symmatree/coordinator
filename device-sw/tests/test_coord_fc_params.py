@@ -230,5 +230,22 @@ finally:
     sys.stderr = _err
 check("an incomplete read-back returns nothing", got is None, str(got))
 
+# 6. `set NAME VALUE`: one row, sent like a push line, and no read-back.
+rows = fp.set_rows("LOG_DISARMED", "1")
+check("set is one row, from argv, to the places written",
+      rows == [("LOG_DISARMED", 1.0, "argv", 0)], str(rows))
+fc = FakeFC({"LOG_DISARMED": 3.0})
+rc, lines = run(fc, rows)
+check("set sends one PARAM_SET and the FC holds it",
+      rc == 0 and fc.sets == ["LOG_DISARMED"] and fc.params["LOG_DISARMED"] == 1.0, str(fc.sets))
+_argv = sys.argv
+sys.argv = ["coord-fc-params", "set", "LOG_DISARMED", "one"]
+_err, sys.stderr = sys.stderr, io.StringIO()
+try:
+    _rc = fp.main()
+finally:
+    sys.stderr, sys.argv = _err, _argv
+check("a value that is not a number exits 2 without reaching the FC", _rc == 2, f"rc={_rc}")
+
 print("RESULT:", "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

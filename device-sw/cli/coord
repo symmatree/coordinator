@@ -67,6 +67,7 @@ Usage: coord <command>
   fc-log list|pull          FC dataflash logs over ttyAMA0 (stack must be stopped)
   fc-params push            Set FC params from a tar of .param files on stdin
                             (stack must be stopped)
+  fc-params set NAME VALUE  Set one FC param, no export (stack must be stopped)
   fc-mission push           Load a .waypoints mission from stdin onto the FC
                             (stack must be stopped)
   fc-reboot                 Reboot the FC (stack must be stopped)

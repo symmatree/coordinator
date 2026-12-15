@@ -25,6 +25,10 @@ The waits that matter, and what each is for:
     flight's starts at power-on
   uptime going backwards before trusting any pod state -- the bus documents are retained,
     so a pod that is down still publishes its last reading
+  the FC's log of the run, collected with the sessions -- its CAM edges are what put the
+    pods on FC time. It opens at the deploy's FC reboot under LOG_DISARMED 1, because the
+    FC discards a log opened under 3 that never sees an arm at its next boot; disarm puts
+    3 back, and the collect's FC reboot, before the pods', closes the run's log
   every campod `ready`, not merely present -- warmup frames are not capture frames. That
     is pod-link's verdict: every sensor the pod detected ready, the camera warm, synced and
     settled, and chrony on the 1 Hz, because a window that opens early spends its head
@@ -79,8 +83,37 @@ REBOOT_ORDER = (*CAMPODS, "coordinator")
 # collect file is on, so the window opens without touching the armed flag or the router,
 # and the FC link runs through it (coordinator#914).
 BENCH_COLLECT_FILE = "/var/lib/coordinator/ipc/bench_collect"
-# The unit that holds the FC's port, stopped by name so `coord fc-reboot` can reach the FC.
+# The unit that holds the FC's port, stopped by name so `coord fc-reboot` and
+# `coord fc-params` can reach the FC.
 FC_TALKER_UNIT = "coordinator-mavlink"
+# LOG_DISARMED for the run's log, and the value the FC flies with (ardupilot/inputs). The FC
+# marks a log for discard when it OPENS it, if LOG_DISARMED is 3 then
+# (AP_Logger_File::start_new_log), and deletes a marked log at the next boot; a bench log
+# never sees an arm. So the run's log opens under 1 and is kept; the value goes back to 3
+# at disarm, before the collect's FC reboot opens the next log.
+LOG_DISARMED_BENCH = 1
+LOG_DISARMED_FLOWN = 3
+
+
+def set_log_disarmed(value: int) -> str:
+    """The command on the coordinator that sets LOG_DISARMED: one PARAM_SET and its answer,
+    no export. Needs the router stopped."""
+    return f"sudo coord fc-params set LOG_DISARMED {value}"
+
+
+def reboot_vehicle(key: str, fc_steps: str, fc_said: str) -> None:
+    """Reboot every node in REBOOT_ORDER, with `fc_steps` run on the coordinator just before
+    its own reboot.
+
+    The FC commands run on the coordinator and its boot starts the router again, so they go
+    between the campods' reboot requests and the coordinator's; nothing else waits on them.
+    """
+    for node in REBOOT_ORDER:
+        if node == "coordinator":
+            ssh_coordinator(key, fc_steps)
+            log(f"FC: {fc_said}")
+        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
+        log(f"{node}: rebooting")
 
 
 def log(msg: str) -> None:
@@ -319,13 +352,11 @@ def stage_deploy(key: str) -> None:
                 log(f"{other} converge {other_name} is {phase} and no longer watched")
             raise
     # The FC reboots with the rest, so its log for this run starts at this boot, as a
-    # flight's does at power-on. The router holds the port, so it stops first; the
-    # coordinator's reboot below, last in REBOOT_ORDER, starts it again.
-    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && sudo coord fc-reboot")
-    log("FC: rebooted")
-    for node in REBOOT_ORDER:
-        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
-        log(f"{node}: rebooting")
+    # flight's does at power-on, and under LOG_DISARMED 1 so it is kept: the value when a
+    # log opens decides whether it is. The router holds the port, so it stops first.
+    reboot_vehicle(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
+                        f"{set_log_disarmed(LOG_DISARMED_BENCH)} && sudo coord fc-reboot",
+                   f"LOG_DISARMED {LOG_DISARMED_BENCH}, rebooted")
     wait_for("a fresh boot on every node",
              lambda: is_fresh(fleet_pods(), before) and fleet_pods(), 900)
     # Radio closed for the window and the collect on every node reached via the coordinator.
@@ -366,14 +397,31 @@ def stage_disarm(key: str) -> None:
     # reporting that a rebooting machine would not answer.
     wait_for("the coordinator to take the disarm",
              lambda: ssh_coordinator(key, f"echo 0 | sudo tee {BENCH_COLLECT_FILE}") or True, 300, 20)
-    log("bench collect off; 20s for the writers to close out")
+    # LOG_DISARMED back to the value the FC flies with, here because this is also the
+    # onExit handler: a cycle that fails anywhere still leaves the FC as it flies. The
+    # router stays stopped until the collect's coordinator reboot.
+    wait_for("the FC to take LOG_DISARMED back",
+             lambda: ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
+                                          f"{set_log_disarmed(LOG_DISARMED_FLOWN)}") or True, 300, 20)
+    log(f"bench collect off, FC LOG_DISARMED {LOG_DISARMED_FLOWN}; 20s for the writers to close out")
     time.sleep(20)
 
 
-def stage_collect(flight: str) -> None:
+def pick_fc_log(logs: list) -> "dict | None":
+    """The run's FC log: the newest but one. The newest is the boot the collect's FC
+    reboot started."""
+    ordered = sorted(logs, key=lambda entry: entry["id"])
+    return ordered[-2] if len(ordered) >= 2 else None
+
+
+def stage_collect(flight: str, key: str) -> None:
     before = oldest_boot()
-    for node in REBOOT_ORDER:
-        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
+    # The FC's reboot closes the run's log at the end of the window, as a flight's
+    # power-off does, so the log does not run on through the reboots and waits. The log
+    # the FC opens next is under LOG_DISARMED 3 again and goes at its next boot. The
+    # router is stopped from the disarm stage.
+    reboot_vehicle(key, f"sudo systemctl stop {FC_TALKER_UNIT} && sudo coord fc-reboot",
+                   "rebooted, closing the run's log")
     log("every node rebooting -- this is what makes the data durable, since the router's "
         "own disarm sync() cannot run with the router stopped")
     wait_for("a fresh boot on every node",
@@ -391,6 +439,14 @@ def stage_collect(flight: str) -> None:
         targets.append({"node": node, "kind": "session", "id": best["session"]})
     if not targets:
         raise SystemExit("[bench] no node had a closed session to collect")
+    # The run's FC log, closed by the FC reboot above and kept because it opened under
+    # LOG_DISARMED 1. Pulled in the same workflow as the sessions.
+    fc_log = pick_fc_log(api("/nodes/coordinator/fc-logs", timeout=300).get("logs", []))
+    if fc_log is None:
+        log("FC: no log to collect")
+    else:
+        log(f"FC: log {fc_log['id']}, {fc_log.get('bytes')} bytes")
+        targets.append({"node": "coordinator", "kind": "fc-log", "id": fc_log["id"]})
 
     # ONE WORKFLOW, A STEP PER NODE. The transfers are this stage's long pole and they used
     # to run one after the other because the service moved the bytes itself -- 336 and 361 MB
@@ -433,7 +489,7 @@ def main() -> int:
     elif args.stage == "collect":
         if not args.flight:
             ap.error("collect needs --flight")
-        stage_collect(args.flight)
+        stage_collect(args.flight, args.ssh_key)
     return 0
 
 
