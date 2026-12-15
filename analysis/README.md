@@ -55,13 +55,13 @@ blob hash, so provenance follows the file, not the directory.
 
 | notebook | per | reads | writes |
 |---|---|---|---|
-| `time-sync.ipynb` | the flight, first | every `.bin`, every `captures/<node>/<session>/`, `ground/` | `derived/time-sync.{ipynb,pdf,json}`, `derived/time-sync-fc-map.csv`, figures |
-| `flight-analysis.ipynb` | each `.bin`, after time-sync | the `.bin`, the paired coordinator session's `vehicle.tlog`, `ground/*.tlog*`, `derived/time-sync.json` | `flight-analysis-<stem>.{ipynb,pdf,json}`, `manifest.json`, `flight-analysis-<stem>.polisher.json` at the flight root; the `.json` carries the sortie times the per-pod notebooks read |
-| `link-map.ipynb` | each `.bin` | the `.bin`, `captures/coordinator/*/collectd/`, `ground/backpack-metrics-*.json` | `derived/link-map-<log>.{ipynb,pdf,html,png,json}` |
-| `power-sensors.ipynb` | each `.bin` | the `.bin`, its `flight-analysis-<stem>.json` | `derived/power-sensors-<log>.{ipynb,pdf,json}`, figures |
-| `vehicle-health.ipynb` | the flight | every `.bin`, every `captures/<node>/<session>/` | `derived/vehicle-health.{ipynb,pdf,json}`, figures |
-| `vibration-spectrogram.ipynb` | each campod session with `accel-*.jsonl` | `captures/<pod>/<session>/`, the `.bin`, its `flight-analysis-<stem>.json` | `derived/vibration-spectrogram-<pod>.{ipynb,pdf,json,png}` |
-| `image-sharpness-vs-motion.ipynb` | each campod session with stills | `captures/<pod>/<session>/`, the `.bin`, its `flight-analysis-<stem>.json` | `derived/image-sharpness-vs-motion-<pod>.{ipynb,pdf,json,png}` |
+| `time-sync.ipynb` | the flight, first | every `.bin`, every `captures/<node>/<session>/`, `ground/` | `derived/time-sync.{ipynb,json}`, `derived/time-sync-fc-map.csv`, figures |
+| `flight-analysis.ipynb` | each `.bin`, after time-sync | the `.bin`, the paired coordinator session's `vehicle.tlog`, `ground/*.tlog*`, `derived/time-sync.json` | `flight-analysis-<stem>.{ipynb,json}`, `manifest.json`, `flight-analysis-<stem>.polisher.json` at the flight root; the `.json` carries the sortie times the per-pod notebooks read |
+| `link-map.ipynb` | each `.bin` | the `.bin`, `captures/coordinator/*/collectd/`, `ground/backpack-metrics-*.json` | `derived/link-map-<log>.{ipynb,html,png,json}` |
+| `power-sensors.ipynb` | each `.bin` | the `.bin`, its `flight-analysis-<stem>.json` | `derived/power-sensors-<log>.{ipynb,json}`, figures |
+| `vehicle-health.ipynb` | the flight | every `.bin`, every `captures/<node>/<session>/` | `derived/vehicle-health.{ipynb,json}`, figures |
+| `vibration-spectrogram.ipynb` | each campod session with `accel-*.jsonl` | `captures/<pod>/<session>/`, the `.bin`, its `flight-analysis-<stem>.json` | `derived/vibration-spectrogram-<pod>.{ipynb,json,png}` |
+| `image-sharpness-vs-motion.ipynb` | each campod session with stills | `captures/<pod>/<session>/`, the `.bin`, its `flight-analysis-<stem>.json` | `derived/image-sharpness-vs-motion-<pod>.{ipynb,json,png}` |
 
 The pods' sessions arrive as `<node>_<session>.tar.zst` at the flight root (indexed by
 `collected/<node>_<session>.json`); the runner extracts each into `captures/` -- the tar
@@ -92,7 +92,7 @@ You *can* run the notebook by hand (any venv with papermill):
 `papermill analysis/flight-analysis.ipynb <out>.ipynb -p input_file <bin> -p debug false`.
 But note it is **not** equivalent to the runner: it does **not** write `polisher.json`, and if you name
 outputs differently (`flight-analysis.html` / the notebook's own `manifest.json`) they will sit *next to*
-the runner's `flight-analysis-<stem>.{ipynb,pdf}` rather than replace them. Run the flight through the
+the runner's `flight-analysis-<stem>.ipynb` rather than replace them. Run the flight through the
 workflow (above) so provenance and naming stay consistent.
 
 ## Repo split (who owns what)
@@ -102,7 +102,7 @@ workflow (above) so provenance and naming stay consistent.
 | **`coordinator`** `analysis/flight-analysis.ipynb` (here) | the per-flight FC-log analysis notebook (source of truth) |
 | **`coordinator`** `analysis/runner.py` (here) | the runner: the per-flight set, its ordering, inputs, provenance and freshness |
 | **`tiles`** `tanka/environments/flight-analysis/` | the nightly CronJob that runs it (schedule, NFS PV, placement) |
-| **`tiles`** `containers/datascience-notebook-ssh/` | the runner image (papermill, playwright/Chromium, LaTeX) |
+| **`tiles`** `containers/datascience-notebook-ssh/` | the runner image (papermill and the analysis libraries) |
 | **`coordinator`** `analysis/` (here) | `parse_log()` helper + VIO-specific analysis (`vio-input-alignment.ipynb`) |
 
 Rendered outputs are **derived data on the NAS**, not source-controlled (see

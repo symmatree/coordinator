@@ -12,17 +12,17 @@ Per flight directory, in order:
   1. extract every <node>_<session>.tar.zst at the flight root into captures/ -- the tar paths
      are <node>/<session>/..., so the result is the canonical captures/<node>/<session>/ tree;
      a .bundle-sha256 marker in the session dir makes it idempotent;
-  2. analysis/time-sync.ipynb once -> derived/time-sync.{ipynb,pdf,json};
+  2. analysis/time-sync.ipynb once -> derived/time-sync.{ipynb,json};
   3. per .bin at the flight's root or under its fc/, the FC-log notebook
-     (analysis/flight-analysis.ipynb), rendered .ipynb and PDF next to the log with its own
+     (analysis/flight-analysis.ipynb), the executed .ipynb next to the log with its own
      flight-analysis-<log>.polisher.json; its inputs are the .bin, the vehicle.tlog of the
      coordinator session time-sync.json pairs with it, and the ground tlogs;
-  4. analysis/vehicle-health.ipynb once -> derived/vehicle-health.{ipynb,pdf,json};
-  5. per .bin, analysis/link-map.ipynb -> derived/link-map-<log>.{ipynb,pdf,html,png,json}, and
-     analysis/power-sensors.ipynb -> derived/power-sensors-<log>.{ipynb,pdf,json};
+  4. analysis/vehicle-health.ipynb once -> derived/vehicle-health.{ipynb,json};
+  5. per .bin, analysis/link-map.ipynb -> derived/link-map-<log>.{ipynb,html,png,json}, and
+     analysis/power-sensors.ipynb -> derived/power-sensors-<log>.{ipynb,json};
   6. per campod session, analysis/vibration-spectrogram.ipynb (when the session has
      accel-*.jsonl) and analysis/image-sharpness-vs-motion.ipynb (when it has stills), on the
-     .bin that time-sync.json names for that session -> derived/<notebook>-<pod>.{ipynb,pdf};
+     .bin that time-sync.json names for that session -> derived/<notebook>-<pod>.ipynb;
   each derived product with its own entry in derived/polisher.json; every product is skipped
   when its notebook blob and every input sha already match.
 
@@ -135,22 +135,15 @@ def is_dataflash(path: Path) -> bool:
 # A notebook that never returns must not hold the nightly (coordinator#193). Expiry raises
 # TimeoutExpired, which the per-item handler counts as that item's failure and moves on.
 PAPERMILL_TIMEOUT_S = int(os.environ.get("PAPERMILL_TIMEOUT_S", "3600"))
-NBCONVERT_TIMEOUT_S = int(os.environ.get("NBCONVERT_TIMEOUT_S", "900"))
 
 
-def run_notebook(notebook_path: Path, out_ipynb: Path, params: dict) -> Path:
-    """papermill then nbconvert; cwd is the repo so a notebook finds analysis/ modules."""
+def run_notebook(notebook_path: Path, out_ipynb: Path, params: dict) -> None:
+    """papermill; cwd is the repo so a notebook finds analysis/ modules. The executed notebook,
+    with its outputs, is the product; nothing renders it to PDF."""
     cmd = ["python", "-m", "papermill", str(notebook_path), str(out_ipynb), "--no-progress-bar"]
     for k, v in params.items():
         cmd += ["-p", k, str(v)]
     subprocess.run(cmd, check=True, cwd=NOTEBOOK_DIR, timeout=PAPERMILL_TIMEOUT_S)
-    out_pdf = out_ipynb.with_suffix(".pdf")
-    subprocess.run(
-        ["jupyter", "nbconvert", "--to", "webpdf", "--no-input",
-         "--output", str(out_pdf.with_suffix("")), str(out_ipynb)],
-        check=True, cwd=NOTEBOOK_DIR, timeout=NBCONVERT_TIMEOUT_S,
-    )
-    return out_pdf
 
 
 def provenance(nb_rel: str, nb_sha: str, objects: list, results: list, start: str) -> dict:
@@ -182,10 +175,10 @@ def process(bin_path: Path, objects: list, flight: Path, notebook_sha: str) -> N
 
     print(f"  run: {bin_path.name}", flush=True)
     start = datetime.now(timezone.utc).isoformat()
-    out_pdf = run_notebook(NOTEBOOK_DIR / NOTEBOOK_REL, out_ipynb, {"input_file": str(bin_path), "flight_dir": str(flight)})
+    run_notebook(NOTEBOOK_DIR / NOTEBOOK_REL, out_ipynb, {"input_file": str(bin_path), "flight_dir": str(flight)})
     sidecar.write_text(json.dumps(provenance(NOTEBOOK_REL, notebook_sha, objects,
-                                             [out_ipynb, out_pdf, fa_json(bin_path)], start), indent=2) + "\n")
-    print(f"  done: {out_pdf.name}", flush=True)
+                                             [out_ipynb, fa_json(bin_path)], start), indent=2) + "\n")
+    print(f"  done: {out_ipynb.name}", flush=True)
 
 
 # --- the per-flight set -------------------------------------------------------------------
@@ -319,9 +312,9 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
         start = datetime.now(timezone.utc).isoformat()
         out = derived / "time-sync.ipynb"
         try:
-            pdf = run_notebook(NOTEBOOK_DIR / TIME_SYNC_NB, out, {"flight_dir": str(flight)})
+            run_notebook(NOTEBOOK_DIR / TIME_SYNC_NB, out, {"flight_dir": str(flight)})
             prov[key] = provenance(TIME_SYNC_NB, nb_shas[TIME_SYNC_NB], objs,
-                                   [out, pdf, derived / "time-sync.json", derived / FC_MAP], start)
+                                   [out, derived / "time-sync.json", derived / FC_MAP], start)
             save()
         except Exception as exc:
             print(f"  ERROR {key}: {exc}", file=sys.stderr, flush=True)
@@ -350,9 +343,9 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
         print(f"  run: {key}", flush=True)
         start = datetime.now(timezone.utc).isoformat()
         out = derived / "vehicle-health.ipynb"
-        pdf = run_notebook(NOTEBOOK_DIR / VEHICLE_HEALTH_NB, out, {"flight_dir": str(flight)})
+        run_notebook(NOTEBOOK_DIR / VEHICLE_HEALTH_NB, out, {"flight_dir": str(flight)})
         prov[key] = provenance(VEHICLE_HEALTH_NB, nb_shas[VEHICLE_HEALTH_NB], objs,
-                               [out, pdf, derived / "vehicle-health.json"], start)
+                               [out, derived / "vehicle-health.json"], start)
         save()
 
     # link-map, per .bin: the log, the coordinator's sessions (collectd wlan0) and the ground
@@ -370,9 +363,9 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
         print(f"  run: {key}", flush=True)
         start = datetime.now(timezone.utc).isoformat()
         out = derived / f"{key}.ipynb"
-        pdf = run_notebook(NOTEBOOK_DIR / LINK_MAP_NB, out, {"input_file": str(b), "flight_dir": str(flight)})
+        run_notebook(NOTEBOOK_DIR / LINK_MAP_NB, out, {"input_file": str(b), "flight_dir": str(flight)})
         prov[key] = provenance(LINK_MAP_NB, nb_shas[LINK_MAP_NB], lobjs,
-                               [out, pdf] + [derived / f"{key}{s}" for s in (".html", ".png", ".json")], start)
+                               [out] + [derived / f"{key}{s}" for s in (".html", ".png", ".json")], start)
         save()
 
     # power-sensors, per .bin: the log, and flight-analysis's JSON for the span it analyses
@@ -390,12 +383,12 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
         start = datetime.now(timezone.utc).isoformat()
         out = derived / f"{key}.ipynb"
         try:
-            pdf = run_notebook(NOTEBOOK_DIR / POWER_SENSORS_NB, out, {"input_file": str(b), "flight_dir": str(flight)})
+            run_notebook(NOTEBOOK_DIR / POWER_SENSORS_NB, out, {"input_file": str(b), "flight_dir": str(flight)})
         except Exception as exc:
             print(f"  ERROR {key}: {exc}", file=sys.stderr, flush=True)
             failed.append(key)
             continue
-        prov[key] = provenance(POWER_SENSORS_NB, nb_shas[POWER_SENSORS_NB], pobjs, [out, pdf, derived / f"{key}.json"], start)
+        prov[key] = provenance(POWER_SENSORS_NB, nb_shas[POWER_SENSORS_NB], pobjs, [out, derived / f"{key}.json"], start)
         save()
 
     # per campod session, on the .bin time-sync paired it with
@@ -451,12 +444,12 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
             else:
                 params["fc_bin"] = str(fc_bin)
             try:
-                pdf = run_notebook(NOTEBOOK_DIR / nb_rel, out, params)
+                run_notebook(NOTEBOOK_DIR / nb_rel, out, params)
             except Exception as exc:
                 print(f"  ERROR {key}: {exc}", file=sys.stderr, flush=True)
                 failed.append(key)
                 continue
-            prov[key] = provenance(nb_rel, nb_shas[nb_rel], objs, [out, pdf], start)
+            prov[key] = provenance(nb_rel, nb_shas[nb_rel], objs, [out], start)
             save()
     if failed:
         raise RuntimeError(f"{len(failed)} notebook(s) failed: {', '.join(failed)}")

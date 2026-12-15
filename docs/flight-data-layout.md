@@ -56,7 +56,7 @@ out of that space.**
                                     #   whether the source was deleted. fc-log-<id> is a session here.
   NOTES.md                          # optional human narrative for this flight
                                     #   (PUT /flights/<flight>/notes)
-  flight-analysis-<logstem>.ipynb   # per .bin, with .pdf and .polisher.json (its provenance)
+  flight-analysis-<logstem>.ipynb   # per .bin, with .json (its stats) and .polisher.json (its provenance)
   manifest.json                     # written by the flight-analysis notebook: input, parameters,
                                     #   key flight facts
 
