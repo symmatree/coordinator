@@ -557,8 +557,11 @@ streams here are in:
 - **FC heights are the receiver's mean-sea-level height, not ellipsoidal.** With
   `GPS_DRV_OPTIONS` bit 4 clear (ours is 0), ArduPilot's u-blox driver stores `h_msl`, the
   receiver's internal geoid model (`AP_GPS_UBLOX.cpp`, `set_alt_amsl_cm`), and the EKF origin
-  and `POS.Alt` take their height from it. That model is not a datum: at the site it is 0.83 m
-  away from GEOID18 (facts `geospatial/locations/base_station.md`). Converting an FC height to
+  and `POS.Alt` take their height from it. That model is not a datum: at the attic base, the
+  receiver's `hMSL - height` is 34.314-34.315 m (all 82,305 NAV-PVT epochs of the 2026-08-13 log),
+  while OPUS puts NAVD88 35.144 m above the ITRF2020 ellipsoidal height, so the receiver's
+  sea-level height is 0.830 m below NAVD88 there (facts `geospatial/locations/base_station.md`,
+  and the OPUS report beside the log). Converting an FC height to
   ellipsoidal means adding back the receiver's undulation, `h_msl - h_ellipsoid`.
 - **`mapping/flight_priors.py`'s `geo.txt` and `priors.json` carry those FC positions and
   heights**, so an ODM reconstruction from them is in a topocentric frame around a reference
