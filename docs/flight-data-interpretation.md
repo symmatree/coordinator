@@ -541,6 +541,32 @@ The rangefinder and baro and GPS measure different things wherever the ground is
 the takeoff point: on 2026-12-05 the landing spot was a few metres higher, so the rangefinder
 read 0 at landing while baro and GPS read about +2 m.
 
+## Positions: which frame and which height
+
+Site geometry -- flight paths, point clouds, occupancy grids, survey points -- is held in one
+frame: NATRF2022 as realized by the RTK base, ellipsoidal heights, and an east-north-up working
+frame at the base. The rules and the conversions are in the facts repo,
+`geospatial/frames-and-datums.md`; file formats are in
+[flight-data-layout.md](flight-data-layout.md#frames-and-formats-for-derived-geometry). What the
+streams here are in:
+
+- **FC positions (`GPS`, `POS`, the EKF) are latitude and longitude in the frame of the RTK
+  base's coordinates** while the receiver is in RTK fixed, since an RTK position is the base's
+  coordinates plus a measured baseline; standalone and float fixes are in the receiver's own
+  realization.
+- **FC heights are the receiver's mean-sea-level height, not ellipsoidal.** With
+  `GPS_DRV_OPTIONS` bit 4 clear (ours is 0), ArduPilot's u-blox driver stores `h_msl`, the
+  receiver's internal geoid model (`AP_GPS_UBLOX.cpp`, `set_alt_amsl_cm`), and the EKF origin
+  and `POS.Alt` take their height from it. That model is not a datum: at the attic base, the
+  receiver's `hMSL - height` is 34.314-34.315 m (all 82,305 NAV-PVT epochs of the 2026-08-13 log),
+  while OPUS puts NAVD88 35.144 m above the ITRF2020 ellipsoidal height, so the receiver's
+  sea-level height is 0.830 m below NAVD88 there (facts `geospatial/locations/base_station.md`,
+  and the OPUS report beside the log). Converting an FC height to
+  ellipsoidal means adding back the receiver's undulation, `h_msl - h_ellipsoid`.
+- **`mapping/flight_priors.py`'s `geo.txt` and `priors.json` carry those FC positions and
+  heights**, so an ODM reconstruction from them is in a topocentric frame around a reference
+  point (`opensfm/reference_lla.json`) whose height is the receiver's sea-level height.
+
 ## What each stream is good for
 
 | stream | good for | not good for |
