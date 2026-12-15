@@ -137,27 +137,42 @@ def test_lens_calibration_leaves_its_input_alone() -> None:
     assert p.dropped == dropped
 
 
-def test_flight_prior_interpolates_between_edges_and_turns_the_lever() -> None:
-    """Between two CAM edges a still's prior is the FC position interpolated by the fraction of the
-    second it falls at, plus the camera's offset turned by the attitude: yawed 90 deg, an offset
-    1 m forward is 1 m east. Across a missed edge there is no prior."""
+def test_flight_prior_turns_the_lever_by_the_attitude() -> None:
+    """A still's prior is the FC position plus the camera's offset turned by the attitude: yawed
+    90 deg, an offset 1 m forward is 1 m east."""
     import pandas as pd
 
-    from mapping.flight_priors import CamTrack, camera_position
+    from mapping.flight_priors import FcTrack, camera_position
 
     lat0 = 40.5
-    m_per_deg_lat = 111_000.0
-    cam = pd.DataFrame({"TimeUS": [10e6, 11e6, 12e6, 15e6], "Lat": [lat0, lat0 + 1 / m_per_deg_lat, lat0 + 2 / m_per_deg_lat, lat0 + 3 / m_per_deg_lat],
-                        "Lng": [-80.0] * 4, "Alt": [300.0, 302.0, 304.0, 306.0], "R": [0.0] * 4, "P": [0.0] * 4, "Y": [90.0] * 4})
-    track = CamTrack(cam)
-    lla, attitude, w = track.pose(10.25)
-    assert abs(w - 0.25) < 1e-9 and abs(lla[2] - 300.5) < 1e-9
+    t = np.arange(0, 2.0001, 0.04)
+    pos = pd.DataFrame({"TimeUS": t * 1e6, "Lat": lat0 + 0 * t, "Lng": -80.0 + 0 * t, "Alt": 300 + 2 * t})
+    xk = pd.DataFrame({"TimeUS": t * 1e6, "C": 0, "Roll": 0 * t, "Pitch": 0 * t, "Yaw": 90 + 0 * t})
+    lla, attitude = FcTrack(pos, xk).pose(0.25)
+    assert abs(lla[2] - 300.5) < 1e-9
     (lat, lon, alt), lever = camera_position(lla, attitude, np.array([1.0, 0.0, 0.0]))
     assert np.allclose(lever, [0.0, 1.0, 0.0], atol=1e-9)  # NED: east
     assert abs((lon - lla[1]) * 111_320 * np.cos(np.radians(lat0)) - 1.0) < 0.01
     assert abs(lat - lla[0]) < 1e-9 and abs(alt - lla[2]) < 1e-9
-    assert track.pose(13.0) is None  # 12 -> 15 s is a missed edge
-    assert track.pose(9.0) is None and track.pose(16.0) is None
+
+
+def test_flight_prior_pose_comes_from_pos_and_xkf1() -> None:
+    """The prior's pose is POS's position and XKF1's attitude at the still's time, interpolated
+    between their own samples; no sample within 0.2 s on either side gives no pose."""
+    import pandas as pd
+
+    from mapping.flight_priors import FcTrack
+
+    t = np.arange(0, 2.0001, 0.04)
+    pos = pd.DataFrame({"TimeUS": t * 1e6, "Lat": 40.5 + t * 1e-5, "Lng": -80.0 + 0 * t, "Alt": 300 + t})
+    xk = pd.DataFrame({"TimeUS": t * 1e6, "C": 0, "Roll": 0 * t, "Pitch": 0 * t, "Yaw": 10 * t})
+    fc = FcTrack(pos, xk)
+    lla, att = fc.pose(1.01)
+    assert abs(lla[0] - (40.5 + 1.01e-5)) < 1e-12 and abs(lla[2] - 301.01) < 1e-9
+    assert abs(att.as_euler("ZYX", degrees=True)[0] - 10.1) < 1e-6
+    assert fc.pose(2.5) is None
+    gap = pos[(pos.TimeUS < 0.9e6) | (pos.TimeUS > 1.3e6)]
+    assert FcTrack(gap, xk).pose(1.1) is None
 
 
 def test_mount_angles_invert_mount_rotation() -> None:
@@ -284,6 +299,35 @@ def test_analytic_jacobians_match_finite_differences() -> None:
     L, sig = truth["layout"], rc.Sigmas()
     x = truth["x"] + np.random.default_rng(1).normal(0, 1e-3, L.size)
     check(rc._jacobian(x, q, L, sig), lambda v: rc._residuals(v, q, L, sig), x, rc._sparsity(q, L))
+
+
+def test_still_xmp_lands_where_odm_reads_it() -> None:
+    """The speed attributes go in as XMP after the Exif segment, the JPEG still decodes with its Exif,
+    and the attributes read back as ODM reads them (an rdf:Description's @prefix:Name)."""
+    import io
+    import re
+
+    from PIL import Image
+
+    from mapping.write_still_xmp import with_xmp
+
+    buf = io.BytesIO()
+    exif = Image.Exif(); exif[271] = "Arducam"; exif[272] = "campod-ne"
+    Image.new("RGB", (64, 32), (90, 120, 60)).save(buf, "JPEG", exif=exif.tobytes())
+    attrs = {"drone-dji:FlightXSpeed": -2.73, "drone-dji:FlightYSpeed": -1.139, "drone-dji:FlightZSpeed": -0.018}
+    out = with_xmp(buf.getvalue(), attrs)
+    im = Image.open(io.BytesIO(out)); im.load()
+    assert im.size == (64, 32) and im.getexif()[272] == "campod-ne"
+    assert out.find(b"Exif") < out.find(b"<x:xmpmeta")
+    xmp = out[out.find(b"<x:xmpmeta"):out.find(b"</x:xmpmeta") + 12].decode()
+    got = dict(re.findall(r'(drone-dji:\w+)="([^"]+)"', xmp))
+    assert {k: float(v) for k, v in got.items()} == attrs, got
+    try:
+        with_xmp(out, attrs)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("a second XMP segment was written")
 
 
 def main() -> None:
