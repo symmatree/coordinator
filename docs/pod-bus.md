@@ -148,7 +148,7 @@ Desired-state payloads are **bare words, not JSON**. One enum value does not nee
 wrapper, and `mosquitto_sub -t 'rekon/#' -v` at a bench stays readable.
 
 **Capture intent is the exception and takes either form.** Our publisher emits
-`{"capture":true,"reason":"armed"}`; a hand publish of `true` works too, and so does any
+`{"capture":true,"reason":"fc_collect"}`, the reason naming the collect file that is on; a hand publish of `true` works too, and so does any
 JSON carrying a boolean `capture` whatever its whitespace or key order. It is parsed, not
 pattern-matched.
 
@@ -316,7 +316,7 @@ That stops the router alone. A quiesce of the coordinator stops both of its coll
 collection units nor the stack target, so a quiesce, `coord stop` and a converge leave the bus
 up.
 
-Its `capture` field reports the arm file it publishes from, which is what this box
+Its `capture` field reports the collect files it publishes from, which is what this box
 knows about capture. Its `camera` section is oak-capture's status document
 (`/var/lib/coordinator/ipc/oak_capture_status`), absent while oak-capture is not running. It
 has no `accel` section.
@@ -387,7 +387,7 @@ evidenced than the ssh one.
 
   Nothing is lost, because **nothing on this bus is a source of truth.** Every desire is
   either re-derived or already held by whatever owns the real state: capture intent comes
-  back from the router's arm file on the publisher's next connect, the radio state is
+  back from the collect files on the publisher's next connect, the radio state is
   persisted by NetworkManager itself, and a stopped container or stack stays stopped
   because the only thing that starts either is a boot. So losing the retained set reverts
   nothing -- it just means nobody is currently asserting anything, which is the correct
@@ -419,7 +419,7 @@ mosquitto_pub -t rekon/pod/campod-sw/desired/stack -r -n
 
 `containers/pod-link/link_test.go` runs a real `mochi-mqtt` in-process -- the same
 implementation the coordinator deploys, imported as a library -- and drives the whole
-path: arm file, publisher, broker, subscriber, capture flag. It covers retained
+path: collect file, publisher, broker, subscriber, capture flag. It covers retained
 delivery to a late subscriber and per-device addressing, both of which are broker
 behaviour and could not be asserted against a mock.
 

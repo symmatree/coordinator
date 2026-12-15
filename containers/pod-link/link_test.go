@@ -79,22 +79,22 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-// The whole path: the router's arm file -> publisher -> broker -> subscriber ->
-// the capture flag capture.py reads. This is arm to capture, and it is the only
+// The whole path: the router's collect file -> publisher -> broker -> subscriber ->
+// the capture flag capture.py reads. This is collect to capture, and it is the only
 // reason either role exists.
-func TestArmFileReachesTheCaptureFlagThroughTheBroker(t *testing.T) {
+func TestCollectFileReachesTheCaptureFlagThroughTheBroker(t *testing.T) {
 	url := broker(t)
 	dir := t.TempDir()
-	armFile := filepath.Join(dir, "fc_armed")
+	collectFile := filepath.Join(dir, "fc_collect")
 	flagFile := filepath.Join(dir, "campod_capture")
 
-	if err := os.WriteFile(armFile, []byte("0\n"), 0o644); err != nil {
+	if err := os.WriteFile(collectFile, []byte("0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	pubStop, subStop := make(chan struct{}), make(chan struct{})
 	pub := config{role: "publisher", broker: url, node: "coordinator",
-		armFile: armFile, dataDir: dir,
+		collectFiles: []string{collectFile}, dataDir: dir,
 		period: 50 * time.Millisecond, statusPeriod: 50 * time.Millisecond}
 	sub := config{role: "subscriber", broker: url, node: "campod-sw",
 		flagFile: flagFile, dataDir: dir,
@@ -114,24 +114,24 @@ func TestArmFileReachesTheCaptureFlagThroughTheBroker(t *testing.T) {
 	}()
 	t.Cleanup(func() { close(pubStop); close(subStop) })
 
-	eventually(t, "disarmed intent to reach the flag", func() bool {
+	eventually(t, "the not-collecting intent to reach the flag", func() bool {
 		_, err := os.Stat(flagFile)
 		return err == nil && !readFlagFile(flagFile)
 	})
 
-	// Arm. The publisher polls the file; the subscriber writes the flag in its
-	// handler rather than on its own tick, because this latency is in the
-	// arm-to-takeoff window.
-	if err := os.WriteFile(armFile, []byte("1\n"), 0o644); err != nil {
+	// Collect. The publisher polls the file; the subscriber writes the flag in its
+	// handler rather than on its own tick, because this latency is the start of a
+	// survey leg.
+	if err := os.WriteFile(collectFile, []byte("1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "armed intent to open the gate", func() bool { return readFlagFile(flagFile) })
+	eventually(t, "collect intent to open the gate", func() bool { return readFlagFile(flagFile) })
 
-	// Disarm closes it again, which is what keeps a bench pod from filling a card.
-	if err := os.WriteFile(armFile, []byte("0\n"), 0o644); err != nil {
+	// Clearing it closes the gate again, which is what keeps a bench pod from filling a card.
+	if err := os.WriteFile(collectFile, []byte("0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "disarm to close the gate", func() bool { return !readFlagFile(flagFile) })
+	eventually(t, "clearing collect to close the gate", func() bool { return !readFlagFile(flagFile) })
 }
 
 // A pod that connects after the vehicle armed must not sit idle until the next
@@ -140,9 +140,9 @@ func TestArmFileReachesTheCaptureFlagThroughTheBroker(t *testing.T) {
 func TestALateSubscriberGetsTheCurrentIntent(t *testing.T) {
 	url := broker(t)
 	dir := t.TempDir()
-	armFile := filepath.Join(dir, "fc_armed")
+	collectFile := filepath.Join(dir, "fc_collect")
 	flagFile := filepath.Join(dir, "campod_capture")
-	if err := os.WriteFile(armFile, []byte("1\n"), 0o644); err != nil {
+	if err := os.WriteFile(collectFile, []byte("1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	withProc(t, fakeProc(t, map[int]string{2: "sshd"}))
@@ -150,7 +150,7 @@ func TestALateSubscriberGetsTheCurrentIntent(t *testing.T) {
 	pubStop := make(chan struct{})
 	go func() {
 		_ = run(config{role: "publisher", broker: url, node: "coordinator",
-			armFile: armFile, dataDir: dir,
+			collectFiles: []string{collectFile}, dataDir: dir,
 			period: 50 * time.Millisecond, statusPeriod: 50 * time.Millisecond}, pubStop)
 	}()
 	t.Cleanup(func() { close(pubStop) })

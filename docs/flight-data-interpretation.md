@@ -154,10 +154,10 @@ The exchanges, which also cover a log without `CAM` rows:
   realtime and monotonic. Works whether or not VIO is running. Written from 2026-09-05 on, so flights
   before that do not have it.
 
-**A bench cycle has no exchanges inside its measured window.** `harness/bench_cycle.py` stops
-`coordinator-mavlink` at the arm stage so it can write the arm file itself, so `timesync.jsonl`,
-`fc_time.jsonl`, `vehicle.tlog` and the chip writes all end at arm, while the FC's `CAM` edges,
-captured in hardware, go on. The FC is never armed on the bench, and a log that never sees an arm
+**A bench cycle keeps the FC link through its measured window** (coordinator#970). It opens the
+window with the bench's own collect file, so `timesync.jsonl`, `fc_time.jsonl` and `vehicle.tlog`
+run through it; coord-rtc holds the chip while either collect file is on. Bench cycles before
+this change stopped `coordinator-mavlink` at the arm stage, so their exchanges end at arm. The FC is never armed on the bench, and a log that never sees an arm
 is deleted at the next boot ("Log naming", below), so a bench run's `CAM` rows exist only if the
 FC's log is pulled before it next boots.
 

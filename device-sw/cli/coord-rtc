@@ -105,6 +105,12 @@ FC_MAX_AGE_S = 300.0
 # write resets the countdown chain, which re-phases the 1 Hz and makes one second the
 # wrong length, and that is what the cameras are aligning against.
 ARM_FILE = os.environ.get("COORD_RTC_ARM_FILE", "/var/lib/coordinator/ipc/fc_armed")
+# The collect files pod-link captures from (coordinator#970): the router's, from the
+# mission's markers, and the bench's. The pods capture while either is on, armed or not,
+# so the chip is held then too.
+COLLECT_FILES = os.environ.get(
+    "COORD_RTC_COLLECT_FILES",
+    "/var/lib/coordinator/ipc/fc_collect,/var/lib/coordinator/ipc/bench_collect").split(",")
 # Where the feed publishes what it last read off the chip, for pod-link to put on the
 # coordinator's bus status as `rtc` (docs/pod-bus.md). Rewritten every pass, edge or not,
 # so it is current while the 1 Hz is missing -- which is when it is wanted. pod-link adds
@@ -447,6 +453,22 @@ def armed(path: str = ARM_FILE) -> bool:
         return True
 
 
+def collecting(paths=COLLECT_FILES) -> bool:
+    """Whether any collect file is on. A missing file is off.
+
+    Unlike the arm flag, missing cannot count as on: the bench's file exists only while
+    a bench cycle has written it, so the chip would never be set.
+    """
+    for path in paths:
+        try:
+            with open(path) as f:
+                if f.readline().strip() == "1":
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 def should_set_chip(no_epoch: bool, chip_error: float | None, is_armed: bool,
                     fc_uptime_s: float = 0.0) -> bool:
     """Whether to write the chip's time registers this round.
@@ -642,7 +664,7 @@ def cmd_feed(rtc: Ds3234) -> int:
         real_now, raw = time.time(), raw_now()
         chip_error = (None if offset is None
                       else chip_error_s(chip_s, at, real_now, raw, offset))
-        if should_set_chip(no_epoch, chip_error, armed(), fc_uptime):
+        if should_set_chip(no_epoch, chip_error, armed() or collecting(), fc_uptime):
             target, err, sr = set_chip(rtc, offset, clock=raw_now)
             stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(target))
             # The record of every correction: analysis/time-sync.ipynb reads these lines

@@ -33,16 +33,17 @@ The waits that matter, and what each is for:
   radio closed after the reboot on every node the roster reaches via the coordinator, and
     confirmed closed before the ready wait -- the window and the collect then run with
     that pod's WiFi off; its next converge opens it again
-  only the FC talker stopped to arm -- it owns the arm file, so it has to stop or it
-    overwrites what we write, but oak-capture reads that same file and has to keep running
-    or the coordinator's session has nothing in it
+  the window opened by the bench's own collect file, with nothing stopped -- the router
+    keeps the FC link and its own files, so the window's tlog, timesync and fc_time are
+    recorded (coordinator#914, #970). oak-capture still follows the arm file, so an OAK
+    would not capture on the bench
   nothing touched during the window -- every command on a 417 MiB board evicts the
     camera's working set, and timing is what is under test
 
 Environment, all of which the fleet-control pod already has:
   FLEET_URL             the API (default below)
-  FLEET_SSH_KEY         private key that reaches pi@coordinator -- the arm stage only,
-                        because the arm file has no API verb
+  FLEET_SSH_KEY         private key that reaches pi@coordinator -- the arm and disarm
+                        stages only, because the bench's collect file has no API verb
   FLEET_SSH_USER        login account on the device (default pi)
 """
 from __future__ import annotations
@@ -73,11 +74,10 @@ READY_NODES = CAMPODS
 # and the ssh fallback (its hop), so a pod asked after it is gone cannot be reached
 # (bench-20261206-four-pods: campod-nw's reboot 502'd with the coordinator's ssh refused).
 REBOOT_ORDER = (*CAMPODS, "coordinator")
-ARM_FILE = "/var/lib/coordinator/ipc/fc_armed"
-# The unit that owns the arm file. Stopped by name, not by the bus quiesce: that stops
-# every unit in the coordinator's POD_LINK_COLLECTION_UNITS, which since #609 is the
-# router AND oak-capture, and a window with oak-capture stopped records nothing from it.
-FC_TALKER_UNIT = "coordinator-mavlink"
+# The bench's own collect file (coordinator#970). pod-link captures while it or the FC's
+# collect file is on, so the window opens without touching the armed flag or the router,
+# and the FC link runs through it (coordinator#914).
+BENCH_COLLECT_FILE = "/var/lib/coordinator/ipc/bench_collect"
 
 
 def log(msg: str) -> None:
@@ -343,14 +343,12 @@ def stage_deploy() -> None:
 
 
 def stage_arm(key: str) -> None:
-    # The FC talker owns the arm file, so it has to stop or it overwrites what we write --
-    # and ONLY it. The bus quiesce (`stop-capture`) stops everything in the coordinator's
-    # POD_LINK_COLLECTION_UNITS, which since #609 includes oak-capture, the thing that reads
-    # the file we are about to write. fleet-control has no per-unit verb, so this is the
-    # same ssh the file write already needs, with the stop in front of it.
-    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && echo 1 | sudo tee {ARM_FILE}")
-    log(f"coordinator: {FC_TALKER_UNIT} stopped, oak-capture left running; armed. The "
-        "window is the workflow's suspend step, so nothing of ours runs during it")
+    # Opens the window by the bench's collect file alone. Nothing is stopped: the router
+    # keeps the FC link and owns the armed flag and the FC's collect file, and the window's
+    # FC records (tlog, timesync, fc_time) run through it.
+    ssh_coordinator(key, f"echo 1 | sudo tee {BENCH_COLLECT_FILE}")
+    log("coordinator: bench collecting. The window is the workflow's suspend step, so "
+        "nothing of ours runs during it")
 
 
 def stage_disarm(key: str) -> None:
@@ -359,8 +357,8 @@ def stage_disarm(key: str) -> None:
     # coordinator. Disarming has to actually land, so it waits for the box rather than
     # reporting that a rebooting machine would not answer.
     wait_for("the coordinator to take the disarm",
-             lambda: ssh_coordinator(key, f"echo 0 | sudo tee {ARM_FILE}") or True, 300, 20)
-    log("disarmed; 20s for the writers to close out")
+             lambda: ssh_coordinator(key, f"echo 0 | sudo tee {BENCH_COLLECT_FILE}") or True, 300, 20)
+    log("bench collect off; 20s for the writers to close out")
     time.sleep(20)
 
 
@@ -407,7 +405,7 @@ def main() -> int:
     ap.add_argument("stage", choices=STAGES, help="which step of the workflow to run")
     ap.add_argument("--flight", help="flight directory name; required by `collect`")
     ap.add_argument("--ssh-key", default=os.environ.get("FLEET_SSH_KEY", "/secrets/ssh/id"),
-                    help="key that reaches the coordinator, for the arm file only")
+                    help="key that reaches the coordinator, for the bench's collect file only")
     args = ap.parse_args()
 
     # WHICH BUILD IS RUNNING, first line, the way run-playbook.sh prints `[step] driver`.

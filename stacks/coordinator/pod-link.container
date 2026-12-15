@@ -29,7 +29,9 @@ Environment=POD_LINK_ROLE=publisher
 # about memory.
 Environment=POD_LINK_COLLECTION_UNITS=coordinator-mavlink,oak-capture
 Environment=POD_LINK_BROKER=tcp://127.0.0.1:1883
-Environment=POD_LINK_ARM_FILE=/ipc/fc_armed
+# Capture intent: on while the FC's collect file (the router, from the mission's markers) or
+# the bench's is on, not the armed flag (coordinator#970).
+Environment=POD_LINK_COLLECT_FILES=/ipc/fc_collect,/ipc/bench_collect
 Environment=POD_LINK_PERIOD_S=2
 # Matching the campods, so the front panel is as current about this box as about them.
 # Nothing here is protecting a camera's residency: this is the 4-core Pi 4B.

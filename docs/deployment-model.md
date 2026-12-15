@@ -48,7 +48,7 @@ fleet nobody develops on interactively. The need behind "let me change something
 1. **Runtime command + status (own track).** A few bits of intent and readiness --
    capture-before-arm vs armed-only, "capturing now?", an exposure-sweep *mode* you fly --
    belong on a **runtime channel**, not in a config file. That channel is the pod bus
-   ([pod-bus.md](pod-bus.md)): capture intent from the FC's arm state, per-device desired
+   ([pod-bus.md](pod-bus.md)): capture intent from the collect files, per-device desired
    state, and the status each device publishes. Tuning params (e.g. still max-exposure) are
    either exposed there or are a git value you redeploy -- not a live on-box edit.
 
