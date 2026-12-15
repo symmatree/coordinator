@@ -375,10 +375,15 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
                                [out, pdf] + [derived / f"{key}{s}" for s in (".html", ".png", ".json")], start)
         save()
 
-    # power-sensors, per .bin: the log alone
+    # power-sensors, per .bin: the log, and flight-analysis's JSON for the span it analyses
     for b, bin_obj in zip(bins, bin_objs):
         key = f"power-sensors-{b.stem.replace(' ', '-')}"
-        if derived_fresh(prov.get(key), nb_shas[POWER_SENSORS_NB], [bin_obj]):
+        fj = fa_json(b)
+        if not fj.exists():
+            print(f"  skip {key}: no {fj.name} (flight-analysis on {b.name} did not run)")
+            continue
+        pobjs = [bin_obj, {"name": str(fj.relative_to(flight)), "sha256": sha256_file(fj)}]
+        if derived_fresh(prov.get(key), nb_shas[POWER_SENSORS_NB], pobjs):
             print(f"  skip (fresh): {key}")
             continue
         print(f"  run: {key}", flush=True)
@@ -390,7 +395,7 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
             print(f"  ERROR {key}: {exc}", file=sys.stderr, flush=True)
             failed.append(key)
             continue
-        prov[key] = provenance(POWER_SENSORS_NB, nb_shas[POWER_SENSORS_NB], [bin_obj], [out, pdf, derived / f"{key}.json"], start)
+        prov[key] = provenance(POWER_SENSORS_NB, nb_shas[POWER_SENSORS_NB], pobjs, [out, pdf, derived / f"{key}.json"], start)
         save()
 
     # per campod session, on the .bin time-sync paired it with

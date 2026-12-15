@@ -58,7 +58,7 @@ blob hash, so provenance follows the file, not the directory.
 | `time-sync.ipynb` | the flight, first | every `.bin`, every `captures/<node>/<session>/`, `ground/` | `derived/time-sync.{ipynb,pdf,json}`, `derived/time-sync-fc-map.csv`, figures |
 | `flight-analysis.ipynb` | each `.bin`, after time-sync | the `.bin`, the paired coordinator session's `vehicle.tlog`, `ground/*.tlog*`, `derived/time-sync.json` | `flight-analysis-<stem>.{ipynb,pdf,json}`, `manifest.json`, `flight-analysis-<stem>.polisher.json` at the flight root; the `.json` carries the sortie times the per-pod notebooks read |
 | `link-map.ipynb` | each `.bin` | the `.bin`, `captures/coordinator/*/collectd/`, `ground/backpack-metrics-*.json` | `derived/link-map-<log>.{ipynb,pdf,html,png,json}` |
-| `power-sensors.ipynb` | each `.bin` | the `.bin` | `derived/power-sensors-<log>.{ipynb,pdf,json}`, figures |
+| `power-sensors.ipynb` | each `.bin` | the `.bin`, its `flight-analysis-<stem>.json` | `derived/power-sensors-<log>.{ipynb,pdf,json}`, figures |
 | `vehicle-health.ipynb` | the flight | every `.bin`, every `captures/<node>/<session>/` | `derived/vehicle-health.{ipynb,pdf,json}`, figures |
 | `vibration-spectrogram.ipynb` | each campod session with `accel-*.jsonl` | `captures/<pod>/<session>/`, the `.bin`, its `flight-analysis-<stem>.json` | `derived/vibration-spectrogram-<pod>.{ipynb,pdf,json,png}` |
 | `image-sharpness-vs-motion.ipynb` | each campod session with stills | `captures/<pod>/<session>/`, the `.bin`, its `flight-analysis-<stem>.json` | `derived/image-sharpness-vs-motion-<pod>.{ipynb,pdf,json,png}` |
