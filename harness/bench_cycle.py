@@ -25,6 +25,9 @@ The waits that matter, and what each is for:
     flight's starts at power-on
   uptime going backwards before trusting any pod state -- the bus documents are retained,
     so a pod that is down still publishes its last reading
+  the FC's log collected with the sessions, before anything reboots the FC -- LOG_DISARMED
+    3 discards a log that never saw an arm at the next boot, and its CAM edges are what
+    puts the pods on FC time
   every campod `ready`, not merely present -- warmup frames are not capture frames. That
     is pod-link's verdict: every sensor the pod detected ready, the camera warm, synced and
     settled, and chrony on the 1 Hz, because a window that opens early spends its head
@@ -79,6 +82,9 @@ REBOOT_ORDER = (*CAMPODS, "coordinator")
 # collect file is on, so the window opens without touching the armed flag or the router,
 # and the FC link runs through it (coordinator#914).
 BENCH_COLLECT_FILE = "/var/lib/coordinator/ipc/bench_collect"
+# How long the collect is followed. The FC's log comes at about 240 KiB/s at 3 Mbaud, and a
+# cycle's log covers the deploy, the window and the collect's reboot: several hundred MB.
+COLLECT_WATCH_S = 7200
 # The unit that holds the FC's port, stopped by name so `coord fc-reboot` can reach the FC.
 FC_TALKER_UNIT = "coordinator-mavlink"
 
@@ -370,6 +376,11 @@ def stage_disarm(key: str) -> None:
     time.sleep(20)
 
 
+def pick_fc_log(logs: list) -> "dict | None":
+    """The FC log of the current boot: the highest id the FC lists."""
+    return max(logs, key=lambda entry: entry["id"], default=None)
+
+
 def stage_collect(flight: str) -> None:
     before = oldest_boot()
     for node in REBOOT_ORDER:
@@ -391,6 +402,17 @@ def stage_collect(flight: str) -> None:
         targets.append({"node": node, "kind": "session", "id": best["session"]})
     if not targets:
         raise SystemExit("[bench] no node had a closed session to collect")
+    # The FC's log for this run: the deploy stage rebooted the FC, and nothing has since, so
+    # it is the highest id. Pulled before anything reboots the FC again: LOG_DISARMED 3
+    # discards a log that never saw an arm at the next boot. Reading it closes it on the FC
+    # (AP_Logger_File's read opens with stop_logging()), so the copy is the whole log as of
+    # the listing.
+    fc_log = pick_fc_log(api("/nodes/coordinator/fc-logs", timeout=300).get("logs", []))
+    if fc_log is None:
+        log("FC: no log to collect")
+    else:
+        log(f"FC: log {fc_log['id']}, {fc_log.get('bytes')} bytes")
+        targets.append({"node": "coordinator", "kind": "fc-log", "id": fc_log["id"]})
 
     # ONE WORKFLOW, A STEP PER NODE. The transfers are this stage's long pole and they used
     # to run one after the other because the service moved the bytes itself -- 336 and 361 MB
@@ -400,7 +422,8 @@ def stage_collect(flight: str) -> None:
               body={"targets": targets}, timeout=180)
     log(f"collect {sub['workflow']}")
     log(f"  {sub['url']}")
-    watch_workflow(sub["workflow"], "collect")
+    # The FC log is the long pole: several hundred MB at the link's line rate.
+    watch_workflow(sub["workflow"], "collect", timeout_s=COLLECT_WATCH_S)
     log(f"collected into {flight}; read each session's manifests/ FIRST to see which image "
         "wrote it, then journal.log, then the sidecars")
 

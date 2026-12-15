@@ -441,7 +441,7 @@ The cycle is the `bench-simflight` workflow in tiles
 [`harness/bench_cycle.py`](../harness/bench_cycle.py): converge every node together, reboot
 the FC and every node, close the radio of every pod reached through the coordinator, wait for each campod's `ready`,
 write the bench's collect file, a measured window with nothing touched, clear it,
-reboot, collect. What each stage does, why each wait is there, and how to submit the workflow
+reboot, collect the sessions and the FC's log of the run. What each stage does, why each wait is there, and how to submit the workflow
 are in that file's docstring; the fleet-control routes it calls, and what each costs the
 devices, are [containers/fleet-control/README.md](../containers/fleet-control/README.md).
 

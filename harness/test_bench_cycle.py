@@ -176,6 +176,10 @@ class _FakeFleet:
             node = path.split("/")[2]
             return {"workflow": f"converge-{node}-abcde", "url": f"https://argo/w/converge-{node}-abcde",
                     "playbook": "deploy.yaml", "revision": "c" * 40, "node": node, "action": "converge"}
+        if path.endswith("/fc-logs"):
+            return {"node": "coordinator", "logs": [{"id": 7, "bytes": 305266688, "time_utc": "2026-12-13T20:26:28Z"},
+                                                   {"id": 9, "bytes": 1245184, "time_utc": None},
+                                                   {"id": 8, "bytes": 209846272, "time_utc": None}]}
         if path.endswith("/sessions"):
             return {"sessions": [{"session": "aaaa", "open": False, "frames": 250,
                                   "last_activity_utc": "2026-10-17T18:00:00Z"}]}
@@ -259,10 +263,13 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         submits = [c for c in calls if c[1].endswith("/collect")]
         check("collect submits one workflow for the whole flight", len(submits) == 1, str(submits))
         sent_targets = next(b for b in bodies if b and "targets" in b)["targets"]
+        sessions_sent = [t for t in sent_targets if t["kind"] == "session"]
         check("and it names the chosen session for every node, the coordinator included",
-              sorted(t["node"] for t in sent_targets) == sorted(bc.NODES)
-              and all(t["kind"] == "session" and t["id"] == "aaaa" for t in sent_targets),
-              str(sent_targets))
+              sorted(t["node"] for t in sessions_sent) == sorted(bc.NODES)
+              and all(t["id"] == "aaaa" for t in sessions_sent), str(sent_targets))
+        check("and the FC's log of this boot, the highest id",
+              [t for t in sent_targets if t["kind"] == "fc-log"]
+              == [{"node": "coordinator", "kind": "fc-log", "id": 9}], str(sent_targets))
         check("then follows the workflow rather than a run of its own",
               any(c[1].startswith("/workflows/") for c in calls), str(calls))
 
@@ -287,6 +294,7 @@ check("a local run has no manifest, which is not an error",
       bc.build_revision(str(Path(_tdv) / "absent")) is None)
 # A local build leaves the field empty rather than omitting it (see the Dockerfile).
 (Path(_tdv) / "empty").write_text('ORG_OPENCONTAINERS_IMAGE_REVISION=""\n')
+check("no FC logs is no FC log target", bc.pick_fc_log([]) is None)
 check("an empty revision reads as absent rather than as a build",
       bc.build_revision(str(Path(_tdv) / "empty")) is None)
 shutil.rmtree(_tdv, ignore_errors=True)
