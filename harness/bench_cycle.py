@@ -20,7 +20,9 @@ The waits that matter, and what each is for:
   every converge together -- a play runs in its own pod, so the fleet-wide cap on
     playbook runs is gone and the deploy takes one converge's time rather than one per node
   a reboot after converging -- a converge installs and pulls and starts nothing, so the
-    reboot is the apply step
+    reboot is the apply step. The FC reboots with the rest (`coord fc-reboot`, with the
+    router stopped for the port), so its log for the run starts at that boot, as a
+    flight's starts at power-on
   uptime going backwards before trusting any pod state -- the bus documents are retained,
     so a pod that is down still publishes its last reading
   every campod `ready`, not merely present -- warmup frames are not capture frames. That
@@ -41,8 +43,8 @@ The waits that matter, and what each is for:
 
 Environment, all of which the fleet-control pod already has:
   FLEET_URL             the API (default below)
-  FLEET_SSH_KEY         private key that reaches pi@coordinator -- the arm and disarm
-                        stages only, because the bench's collect file has no API verb
+  FLEET_SSH_KEY         private key that reaches pi@coordinator -- for the FC reboot at
+                        deploy and the bench's collect file, neither of which has an API verb
   FLEET_SSH_USER        login account on the device (default pi)
 """
 from __future__ import annotations
@@ -77,6 +79,8 @@ REBOOT_ORDER = (*CAMPODS, "coordinator")
 # collect file is on, so the window opens without touching the armed flag or the router,
 # and the FC link runs through it (coordinator#914).
 BENCH_COLLECT_FILE = "/var/lib/coordinator/ipc/bench_collect"
+# The unit that holds the FC's port, stopped by name so `coord fc-reboot` can reach the FC.
+FC_TALKER_UNIT = "coordinator-mavlink"
 
 
 def log(msg: str) -> None:
@@ -281,7 +285,7 @@ def ssh_coordinator(key: str, command: str) -> str:
 
 # ---- the stages, one per workflow step --------------------------------------------------
 
-def stage_deploy() -> None:
+def stage_deploy(key: str) -> None:
     before = oldest_boot()
     # ALL AT ONCE. A play runs in its own pod, so each further converge costs the service a
     # submit rather than another ansible interpreter in its memory -- the reason the
@@ -314,6 +318,11 @@ def stage_deploy() -> None:
                     phase = "unknown -- the API did not answer"
                 log(f"{other} converge {other_name} is {phase} and no longer watched")
             raise
+    # The FC reboots with the rest, so its log for this run starts at this boot, as a
+    # flight's does at power-on. The router holds the port, so it stops first; the
+    # coordinator's reboot below, last in REBOOT_ORDER, starts it again.
+    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && sudo coord fc-reboot")
+    log("FC: rebooted")
     for node in REBOOT_ORDER:
         api(f"/nodes/{node}/reboot", method="POST", timeout=180)
         log(f"{node}: rebooting")
@@ -404,7 +413,7 @@ def main() -> int:
     ap.add_argument("stage", choices=STAGES, help="which step of the workflow to run")
     ap.add_argument("--flight", help="flight directory name; required by `collect`")
     ap.add_argument("--ssh-key", default=os.environ.get("FLEET_SSH_KEY", "/secrets/ssh/id"),
-                    help="key that reaches the coordinator, for the bench's collect file only")
+                    help="key that reaches the coordinator, for the FC reboot and the bench's collect file")
     args = ap.parse_args()
 
     # WHICH BUILD IS RUNNING, first line, the way run-playbook.sh prints `[step] driver`.
@@ -416,7 +425,7 @@ def main() -> int:
     log(f"stage {args.stage}, from {rev or 'no image manifest -- a local run'}")
 
     if args.stage == "deploy":
-        stage_deploy()
+        stage_deploy(args.ssh_key)
     elif args.stage == "arm":
         stage_arm(args.ssh_key)
     elif args.stage == "disarm":

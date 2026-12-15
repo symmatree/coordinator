@@ -230,6 +230,9 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         check("deploy reboots all three",
               sorted(c[1] for c in calls if c[1].endswith("/reboot"))
               == sorted(f"/nodes/{n}/reboot" for n in bc.NODES))
+        check("deploy reboots the FC, with the router stopped for its port",
+              any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && sudo coord fc-reboot" in c
+                  for c in sent), str(sent))
     if stage == "arm":
         # Nothing is stopped: the window opens on the bench's collect file alone, and the
         # router keeps the FC link through it (coordinator#914, #970).
@@ -385,7 +388,7 @@ _real_api, _real_sleep3 = bc.api, bc.time.sleep
 bc.api, bc.time.sleep = _fleet, lambda *_: None
 try:
     with redirect_stdout(_buf):
-        bc.stage_deploy()
+        bc.stage_deploy("unused-key")
     _result = "returned"
 except SystemExit as exc:
     _result = str(exc)

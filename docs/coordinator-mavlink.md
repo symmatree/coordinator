@@ -20,8 +20,8 @@ The `MAV2_*` stream rates in that fragment and in `logging-notify-misc.param` se
 streams to the router.
 
 Every reader of the port opens it at the same rate: the router (`MAVLINK_BAUD` in
-`stacks/coordinator/coordinator-mavlink.container`), and `coord fc-log`, `coord fc-params` and
-`coord fc-mission` (`COORD_FC_BAUD`, default 3000000). The FC takes a new `SERIAL4_BAUD` at its
+`stacks/coordinator/coordinator-mavlink.container`), and `coord fc-log`, `coord fc-params`,
+`coord fc-mission` and `coord fc-reboot` (`COORD_FC_BAUD`, default 3000000). The FC takes a new `SERIAL4_BAUD` at its
 next boot, so a rate change is a fragment push over the old rate, a converge of the
 coordinator, then a power cycle. Until both ends match nothing talks to the FC;
 `COORD_FC_BAUD=<old rate>` on a `coord fc-*` command reaches it meanwhile.
