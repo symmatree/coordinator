@@ -82,9 +82,6 @@ REBOOT_ORDER = (*CAMPODS, "coordinator")
 # collect file is on, so the window opens without touching the armed flag or the router,
 # and the FC link runs through it (coordinator#914).
 BENCH_COLLECT_FILE = "/var/lib/coordinator/ipc/bench_collect"
-# How long the collect is followed. The FC's log comes at about 240 KiB/s at 3 Mbaud, and a
-# cycle's log covers the deploy, the window and the collect's reboot: several hundred MB.
-COLLECT_WATCH_S = 7200
 # The unit that holds the FC's port, stopped by name so `coord fc-reboot` can reach the FC.
 FC_TALKER_UNIT = "coordinator-mavlink"
 
@@ -422,8 +419,7 @@ def stage_collect(flight: str) -> None:
               body={"targets": targets}, timeout=180)
     log(f"collect {sub['workflow']}")
     log(f"  {sub['url']}")
-    # The FC log is the long pole: several hundred MB at the link's line rate.
-    watch_workflow(sub["workflow"], "collect", timeout_s=COLLECT_WATCH_S)
+    watch_workflow(sub["workflow"], "collect")
     log(f"collected into {flight}; read each session's manifests/ FIRST to see which image "
         "wrote it, then journal.log, then the sidecars")
 
