@@ -3,6 +3,11 @@
 
     tar -C ardupilot/inputs -c . | ssh pi@coordinator 'sudo coord fc-params push' \
         > ardupilot/rekon10-methodi.param
+    ssh pi@coordinator 'sudo coord fc-params set LOG_DISARMED 1'
+
+`set` is one parameter, sent and answered the same way as each line of a push, with no
+export: for a value set for a while and put back, such as the bench cycle's LOG_DISARMED
+(harness/bench_cycle.py). Its exit code is push's: 0 taken, 1 any complaint.
 
 The tarball comes in on stdin; every `*.param` member in it is read, in name order, and
 every KEY,VALUE line is sent to the FC once as PARAM_SET. ONE PASS, no ordering and no
@@ -254,9 +259,23 @@ def connect():
     return m
 
 
+def set_rows(name: str, value: str) -> "list[tuple[str, float, str, int]]":
+    """`set NAME VALUE` as the one row push() takes."""
+    return [(name, float(value), "argv", decimal_places(value))]
+
+
 def main() -> int:
-    if sys.argv[1:] != ["push"]:
-        print("usage: coord fc-params push < params.tar", file=sys.stderr)
+    args = sys.argv[1:]
+    if len(args) == 3 and args[0] == "set":
+        try:
+            rows = set_rows(args[1], args[2])
+        except (ValueError, decimal.InvalidOperation) as exc:
+            print(f"coord-fc-params: not a value: {args[2]!r} ({exc})", file=sys.stderr)
+            return 2
+        return 1 if push(connect(), rows) else 0
+    if args != ["push"]:
+        print("usage: coord fc-params push < params.tar\n       coord fc-params set NAME VALUE",
+              file=sys.stderr)
         return 2
     try:
         rows = read_tarball(sys.stdin.buffer)

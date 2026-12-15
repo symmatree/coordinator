@@ -96,14 +96,24 @@ LOG_DISARMED_FLOWN = 3
 
 
 def set_log_disarmed(value: int) -> str:
-    """The shell on the coordinator that sets LOG_DISARMED through `coord fc-params push`.
+    """The command on the coordinator that sets LOG_DISARMED: one PARAM_SET and its answer,
+    no export. Needs the router stopped."""
+    return f"sudo coord fc-params set LOG_DISARMED {value}"
 
-    A one-line .param in a temporary directory, removed whatever the push says; the push's
-    export goes nowhere, and its complaints are on stderr. Needs the router stopped.
+
+def reboot_vehicle(key: str, fc_steps: str, fc_said: str) -> None:
+    """Reboot every node in REBOOT_ORDER, with `fc_steps` run on the coordinator just before
+    its own reboot.
+
+    The FC commands run on the coordinator and its boot starts the router again, so they go
+    between the campods' reboot requests and the coordinator's; nothing else waits on them.
     """
-    return (f"(d=$(mktemp -d) && printf 'LOG_DISARMED,{value}\\n' > \"$d/bench.param\" && "
-            f"tar -C \"$d\" -c bench.param | sudo coord fc-params push > /dev/null; "
-            f"rc=$?; rm -rf \"$d\"; exit $rc)")
+    for node in REBOOT_ORDER:
+        if node == "coordinator":
+            ssh_coordinator(key, fc_steps)
+            log(f"FC: {fc_said}")
+        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
+        log(f"{node}: rebooting")
 
 
 def log(msg: str) -> None:
@@ -342,15 +352,11 @@ def stage_deploy(key: str) -> None:
                 log(f"{other} converge {other_name} is {phase} and no longer watched")
             raise
     # The FC reboots with the rest, so its log for this run starts at this boot, as a
-    # flight's does at power-on, and under LOG_DISARMED 1 so it is kept. The router holds
-    # the port, so it stops first; the coordinator's reboot below, last in REBOOT_ORDER,
-    # starts it again.
-    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
-                         f"{set_log_disarmed(LOG_DISARMED_BENCH)} && sudo coord fc-reboot")
-    log(f"FC: LOG_DISARMED {LOG_DISARMED_BENCH} and rebooted")
-    for node in REBOOT_ORDER:
-        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
-        log(f"{node}: rebooting")
+    # flight's does at power-on, and under LOG_DISARMED 1 so it is kept: the value when a
+    # log opens decides whether it is. The router holds the port, so it stops first.
+    reboot_vehicle(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
+                        f"{set_log_disarmed(LOG_DISARMED_BENCH)} && sudo coord fc-reboot",
+                   f"LOG_DISARMED {LOG_DISARMED_BENCH}, rebooted")
     wait_for("a fresh boot on every node",
              lambda: is_fresh(fleet_pods(), before) and fleet_pods(), 900)
     # Radio closed for the window and the collect on every node reached via the coordinator.
@@ -410,13 +416,12 @@ def pick_fc_log(logs: list) -> "dict | None":
 
 def stage_collect(flight: str, key: str) -> None:
     before = oldest_boot()
-    # The FC first: its reboot closes the run's log, as a flight's power-off does, before
-    # the pods' reboots and waits. The log the FC opens next is under LOG_DISARMED 3 again
-    # and goes at its next boot. The router is stopped from the disarm stage.
-    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && sudo coord fc-reboot")
-    log("FC: rebooted, closing the run's log")
-    for node in REBOOT_ORDER:
-        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
+    # The FC's reboot closes the run's log at the end of the window, as a flight's
+    # power-off does, so the log does not run on through the reboots and waits. The log
+    # the FC opens next is under LOG_DISARMED 3 again and goes at its next boot. The
+    # router is stopped from the disarm stage.
+    reboot_vehicle(key, f"sudo systemctl stop {FC_TALKER_UNIT} && sudo coord fc-reboot",
+                   "rebooted, closing the run's log")
     log("every node rebooting -- this is what makes the data durable, since the router's "
         "own disarm sync() cannot run with the router stopped")
     wait_for("a fresh boot on every node",

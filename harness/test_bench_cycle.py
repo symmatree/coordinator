@@ -200,6 +200,7 @@ def _drive(stage, extra=()):
         # The WHOLE command line: the login target is an argument too, and asserting only
         # on the trailing command is how an unreachable host goes unnoticed.
         sent.append(" ".join(argv))
+        fleet.calls.append(("SSH", argv[-1]))  # on the same timeline as the API calls
         return _Done()
 
     bc.api, bc.time.sleep, bc.subprocess.run = fleet, lambda *_: None, fake_run
@@ -234,6 +235,11 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         check("deploy reboots all three",
               sorted(c[1] for c in calls if c[1].endswith("/reboot"))
               == sorted(f"/nodes/{n}/reboot" for n in bc.NODES))
+        order = [c[1] if c[0] != "SSH" else "FC" for c in calls
+                 if c[0] == "SSH" or c[1].endswith("/reboot")]
+        check("deploy: the campods' reboots, then the FC steps, then the coordinator's",
+              order == [f"/nodes/{n}/reboot" for n in bc.CAMPODS] + ["FC", "/nodes/coordinator/reboot"],
+              str(order))
         check("deploy stops the router, sets LOG_DISARMED 1 and reboots the FC, in that order",
               any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && "
                   f"{bc.set_log_disarmed(1)} && sudo coord fc-reboot" in c for c in sent), str(sent))
@@ -269,6 +275,11 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         check("and it names the chosen session for every node, the coordinator included",
               sorted(t["node"] for t in sessions_sent) == sorted(bc.NODES)
               and all(t["id"] == "aaaa" for t in sessions_sent), str(sent_targets))
+        order = [c[1] if c[0] != "SSH" else "FC" for c in calls
+                 if c[0] == "SSH" or c[1].endswith("/reboot")]
+        check("collect: the campods' reboots, then the FC's, then the coordinator's",
+              order == [f"/nodes/{n}/reboot" for n in bc.CAMPODS] + ["FC", "/nodes/coordinator/reboot"],
+              str(order))
         check("collect reboots the FC, with the router stopped",
               any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && sudo coord fc-reboot" in c
                   for c in sent), str(sent))
@@ -301,7 +312,7 @@ check("a local run has no manifest, which is not an error",
 (Path(_tdv) / "empty").write_text('ORG_OPENCONTAINERS_IMAGE_REVISION=""\n')
 check("no FC logs is no FC log target", bc.pick_fc_log([]) is None)
 check("one FC log is no run log: it is the boot the collect started", bc.pick_fc_log([{"id": 4}]) is None)
-check("LOG_DISARMED is set through coord fc-params push", "sudo coord fc-params push" in bc.set_log_disarmed(1) and "LOG_DISARMED,1" in bc.set_log_disarmed(1))
+check("LOG_DISARMED is one set, with no export", bc.set_log_disarmed(1) == "sudo coord fc-params set LOG_DISARMED 1")
 check("an empty revision reads as absent rather than as a build",
       bc.build_revision(str(Path(_tdv) / "empty")) is None)
 shutil.rmtree(_tdv, ignore_errors=True)
