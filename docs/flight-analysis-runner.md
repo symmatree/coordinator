@@ -37,10 +37,10 @@ in this order:
      paths are `<node>/<session>/...`, so the result is the canonical `captures/<node>/<session>/`
      tree. A `.bundle-sha256` marker in the session directory (the sha from
      `collected/<node>_<session>.json`, or computed) makes this idempotent; the bundle stays.
-   - **`analysis/time-sync.ipynb`** once -> `derived/time-sync.{ipynb,pdf,json}`.
+   - **`analysis/time-sync.ipynb`** once -> `derived/time-sync.{ipynb,json}`.
    - **per DataFlash log** at the flight's root or under its `fc/` -- a `.bin` whose first bytes are
      the DataFlash header, so a firmware image or a fixture with that suffix is named in the log and
-     skipped (coordinator#193): **`analysis/flight-analysis.ipynb`**, rendered `.ipynb` and `.pdf`
+     skipped (coordinator#193): **`analysis/flight-analysis.ipynb`**, the executed `.ipynb`
      beside the log, with `flight-analysis-<stem>.json` (its agent-readable stats, including the
      sortie times -- arm, motors released, liftoff, touchdown, disarm -- from the FC's land
      detector, and the intervals the other notebooks work over: `flying`, liftoff to touchdown,
@@ -50,19 +50,19 @@ in this order:
      its links section takes the coordinator session paired with the log, and the armed window in
      UTC, from `time-sync.json`; its inputs are the `.bin`, that session's `vehicle.tlog` and
      `ground/*.tlog*`, so a newly collected tlog re-runs it.
-   - **`analysis/vehicle-health.ipynb`** once -> `derived/vehicle-health.{ipynb,pdf,json}`, on
+   - **`analysis/vehicle-health.ipynb`** once -> `derived/vehicle-health.{ipynb,json}`, on
      every `.bin` and every session; a bench cycle gets it too.
-   - **per `.bin`**, `analysis/link-map.ipynb` -> `derived/link-map-<log>.{ipynb,pdf,html,png,json}`,
+   - **per `.bin`**, `analysis/link-map.ipynb` -> `derived/link-map-<log>.{ipynb,html,png,json}`,
      fresh while the log, the coordinator's sessions and `ground/backpack-metrics-*.json` are
      unchanged.
-   - **per `.bin`**, `analysis/power-sensors.ipynb` -> `derived/power-sensors-<log>.{ipynb,pdf,json}`
+   - **per `.bin`**, `analysis/power-sensors.ipynb` -> `derived/power-sensors-<log>.{ipynb,json}`
      and its figures, over the collecting interval; fresh while the log and its
      `flight-analysis-<stem>.json` are unchanged.
    - **per campod session**, `analysis/vibration-spectrogram.ipynb` when the session has an
      `accel-*.jsonl` with at least one sample batch after its header line, and `analysis/image-sharpness-vs-motion.ipynb` when it has a
      non-empty still, each on
      the `.bin` that `derived/time-sync.json` (`pod_session_fc_log`) pairs the session with ->
-     `derived/<notebook>-<pod>.{ipynb,pdf}` plus whatever the notebook writes itself. A
+     `derived/<notebook>-<pod>.ipynb` plus whatever the notebook writes itself. A
      directory with bundles and no DataFlash log (a bench cycle) gets the extraction,
      `time-sync` and `vehicle-health` only, since the others need a `.bin`. A session
      time-sync could not pair, or one `time-sync-fc-map.csv` has no edges for, is skipped and says
@@ -79,24 +79,23 @@ naming it.
   campod-sw_<session>.tar.zst        -- source, as collected
   collected/campod-sw_<session>.json -- the collection index (bytes, sha256)
   flight-analysis-fc-log-22.ipynb
-  flight-analysis-fc-log-22.pdf
   flight-analysis-fc-log-22.polisher.json   -- provenance of that log's flight-analysis run
   captures/<node>/<session>/         -- the bundle, unpacked; .bundle-sha256 inside
   derived/
-    time-sync.{ipynb,pdf,json}, time-sync-*.png
+    time-sync.{ipynb,json}, time-sync-*.png
     time-sync-fc-map.csv               -- every machine's wall time against FC time, at the PPS edges
-    vehicle-health.{ipynb,pdf,json}, vehicle-health-*.png
-    link-map-<log>.{ipynb,pdf,html,png,json}, link-map-<log>-time.png
-    power-sensors-<log>.{ipynb,pdf,json}, power-sensors-<log>-*.png
-    vibration-spectrogram-<pod>.{ipynb,pdf,json}, vibration-*-<pod>.png
-    image-sharpness-vs-motion-<pod>.{ipynb,pdf,json}, image-*.png
+    vehicle-health.{ipynb,json}, vehicle-health-*.png
+    link-map-<log>.{ipynb,html,png,json}, link-map-<log>-time.png
+    power-sensors-<log>.{ipynb,json}, power-sensors-<log>-*.png
+    vibration-spectrogram-<pod>.{ipynb,json}, vibration-*-<pod>.png
+    image-sharpness-vs-motion-<pod>.{ipynb,json}, image-*.png
     polisher.json                    -- one entry per derived product
 ```
 
-Every notebook run is bounded: papermill `PAPERMILL_TIMEOUT_S` (default 3600) and nbconvert
-`NBCONVERT_TIMEOUT_S` (default 900) per item, counted as that item's failure; the job itself has
-`activeDeadlineSeconds` 72000 and `backoffLimit` 0, so a wedged night ends before the next one
-starts and nothing retries inside it.
+Every notebook run is bounded by papermill's `PAPERMILL_TIMEOUT_S` (default 3600) per item,
+counted as that item's failure; the workflow itself has `activeDeadlineSeconds` 72000 and no
+retry, so a wedged night ends before the next one starts and nothing retries inside it. The
+executed notebook is the product; nothing renders it to PDF.
 
 The provenance files use RO-Crate-compatible field names (`instrument`, `object`, `result`,
 `startTime`, `endTime`): the notebook's git **blob** sha, the sha256 of every input, the image
