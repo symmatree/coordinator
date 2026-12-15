@@ -4,7 +4,7 @@
 # Byte-faithful build artifacts: compiled firmware (hex/bin) and vendored patches
 # (trailing whitespace can be load-bearing -- a trimmed .patch stops applying) must
 # not be whitespace/EOL-normalized, same rationale as the vendored `overlay/` files.
-exclude: "^firmware/.*\\.(hex|patch|bin)$"
+exclude: "^(firmware/.*\\.(hex|patch|bin)|mapping/odm/patches/.*\\.patch)$"
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
