@@ -37,6 +37,13 @@ std::atomic<bool> g_stop{false};
 
 void request_stop(int) { g_stop = true; }
 
+std::string gate_text(const std::vector<fs::path>& paths) {
+    if (paths.empty()) return "none";
+    std::string out;
+    for (const auto& p : paths) out += (out.empty() ? "" : ",") + p.string();
+    return out;
+}
+
 int env_int(const char* name, int fallback) {
     const char* v = std::getenv(name);
     return (v && *v) ? std::atoi(v) : fallback;
@@ -90,7 +97,9 @@ int main() {
     const int max_exposure_us = env_int("OAK_MAX_EXPOSURE_US", 1000);
     const int jpeg_quality = env_int("OAK_JPEG_QUALITY", 90);
     const int accel_hz = env_int("OAK_IMU_ACCEL_HZ", 250);
-    const auto flag_path = capture::env_path("OAK_CAPTURE_FLAG", "/ipc/fc_armed");
+    // Capture while either collect file is on, the FC's or the bench's -- the same gate
+    // pod-link publishes to the campods (coordinator#970).
+    const auto flag_paths = capture::env_paths("OAK_CAPTURE_FLAGS", "/ipc/fc_collect,/ipc/bench_collect");
 
     // The session is the boot id, so this process, the router's timesync.jsonl and
     // vehicle.tlog all land in one directory: captures/<node>/<boot-id>/.
@@ -105,7 +114,7 @@ int main() {
         .dir = session_dir,
         .streams = {"color", "left", "right"},
         .warmup_frames = env_int("OAK_WARMUP_FRAMES", 10),
-        .flag_path = flag_path,
+        .flag_paths = flag_paths,
         .status_path = capture::env_path("OAK_STATUS_FILE", "/ipc/oak_capture_status"),
         .log_name = "oak-capture",
         .writer_queue = static_cast<size_t>(env_int("OAK_WRITER_QUEUE", 12)),
@@ -200,7 +209,7 @@ int main() {
                   << " max_exposure_us=" << max_exposure_us << " jpeg_quality=" << jpeg_quality
                   << " lens_position=" << lens_position << " (AF off)"
                   << " imu accel=" << accel_hz << "Hz"
-                  << " gate=" << (flag_path ? flag_path->string() : "none") << std::endl;
+                  << " gate=" << gate_text(flag_paths) << std::endl;
 
         session.begin(mxid);
         std::FILE* imu_log = std::fopen((session_dir / (mxid + "_" + session_id + ".imu.jsonl")).c_str(), "a");

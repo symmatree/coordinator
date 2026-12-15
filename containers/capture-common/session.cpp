@@ -79,7 +79,7 @@ void Session::tick(double now) {
             for (const auto& [kind, c] : streams_) all = all && c.seen >= cfg_.warmup_frames;
             if (all) {
                 warm_ = true;
-                armed_ = capture_wanted(cfg_.flag_path);
+                armed_ = capture_wanted(cfg_.flag_paths);
                 state_["warm"] = true;
                 state_["warm_at_mono_s"] = round3(now);
                 state_["phase"] = "capture";
@@ -88,7 +88,7 @@ void Session::tick(double now) {
                           << (armed_ ? "capturing" : "paused") << std::endl;
                 publish();
             }
-        } else if (const bool wanted = capture_wanted(cfg_.flag_path); wanted != armed_) {
+        } else if (const bool wanted = capture_wanted(cfg_.flag_paths); wanted != armed_) {
             armed_ = wanted;
             state_["capturing"] = capturing();
             std::cout << cfg_.log_name << ": " << (armed_ ? "resumed" : "paused") << " at " << now << " s"
