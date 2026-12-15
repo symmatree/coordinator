@@ -51,17 +51,26 @@ int main() {
     CHECK(live.wall_ns > live.mono_ns);
     CHECK(capture::to_json(c)["wall_ns"] == 9000);
 
-    // The gate: no path means always; absent means paused; the four true spellings.
-    CHECK(capture::capture_wanted(std::nullopt));
-    CHECK(!capture::capture_wanted(dir / "absent"));
+    // The gate: no paths means always; absent means paused; the four true spellings.
+    CHECK(capture::capture_wanted({}));
+    CHECK(!capture::capture_wanted({dir / "absent"}));
     for (const char* v : {"1\n", "true", " on ", "yes\n"}) {
         spit(dir / "flag", v);
-        CHECK(capture::capture_wanted(dir / "flag"));
+        CHECK(capture::capture_wanted({dir / "flag"}));
     }
     for (const char* v : {"0\n", "", "armed", "no"}) {
         spit(dir / "flag", v);
-        CHECK(!capture::capture_wanted(dir / "flag"));
+        CHECK(!capture::capture_wanted({dir / "flag"}));
     }
+    // Several files: on while any is on, an absent one counts as off (coordinator#970).
+    spit(dir / "flag", "0\n");
+    CHECK(!capture::capture_wanted({dir / "flag", dir / "absent"}));
+    spit(dir / "flag2", "1\n");
+    CHECK(capture::capture_wanted({dir / "flag", dir / "absent", dir / "flag2"}));
+    ::setenv("OAK_TEST_PATHS", " /a, ,/b ", 1);
+    CHECK(capture::env_paths("OAK_TEST_PATHS", "") == std::vector<std::filesystem::path>({"/a", "/b"}));
+    ::setenv("OAK_TEST_PATHS", "", 1);
+    CHECK(capture::env_paths("OAK_TEST_PATHS", "/x").empty());
 
     // An empty environment value means "none".
     ::setenv("OAK_TEST_PATH", "  ", 1);

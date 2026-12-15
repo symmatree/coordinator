@@ -51,9 +51,11 @@ std::string boot_id();
 void copy_manifests(const std::filesystem::path& session_dir,
                     const std::vector<std::pair<std::filesystem::path, std::string>>& sources);
 
-// Should we be writing? No path means always. Otherwise the file's trimmed contents are
-// one of 1/true/on/yes; absent or unreadable means paused. capture.py _capture_wanted.
-bool capture_wanted(const std::optional<std::filesystem::path>& flag_path);
+// Should we be writing? No paths means always. Otherwise any file whose trimmed contents
+// are one of 1/true/on/yes; absent or unreadable is off. capture.py _capture_wanted, for one
+// path. Several because the coordinator captures while either collect file is on, the FC's
+// or the bench's (coordinator#970).
+bool capture_wanted(const std::vector<std::filesystem::path>& flag_paths);
 
 // Atomic temp-and-rename of a JSON document. Best-effort: a failure is swallowed, because
 // no status problem is a reason to stop capturing. capture.py _write_status.
@@ -62,6 +64,10 @@ void write_status(const std::optional<std::filesystem::path>& path, const nlohma
 // An environment path where empty means "none" -- the campods' convention for the flag
 // and status files.
 std::optional<std::filesystem::path> env_path(const char* name, const char* fallback);
+
+// A comma-separated list of paths from the environment; empty entries are dropped, so an
+// empty value is no paths.
+std::vector<std::filesystem::path> env_paths(const char* name, const char* fallback);
 
 // Binary PGM (P5) of an 8-bit image whose rows are `stride` bytes apart.
 std::vector<uint8_t> encode_pgm(const uint8_t* data, unsigned width, unsigned height,

@@ -42,8 +42,8 @@ at `/ipc` in the others) and are replaced atomically (write a temp file, rename)
 
 | File | Written | Contents | Read by |
 |------|---------|----------|---------|
-| `fc_armed` | at startup (`0`), and on each change of the FC's armed flag | `1` or `0` | oak-capture (`OAK_CAPTURE_FLAG`), coord-rtc (`COORD_RTC_ARM_FILE`) |
-| `fc_collect` | at startup (`0`), and on each change of the FC's `NAMED_VALUE_FLOAT` "collect" (`ardupilot/scripts/payload-collect.lua`, from the mission's markers; coordinator#970) | `1` or `0` | pod-link (`POD_LINK_COLLECT_FILES`, with the bench's `bench_collect`), coord-rtc (`COORD_RTC_COLLECT_FILES`) |
+| `fc_armed` | at startup (`0`), and on each change of the FC's armed flag | `1` or `0` | coord-rtc (`COORD_RTC_ARM_FILE`) |
+| `fc_collect` | at startup (`0`), and on each change of the FC's `NAMED_VALUE_FLOAT` "collect" (`ardupilot/scripts/payload-collect.lua`, from the mission's markers; coordinator#970) | `1` or `0` | pod-link (`POD_LINK_COLLECT_FILES`) and oak-capture (`OAK_CAPTURE_FLAGS`), each with the bench's `bench_collect`; coord-rtc (`COORD_RTC_COLLECT_FILES`) |
 | `fc_link` | at startup, on every FC heartbeat, and at most once a second while junk arrives | JSON: `boot_id`, `last_heartbeat_mono_s` (`time.monotonic()`, `null` until the first heartbeat), `heartbeats`, `bad_data`, `bad_bytes` | pod-link, which carries it on the bus ([pod-bus.md](pod-bus.md)) |
 | `fc_time` | at most every `MAVLINK_FC_TIME_PERIOD_S` | one line: `utc_minus_raw_us rtt_us raw_us boot_id fc_uptime_us` | coord-rtc ([time-base.md](time-base.md)) |
 
