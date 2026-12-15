@@ -35,8 +35,7 @@ The waits that matter, and what each is for:
     that pod's WiFi off; its next converge opens it again
   the window opened by the bench's own collect file, with nothing stopped -- the router
     keeps the FC link and its own files, so the window's tlog, timesync and fc_time are
-    recorded (coordinator#914, #970). oak-capture still follows the arm file, so an OAK
-    would not capture on the bench
+    recorded (coordinator#914, #970)
   nothing touched during the window -- every command on a 417 MiB board evicts the
     camera's working set, and timing is what is under test
 

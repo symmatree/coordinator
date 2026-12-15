@@ -137,12 +137,15 @@ void copy_manifests(const fs::path& session_dir,
     }
 }
 
-bool capture_wanted(const std::optional<fs::path>& flag_path) {
-    if (!flag_path) return true;
-    auto body = read_file(*flag_path);
-    if (!body) return false;
-    const auto v = trim(*body);
-    return v == "1" || v == "true" || v == "on" || v == "yes";
+bool capture_wanted(const std::vector<fs::path>& flag_paths) {
+    if (flag_paths.empty()) return true;
+    for (const auto& p : flag_paths) {
+        auto body = read_file(p);
+        if (!body) continue;
+        const auto v = trim(*body);
+        if (v == "1" || v == "true" || v == "on" || v == "yes") return true;
+    }
+    return false;
 }
 
 void write_status(const std::optional<fs::path>& path, const nlohmann::json& doc) {
@@ -165,6 +168,21 @@ std::optional<fs::path> env_path(const char* name, const char* fallback) {
     const std::string s = trim(v ? v : fallback);
     if (s.empty()) return std::nullopt;
     return fs::path(s);
+}
+
+std::vector<fs::path> env_paths(const char* name, const char* fallback) {
+    const char* v = std::getenv(name);
+    const std::string s = v ? v : fallback;
+    std::vector<fs::path> out;
+    size_t start = 0;
+    while (start <= s.size()) {
+        const size_t comma = s.find(',', start);
+        const std::string part = trim(s.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
+        if (!part.empty()) out.emplace_back(part);
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return out;
 }
 
 std::vector<uint8_t> encode_pgm(const uint8_t* data, unsigned width, unsigned height,
