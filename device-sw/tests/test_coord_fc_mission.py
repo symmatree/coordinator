@@ -139,7 +139,7 @@ TEXT = (ARDUPILOT / "map-test-1.waypoints").read_text()
 
 # 1. The file: every item, positions as degrees * 1e7 exactly as written.
 items = fm.parse_waypoints(TEXT)
-check("reads every item", len(items) == 9, str(len(items)))
+check("reads every item", len(items) == 15, str(len(items)))
 check("a latitude to the 1e-7 degree written",
       items[2]["x"] == 405315904 and items[2]["y"] == -800415319, str(items[2]))
 check("which a float32 would not keep", fm.as_float32(40.53159040) * 1e7 != 405315904)
@@ -166,8 +166,8 @@ fc = FakeFC()
 rc, held, lines = run(fc, items)
 check("taken and read back equal exits 0", rc == 0, str(lines))
 check("one count", fc.counts == 1, str(fc.counts))
-check("each item once, as asked", fc.items_sent == list(range(9)), str(fc.items_sent))
-check("the upload is reported", {"event": "uploaded", "items": 9} in lines, str(lines))
+check("each item once, as asked", fc.items_sent == list(range(15)), str(fc.items_sent))
+check("the upload is reported", {"event": "uploaded", "items": 15} in lines, str(lines))
 check("the read-back is acknowledged", fc.acked == mavutil.mavlink.MAV_MISSION_ACCEPTED)
 check("home comes back as the FC's, and is not a complaint",
       held[0]["x"] == HOME["x"] and not any("complaint" in ln for ln in lines))
@@ -179,7 +179,7 @@ rc, held, lines = run(fc, items)
 check("a rejected upload exits 1", rc == 1, f"rc={rc}")
 check("with the FC's result", {"complaint": "rejected",
       "result": "MAV_MISSION_INVALID_SEQUENCE"} in lines, str(lines))
-check("and the count it still holds", {"complaint": "count", "sent": 9, "fc": 3} in lines,
+check("and the count it still holds", {"complaint": "count", "sent": 15, "fc": 3} in lines,
       str(lines))
 
 # 5. No answer to the count: sent COUNT_SENDS times, then reported.
@@ -199,12 +199,12 @@ check("and names the item and field",
                 "fields": {"z": {"sent": 40.0, "fc": 30.0}}}], str(mism))
 
 # 6b. A frame is compared where the FC keeps one, and only there.
-check("DO_CHANGE_SPEED and RTL came back in frame 0, and that is not a complaint",
-      held[1]["frame"] == 0 and held[8]["frame"] == 0 and len(mism) == 1)
-fc = FakeFC(alter={3: {"frame": 0}})
+check("DO_CHANGE_SPEED, the collect markers and RTL came back in frame 0, and that is not a complaint",
+      held[1]["frame"] == 0 and held[3]["frame"] == 0 and held[14]["frame"] == 0 and len(mism) == 1)
+fc = FakeFC(alter={2: {"frame": 0}})
 rc, held, lines = run(fc, items)
 check("a waypoint's frame kept differently is a mismatch",
-      [ln.get("seq") for ln in lines if ln.get("complaint") == "mismatch"] == [3], str(lines))
+      [ln.get("seq") for ln in lines if ln.get("complaint") == "mismatch"] == [2], str(lines))
 
 # 7. A read-back item that never arrives: exit 3, nothing to write.
 fc = FakeFC(lost={5})
