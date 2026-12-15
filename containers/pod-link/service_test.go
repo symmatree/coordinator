@@ -70,7 +70,7 @@ func TestNoBusCostsTheServiceConcernAndNothingElse(t *testing.T) {
 func TestUnknownServiceValueIsReportedNotGuessed(t *testing.T) {
 	dir := t.TempDir()
 	c := config{role: "publisher", node: "coordinator",
-		armFile: filepath.Join(dir, "arm"), dataDir: dir}
+		collectFiles: []string{filepath.Join(dir, "fc_collect")}, dataDir: dir}
 	withProc(t, fakeProc(t, map[int]string{2: "sshd"}))
 
 	want := newWanted()

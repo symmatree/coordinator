@@ -263,6 +263,20 @@ def write_arm_file(path, armed):
     os.replace(tmp, path)
 
 
+def collect_value(msg):
+    """coordinator#970: the collect state in a NAMED_VALUE_FLOAT, or None if it is not one.
+
+    payload-collect.lua on the FC sends "collect" 1 or 0. The name is a fixed 10-byte field,
+    NUL-padded.
+    """
+    name = msg.name
+    if isinstance(name, bytes):
+        name = name.decode(errors="replace")
+    if name.rstrip("\x00").strip() != "collect":
+        return None
+    return msg.value >= 0.5
+
+
 def write_fc_link(path, boot_id, link):
     """#669: when this router last heard the FC, for the front panel.
 
@@ -504,6 +518,11 @@ def main():
     ts_req_period_s = float(os.environ.get("MAVLINK_TIMESYNC_PERIOD_S", "8"))
     armed = False
     write_arm_file(arm_file, armed)
+    # coordinator#970: whether the mission is collecting, from the FC's payload-collect.lua
+    # (NAMED_VALUE_FLOAT "collect", 1 or 0). pod-link captures from this, not from armed.
+    collect_file = os.environ.get("MAVLINK_COLLECT_FILE", "/tmp/fc_collect")
+    collecting = False
+    write_arm_file(collect_file, collecting)
     # #669: whether the FC is talking at all, which the arm file cannot say.
     fc_link_file = os.environ.get("MAVLINK_FC_LINK_FILE", "/tmp/fc_link")
     fc_link = {"last_heartbeat_mono_s": None, "heartbeats": 0, "bad_data": 0, "bad_bytes": 0}
@@ -690,6 +709,13 @@ def main():
                                         mono_rtt_us, boot_us,
                                         boot_us + utc_minus_boot_us, local_us)
                         fc_time_written = time.time()
+                elif msg.get_type() == "NAMED_VALUE_FLOAT":
+                    now_collecting = collect_value(msg)
+                    if now_collecting is not None and now_collecting != collecting:
+                        collecting = now_collecting
+                        write_arm_file(collect_file, collecting)
+                        print(f"coordinator-mavlink: FC {'COLLECTING' if collecting else 'NOT COLLECTING'}",
+                              file=sys.stderr, flush=True)
                 elif (msg.get_type() == "HEARTBEAT"
                       and msg.type != mavutil.mavlink.MAV_TYPE_GCS):
                     # #88: FC arm/disarm -> shared file; sync() the FS at disarm so the

@@ -231,19 +231,16 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
               sorted(c[1] for c in calls if c[1].endswith("/reboot"))
               == sorted(f"/nodes/{n}/reboot" for n in bc.NODES))
     if stage == "arm":
-        # NOT the bus quiesce. Since #609 the coordinator's collection units are the router
-        # AND oak-capture, and `stop-capture` stops both -- so the first C++ bench cycle
-        # (bench-20261027-campod-cpp-2) ran its window with the OAK stopped and the
-        # coordinator's session had nothing of the OAK's in it. Only the router, which owns
-        # the arm file, is stopped, and over the same ssh that writes the file.
+        # Nothing is stopped: the window opens on the bench's collect file alone, and the
+        # router keeps the FC link through it (coordinator#914, #970).
         check("arm does not quiesce the coordinator",
               ("POST", "/nodes/coordinator/stop-capture") not in calls, str(calls))
-        check("arm stops the FC talker, by unit, before writing the file",
-              any(f"systemctl stop {bc.FC_TALKER_UNIT} && echo 1 |" in c for c in sent),
-              str(sent))
-        check("arm writes 1 to the arm file", any("echo 1 |" in c for c in sent), str(sent))
+        check("arm stops nothing", not any("systemctl stop" in c for c in sent), str(sent))
+        check("arm writes 1 to the bench's collect file",
+              any(f"echo 1 | sudo tee {bc.BENCH_COLLECT_FILE}" in c for c in sent), str(sent))
     if stage == "disarm":
-        check("disarm writes 0 to the arm file", any("echo 0 |" in c for c in sent), str(sent))
+        check("disarm writes 0 to the bench's collect file",
+              any(f"echo 0 | sudo tee {bc.BENCH_COLLECT_FILE}" in c for c in sent), str(sent))
         check("disarm reads the roster as a list, which is what /nodes serves",
               ("GET", "/nodes") in calls)
         check("it addresses the coordinator by the roster's own host field",
