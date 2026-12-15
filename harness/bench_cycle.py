@@ -25,9 +25,10 @@ The waits that matter, and what each is for:
     flight's starts at power-on
   uptime going backwards before trusting any pod state -- the bus documents are retained,
     so a pod that is down still publishes its last reading
-  the FC's log collected with the sessions, before anything reboots the FC -- LOG_DISARMED
-    3 discards a log that never saw an arm at the next boot, and its CAM edges are what
-    puts the pods on FC time
+  the FC's log of the run, collected with the sessions -- its CAM edges are what put the
+    pods on FC time. It opens at the deploy's FC reboot under LOG_DISARMED 1, because the
+    FC discards a log opened under 3 that never sees an arm at its next boot; disarm puts
+    3 back, and the collect's FC reboot, before the pods', closes the run's log
   every campod `ready`, not merely present -- warmup frames are not capture frames. That
     is pod-link's verdict: every sensor the pod detected ready, the camera warm, synced and
     settled, and chrony on the 1 Hz, because a window that opens early spends its head
@@ -82,8 +83,27 @@ REBOOT_ORDER = (*CAMPODS, "coordinator")
 # collect file is on, so the window opens without touching the armed flag or the router,
 # and the FC link runs through it (coordinator#914).
 BENCH_COLLECT_FILE = "/var/lib/coordinator/ipc/bench_collect"
-# The unit that holds the FC's port, stopped by name so `coord fc-reboot` can reach the FC.
+# The unit that holds the FC's port, stopped by name so `coord fc-reboot` and
+# `coord fc-params` can reach the FC.
 FC_TALKER_UNIT = "coordinator-mavlink"
+# LOG_DISARMED for the run's log, and the value the FC flies with (ardupilot/inputs). The FC
+# marks a log for discard when it OPENS it, if LOG_DISARMED is 3 then
+# (AP_Logger_File::start_new_log), and deletes a marked log at the next boot; a bench log
+# never sees an arm. So the run's log opens under 1 and is kept; the value goes back to 3
+# at disarm, before the collect's FC reboot opens the next log.
+LOG_DISARMED_BENCH = 1
+LOG_DISARMED_FLOWN = 3
+
+
+def set_log_disarmed(value: int) -> str:
+    """The shell on the coordinator that sets LOG_DISARMED through `coord fc-params push`.
+
+    A one-line .param in a temporary directory, removed whatever the push says; the push's
+    export goes nowhere, and its complaints are on stderr. Needs the router stopped.
+    """
+    return (f"(d=$(mktemp -d) && printf 'LOG_DISARMED,{value}\\n' > \"$d/bench.param\" && "
+            f"tar -C \"$d\" -c bench.param | sudo coord fc-params push > /dev/null; "
+            f"rc=$?; rm -rf \"$d\"; exit $rc)")
 
 
 def log(msg: str) -> None:
@@ -322,10 +342,12 @@ def stage_deploy(key: str) -> None:
                 log(f"{other} converge {other_name} is {phase} and no longer watched")
             raise
     # The FC reboots with the rest, so its log for this run starts at this boot, as a
-    # flight's does at power-on. The router holds the port, so it stops first; the
-    # coordinator's reboot below, last in REBOOT_ORDER, starts it again.
-    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && sudo coord fc-reboot")
-    log("FC: rebooted")
+    # flight's does at power-on, and under LOG_DISARMED 1 so it is kept. The router holds
+    # the port, so it stops first; the coordinator's reboot below, last in REBOOT_ORDER,
+    # starts it again.
+    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
+                         f"{set_log_disarmed(LOG_DISARMED_BENCH)} && sudo coord fc-reboot")
+    log(f"FC: LOG_DISARMED {LOG_DISARMED_BENCH} and rebooted")
     for node in REBOOT_ORDER:
         api(f"/nodes/{node}/reboot", method="POST", timeout=180)
         log(f"{node}: rebooting")
@@ -369,17 +391,30 @@ def stage_disarm(key: str) -> None:
     # reporting that a rebooting machine would not answer.
     wait_for("the coordinator to take the disarm",
              lambda: ssh_coordinator(key, f"echo 0 | sudo tee {BENCH_COLLECT_FILE}") or True, 300, 20)
-    log("bench collect off; 20s for the writers to close out")
+    # LOG_DISARMED back to the value the FC flies with, here because this is also the
+    # onExit handler: a cycle that fails anywhere still leaves the FC as it flies. The
+    # router stays stopped until the collect's coordinator reboot.
+    wait_for("the FC to take LOG_DISARMED back",
+             lambda: ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
+                                          f"{set_log_disarmed(LOG_DISARMED_FLOWN)}") or True, 300, 20)
+    log(f"bench collect off, FC LOG_DISARMED {LOG_DISARMED_FLOWN}; 20s for the writers to close out")
     time.sleep(20)
 
 
 def pick_fc_log(logs: list) -> "dict | None":
-    """The FC log of the current boot: the highest id the FC lists."""
-    return max(logs, key=lambda entry: entry["id"], default=None)
+    """The run's FC log: the newest but one. The newest is the boot the collect's FC
+    reboot started."""
+    ordered = sorted(logs, key=lambda entry: entry["id"])
+    return ordered[-2] if len(ordered) >= 2 else None
 
 
-def stage_collect(flight: str) -> None:
+def stage_collect(flight: str, key: str) -> None:
     before = oldest_boot()
+    # The FC first: its reboot closes the run's log, as a flight's power-off does, before
+    # the pods' reboots and waits. The log the FC opens next is under LOG_DISARMED 3 again
+    # and goes at its next boot. The router is stopped from the disarm stage.
+    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && sudo coord fc-reboot")
+    log("FC: rebooted, closing the run's log")
     for node in REBOOT_ORDER:
         api(f"/nodes/{node}/reboot", method="POST", timeout=180)
     log("every node rebooting -- this is what makes the data durable, since the router's "
@@ -399,11 +434,8 @@ def stage_collect(flight: str) -> None:
         targets.append({"node": node, "kind": "session", "id": best["session"]})
     if not targets:
         raise SystemExit("[bench] no node had a closed session to collect")
-    # The FC's log for this run: the deploy stage rebooted the FC, and nothing has since, so
-    # it is the highest id. Pulled before anything reboots the FC again: LOG_DISARMED 3
-    # discards a log that never saw an arm at the next boot. Reading it closes it on the FC
-    # (AP_Logger_File's read opens with stop_logging()), so the copy is the whole log as of
-    # the listing.
+    # The run's FC log, closed by the FC reboot above and kept because it opened under
+    # LOG_DISARMED 1. Pulled in the same workflow as the sessions.
     fc_log = pick_fc_log(api("/nodes/coordinator/fc-logs", timeout=300).get("logs", []))
     if fc_log is None:
         log("FC: no log to collect")
@@ -452,7 +484,7 @@ def main() -> int:
     elif args.stage == "collect":
         if not args.flight:
             ap.error("collect needs --flight")
-        stage_collect(args.flight)
+        stage_collect(args.flight, args.ssh_key)
     return 0
 
 

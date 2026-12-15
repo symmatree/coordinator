@@ -234,9 +234,9 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         check("deploy reboots all three",
               sorted(c[1] for c in calls if c[1].endswith("/reboot"))
               == sorted(f"/nodes/{n}/reboot" for n in bc.NODES))
-        check("deploy reboots the FC, with the router stopped for its port",
-              any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && sudo coord fc-reboot" in c
-                  for c in sent), str(sent))
+        check("deploy stops the router, sets LOG_DISARMED 1 and reboots the FC, in that order",
+              any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && "
+                  f"{bc.set_log_disarmed(1)} && sudo coord fc-reboot" in c for c in sent), str(sent))
     if stage == "arm":
         # Nothing is stopped: the window opens on the bench's collect file alone, and the
         # router keeps the FC link through it (coordinator#914, #970).
@@ -248,6 +248,8 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
     if stage == "disarm":
         check("disarm writes 0 to the bench's collect file",
               any(f"echo 0 | sudo tee {bc.BENCH_COLLECT_FILE}" in c for c in sent), str(sent))
+        check("and puts LOG_DISARMED back to 3",
+              any(bc.set_log_disarmed(3) in c for c in sent), str(sent))
         check("disarm reads the roster as a list, which is what /nodes serves",
               ("GET", "/nodes") in calls)
         check("it addresses the coordinator by the roster's own host field",
@@ -267,9 +269,12 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         check("and it names the chosen session for every node, the coordinator included",
               sorted(t["node"] for t in sessions_sent) == sorted(bc.NODES)
               and all(t["id"] == "aaaa" for t in sessions_sent), str(sent_targets))
-        check("and the FC's log of this boot, the highest id",
+        check("collect reboots the FC, with the router stopped",
+              any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && sudo coord fc-reboot" in c
+                  for c in sent), str(sent))
+        check("and collects the run's FC log, the newest but one",
               [t for t in sent_targets if t["kind"] == "fc-log"]
-              == [{"node": "coordinator", "kind": "fc-log", "id": 9}], str(sent_targets))
+              == [{"node": "coordinator", "kind": "fc-log", "id": 8}], str(sent_targets))
         check("then follows the workflow rather than a run of its own",
               any(c[1].startswith("/workflows/") for c in calls), str(calls))
 
@@ -295,6 +300,8 @@ check("a local run has no manifest, which is not an error",
 # A local build leaves the field empty rather than omitting it (see the Dockerfile).
 (Path(_tdv) / "empty").write_text('ORG_OPENCONTAINERS_IMAGE_REVISION=""\n')
 check("no FC logs is no FC log target", bc.pick_fc_log([]) is None)
+check("one FC log is no run log: it is the boot the collect started", bc.pick_fc_log([{"id": 4}]) is None)
+check("LOG_DISARMED is set through coord fc-params push", "sudo coord fc-params push" in bc.set_log_disarmed(1) and "LOG_DISARMED,1" in bc.set_log_disarmed(1))
 check("an empty revision reads as absent rather than as a build",
       bc.build_revision(str(Path(_tdv) / "empty")) is None)
 shutil.rmtree(_tdv, ignore_errors=True)
@@ -365,8 +372,10 @@ finally:
 
 check("disarm waits for a rebooting coordinator instead of failing the cycle",
       _disarmed is True, str(_disarmed))
-check("and it wrote 0 to the arm file when the box came back",
-      _tries and _tries[-1].startswith("echo 0 |"), str(_tries[-1:]))
+check("and it wrote 0 to the bench's collect file when the box came back",
+      len(_tries) >= 3 and _tries[2].startswith("echo 0 |"), str(_tries))
+check("then put LOG_DISARMED back to 3",
+      _tries[-1].endswith(bc.set_log_disarmed(3)), str(_tries[-1:]))
 
 # ---- a failed converge names the one still running ------------------------------------
 # Submitting both before watching either means a failure on the first leaves the second
