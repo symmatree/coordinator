@@ -14,6 +14,11 @@ PRs have landed in `containers/`. What is *not* in scope is owning the collectio
 ground platform files flights, the flight platform converges devices, and this role is their
 consumer.
 
+This role owns the analysis notebooks and the runner, and their failures. A problem it surfaces
+in another layer stays that layer's: camera sync is flight-platform's (it is that software's
+mechanism), and the vehicle's magnetic and electrical environment is flight-hardware's. This role
+observes, surfaces and confirms with analysis; it does not take those problems on.
+
 ## The charge on this file
 
 Update it at the END of a session, not during. A working period is not a place for small
@@ -66,21 +71,23 @@ where are that island's edges" terminates.
    deliberately free of interpretation; the arguments live in the theory ledger.
 6. **`analysis/README.md`** -- index of what each module and notebook does.
 
-## Where things stand (2026-12-06)
+## Where things stand (2026-12-14)
 
 **The vehicle** (flight-platform's handoff has the detail): rebuilt after 2026-11-16 with new
 motors, a replacement ESC on stock AM32 v2.22, the former backup FC on Copter 4.7.3, a taller GPS
 mast, and a TFS20-L rangefinder. The pack rides underslung on the sensor raft
 (`docs/rekon10/sensor-raft.md`), and on the current landing gear the airframe sits level at rest.
-A pod carries zero, one or two ADXL345s by flight; the flight's README says which and where.
+From 2026-12-13-map-attempt-2 the EKF's height source is GPS (`EK3_SRC1_POSZ` 3, coordinator#949).
+A pod carries zero, one or two ADXL345s by flight; the flight's README says which and where, and
+gravity says which chip select is which mount (`docs/rekon10/vibration-testing.md`, section 6).
 
 **Open, this role's:**
-- coordinator#878: problems in how `time-sync.ipynb` presents things, from the operator's review.
-- **Not yet done:** `power-sensors.ipynb` joining the runner. The operator's rule: every
-  notebook that isn't flight-specific runs in the standard set (an autotune analysis, say, would
-  not); `power-sensors` is not flight-specific.
-- coordinator#644 (draft, SIFT + RANSAC between consecutive stills): the operator has not
-  decided; the mapping pipeline is ODM, and it is the mapping role's lane now.
+- coordinator#977 is merged (2026-12-14): sortie times come once from `flight-analysis`, from the
+  FC's land detector, in `flight-analysis-<log>.json`, and the per-pod notebooks read them (Seth:
+  consume it from the JSON, not parallel copies). Its first runner run is the 2026-12-15 04:00 UTC
+  nightly, which redoes every flight.
+- coordinator#976: the FC's own vibration spectrum without pod accelerometers. Seth: a
+  nice-to-have, since he plans to keep at least the two on campod-sw.
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
 Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
@@ -88,6 +95,8 @@ with the workflow's `flight` parameter (`docs/flight-analysis-runner.md`, "One f
 nightly, `0 4 * * *` UTC (11 pm Eastern), is the backstop. Runs share one lock, so two never
 write the same files at once; before the lock, on 2026-12-06, a manual job alongside the nightly
 left two `time-sync` notebooks empty and one output not matching its provenance.
+- **What is in the set:** the operator's rule is that every notebook that isn't flight-specific
+  runs in it (an autotune analysis, say, would not).
 - **Placement:** lancer, 6Gi request, 8Gi limit (tiles#1019). `vibration-spectrogram` peaks at
   5.67 GiB on a 20-minute log; at 4Gi it was killed, and with a 1Gi request it was scheduled onto
   a worker that then ran out of memory (tiles-wk-2, 2026-12-06).
@@ -100,31 +109,34 @@ left two `time-sync` notebooks empty and one output not matching its provenance.
 timestamp goes to FC time through the PPS edges both sides logged: `analysis/clock_join.py`, run
 once per flight by `time-sync.ipynb` into `derived/time-sync-fc-map.csv` (`AGENTS.md`;
 `docs/flight-data-interpretation.md`, "Getting to FC time"). What the FC's UTC does depends on
-which way its oscillator is wrong (`docs/time-base.md`). coordinator#878 holds the operator's
-review of how `time-sync.ipynb` presents things.
+which way its oscillator is wrong (`docs/time-base.md`). On both 2026-12-13 flights one pod's
+clock wandered (PPS phase sd 200-270 us) after settling but outside the armed window; inside it
+every pod held single-digit microseconds. flight-platform follows that up.
 
-**2026-12-05-rotation-canopy**, the first payload flight since the rebuild (two pods, se and sw):
-- **Regimes** with times and both pods' frame numbers are in the flight's `NOTES.md`.
-- **Camera sync (coordinator#862):** answered on the issue from `time-sync`'s camera-sync section.
-  The manual clock steps before arming moved sw off se; after its step sw logged no correction
-  for 82 s, then the offset decayed with a time constant of about 110 s, so in the armed window the
-  shutters were a median 12.4 ms apart. That the slow decay is libcamera's `ClockRecovery`
-  de-jitter is read from the source, not tested.
-- **Vibration:** VIBE ran above 20 m/s^2 through the punch-out and the slow descent after it, and
-  spiked at touchdown. `flight-analysis`'s VIBE statistics stop 5 s before touchdown, so its
-  34 m/s^2 maximum is from the punch-out or descent. Its plot clips at about 21.
-- **Compass (coordinator#674):** test runs of `flight-analysis`'s compass section showed the field
-  changing little with current at payload draw and an 8.5 mG spread across a full rotation. Those
-  are test-run numbers; the result for the issue is the runner's compass output for this flight.
+**Camera sync:** since `time-sync` reconciles each client's packets with the leader's sent and
+actual frame period, the slow convergence on 2026-12-05 and the 2026-12-06 bench is read as the
+leader's frame-period estimate starting off and decaying (coordinator#880, flight-platform's
+measurement). On both 2026-12-13 flights the leader started clean and every client sat a median
+20-29 us from it over the armed window, at most 0.2 ms.
 
-**2026-11-29-autotune** (no payload): the FC's analog shunt reads 52% of the PM02D, implying
-`BATT2_AMP_PERVLT` about 77 against the 40 configured. ESC telemetry `Volt`/`Curr`/`Temp`/`CTot`
-is unusable (interpretation doc, `ESC` row; coordinator#877).
+**2026-12-13-map-attempt-2**, the first automated survey (map-test at 30 m, 3 m/s), and
+**2026-12-13-autocal**, the stepped-rotation calibration flown with ne's and nw's lens caps on
+(reflown later): each flight's `NOTES.md` has a "Findings (flight-analysis)" section with
+provenance. The survey's stills are the sharpest recorded (in-flight medians 2.40-2.66); grouped
+by phase, the collection legs had the steadiest rotation and the best tenth percentile, and the
+highest VIBE fell in RTL. Its heading agreed with GPS (coordinator#674); RTK fixed 89 s into the
+survey with a 0.34 m height step (coordinator#195), on the first flight with GPS height.
+
+**Power:** the analog sensor now matches the PM02D (gain 1.003-1.006 on 2026-12-13) with
+`BATT2_*` as fitted in coordinator#883. ESC telemetry `Volt`/`Curr`/`Temp`/`CTot` is unusable
+(interpretation doc, `ESC` row; coordinator#877).
 
 **Motors:** one table, `docs/rekon10/ardupilot.md`, "Which motor is which"; one lookup,
 `analysis/motors.py`; `AGENTS.md`, "Naming motors". Name motors by corner; front against rear is
-the forward-CG split (coordinator#169). ESC RPM is bi-directional DShot and good, apart from
-single-sample spikes (540800 on 2026-12-05) that nothing yet counts.
+the forward-CG split (coordinator#169: 18.8% on 2026-12-05 with two pods, 10.6% on
+2026-12-13-map-attempt-2 with four). ESC RPM is bi-directional DShot and good, apart from the
+540800 reads at motor release (interpretation doc, `ESC` row), which `flight-analysis` drops from
+its RPM statistics (coordinator#977).
 
 **2026-11-07-crash:** a NW motor failure on the climb (RPM per command fell 36%), the first `CAM`
 PPS edges in flight, and the flight `time-sync`'s edge map was first tested on. The README has it.
