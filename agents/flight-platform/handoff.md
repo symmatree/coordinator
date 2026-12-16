@@ -90,10 +90,10 @@ capture while the mission is collecting, not from arm to disarm. Seth's design, 
 
 **Measured on the bench, 12-15** (`bench-20261215-collect`, `-collect-2`):
 - **FC time:** every pod maps to it.
-- **Pairing:** all pod pairs matched every still, worst 68 µs.
+- **Pairing:** all pod pairs matched every still, worst 68 us.
 - **The router through the window:** TIMESYNC 0.26-0.57 ms rms.
 - **3 Mbaud:** the FC log downloaded at 211 KiB/s, against 120 at 1.5 Mbaud (coordinator#956).
-- **#955's 200 µs tolerance:** corrections of 74 µs left the panel upper case through the
+- **#955's 200 us tolerance:** corrections of 74 us left the panel upper case through the
   window.
 - **Capture runs from arm to disarm, not the template's window:** Argo once took 58 s to start
   the disarm pod, giving 181 stills in a 120 s window.
