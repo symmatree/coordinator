@@ -43,10 +43,12 @@ in this order:
      skipped (coordinator#193): **`analysis/flight-analysis.ipynb`**, the executed `.ipynb`
      beside the log, with `flight-analysis-<stem>.json` (its agent-readable stats, including the
      sortie times -- arm, motors released, liftoff, touchdown, disarm -- from the FC's land
-     detector, and the intervals the other notebooks work over: `flying`, liftoff to touchdown,
-     and `collecting`, the armed span, when the pods capture. A log the FC was never armed in (a
-     bench run) has no `flying` and collects for its whole length, so the collection analyses
-     still run on it) and `flight-analysis-<stem>.polisher.json`. It runs after `time-sync` because
+     detector, and the intervals the other notebooks work over: `flying`, liftoff to touchdown;
+     `armed`, arm to disarm; and `collecting`, the list of spans the pods capture in, from the
+     mission's collect markers (the `NVF` "collect" rows `payload-collect.lua` logs,
+     coordinator#970), or the armed span on a log from before the markers. A log the FC was never
+     armed in (a bench run) has no `flying`, and is armed and collecting for its whole length, so
+     the per-pod analyses still run on it) and `flight-analysis-<stem>.polisher.json`. It runs after `time-sync` because
      its links section takes the coordinator session paired with the log, and the armed window in
      UTC, from `time-sync.json`; its inputs are the `.bin`, that session's `vehicle.tlog` and
      `ground/*.tlog*`, so a newly collected tlog re-runs it.
@@ -56,7 +58,7 @@ in this order:
      fresh while the log, the coordinator's sessions and `ground/backpack-metrics-*.json` are
      unchanged.
    - **per `.bin`**, `analysis/power-sensors.ipynb` -> `derived/power-sensors-<log>.{ipynb,json}`
-     and its figures, over the collecting interval; fresh while the log and its
+     and its figures, over the armed interval; fresh while the log and its
      `flight-analysis-<stem>.json` are unchanged.
    - **per campod session**, `analysis/vibration-spectrogram.ipynb` when the session has an
      `accel-*.jsonl` with at least one sample batch after its header line, and `analysis/image-sharpness-vs-motion.ipynb` when it has a
