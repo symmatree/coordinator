@@ -82,8 +82,13 @@ jobs:
           file: odm/Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.docker-metadata.outputs.tags }}
+          # metadata-action's labels name coordinator (source, revision, created); the image is ODM,
+          # so its license, title and description are ODM's, after them so they win.
           labels: |
             ${{ steps.docker-metadata.outputs.labels }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.title=coordinator-odm
+            org.opencontainers.image.description=OpenDroneMap ${{ steps.pins.outputs.odm_tag }} with coordinator's patches (mapping/odm/patches)
             fleet.source.ref=${{ github.ref }}
             org.symmatree.odm.ref=${{ steps.pins.outputs.odm_tag }}
             org.symmatree.odm.commit=${{ steps.pins.outputs.odm_sha }}
