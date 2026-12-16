@@ -41,13 +41,67 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-13)
+## Where things stand (2026-12-16)
+
+**In flight when this was written:** `bench-simflight-hfb5d` (flight `bench-20261216-relay`,
+submitted 18:01 UTC, window 120 s, fleet-control on `6805f32`). It is the first run of the
+whole collect chain through the FC (coordinator#999), and its converge is what puts #999 on the
+coordinator. When it finishes:
+- **Did it pass the arm stage?** Arm waits up to 30 s for `fc_collect` to read 1 after
+  `coord collect start`; a failure there means the chain is broken somewhere.
+- **Run the flight-analysis workflow** on `rekon10/bench-20261216-relay`.
+- **Answer flight-analysis's two open questions** (they asked about #999 on 12-16):
+  - whether "COLLECT relay loaded" lands in the FC log's `MSG`;
+  - whether the command path's start and stop leave `NVF` collect rows like the mission's.
+  The FC log from this run settles both.
+
+**Capture follows the mission, through the FC (coordinator#970).** Seth's requirement: the pods
+capture while the mission is collecting, not from arm to disarm. Seth's design, as built:
+- **Two events, start and stop,** mapped onto one boolean on disk.
+- **The FC's `payload-collect.lua` is a stateless echo** with two inputs: the mission's
+  item 217 markers, and `COMMAND_LONG` `MAV_CMD_USER_1` (31010, param1 1 or 0) from any channel.
+  It sends each event once as `NAMED_VALUE_FLOAT` "collect", logged as NVF, plus `COLLECT n
+  (mission|command)`. No arm or mode gating and no repeats: Seth called both mis-features, and
+  the link has no measured loss.
+- **The router** sends one `COMMAND_LONG` per write of `collect_request` (`coord collect
+  start|stop`) and writes `fc_collect` from the echo.
+- **pod-link, oak-capture and coord-rtc read `fc_collect` only.** The FC is the one authority.
+- **Every mission carries markers** around its legs (coordinator#983). A mission without
+  markers captures nothing; a mission left mid-leg sends no stop.
+- **On the FC's card** since 12-16 17:58 UTC, from main: the script plus ArduPilot's Lua MAVLink
+  modules (`ardupilot/scripts/modules/MAVLink/`, copied from Copter-4.7.3). It logged "COLLECT
+  relay loaded" at boot.
+- **Not yet seen end to end in flight:** the first leg's start. Watch `GET /fc/status` for
+  `COLLECT 1 (mission)` and the panel mark changing from `=` to `+`.
+- **Next layer (Seth's idea, not built):** the coordinator replays a mission file's markers,
+  and optionally its leg timing, so a bench window captures in a flight's rhythm.
+
+**The bench cycle now** (`harness/bench_cycle.py`; #985, #987, #999):
+- **Deploy:** request the campods' reboots. On the coordinator: stop the router, `coord
+  fc-params set LOG_DISARMED 1`, `coord fc-reboot`. Then reboot the coordinator.
+- **Arm:** `coord collect start`, then wait for the FC's echo.
+- **Disarm** (also the on-exit handler): `coord collect stop`, wait for the echo (not fatal),
+  stop the router, `LOG_DISARMED` 3.
+- **Collect:** request the campods' reboots, reboot the FC (which closes the run's log), reboot
+  the coordinator. Then wait, list, and pull the sessions and the run's FC log (the
+  second-highest id) in one workflow.
+- **Why `LOG_DISARMED` 1:** the FC decides whether to discard a never-armed log when it opens
+  the log, so the value has to be 1 before the deploy's FC reboot.
+
+**Measured on the bench, 12-15** (`bench-20261215-collect`, `-collect-2`):
+- **FC time:** every pod maps to it.
+- **Pairing:** all pod pairs matched every still, worst 68 µs.
+- **The router through the window:** TIMESYNC 0.26-0.57 ms rms.
+- **3 Mbaud:** the FC log downloaded at 211 KiB/s, against 120 at 1.5 Mbaud (coordinator#956).
+- **#955's 200 µs tolerance:** corrections of 74 µs left the panel upper case through the
+  window.
+- **Capture runs from arm to disarm, not the template's window:** Argo once took 58 s to start
+  the disarm pod, giving 181 stills in a 120 s window.
 
 **The vehicle:** coordinator and four campods, cameras on all four (B0310s), campod-se the sync
-leader; no OAK; SH1106 off. All four Zeros are on the new standalone mounts (12-12). All five
-nodes run the converge from `b927749` (`bench-20261213-four-pods`), and the bench cycle runs all
-four pods again (coordinator#937). All-up flight weight 3008.5 g (Seth, 12-13). The coordinator
-is on a new, larger card since 12-05.
+leader; no OAK; SH1106 off. All four Zeros are on the new standalone mounts (12-12). The 12-15
+bench runs converged every node from `0dfc369`; `bench-20261216-relay` converges `6805f32`. All-up
+flight weight 3008.5 g (Seth, 12-13). The coordinator is on a new, larger card since 12-05.
 
 **The pods' USB data links (12-12):** two failed, each from the Zero's side.
 - **campod-sw:** its gadget link kept coming up at full speed for about 16 minutes at boot,
@@ -84,6 +138,15 @@ its `NOTES.md`). Two full rotations in Auto, with Loiter repositioning between t
   (coordinator#923).
 - **Vibration:** max 25.9 m/s^2, no clipping.
 - **ESC telemetry:** unusable (coordinator#948).
+
+**`2026-12-13-map-attempt-2`, the first automated survey with imagery** (fc-log-7; NOTES.md).
+- **The flight:** map-test at 30 m, flown before the collect markers, so capture ran arm to
+  disarm. Taken off in AltHold in RTK float. Seth ended RTL's descent in Loiter and landed in
+  Land.
+- **Results:** 474 stills per pod, all pairs matched. Mapping found every pod sharp. Its run is
+  on lancer.
+- **First flight on GPS height:** true height minus EKF height was 0.07 m rms. The rangefinder
+  against GPS agreed within 2 cm over the landing site (coordinator#884).
 
 **First flight without a crash in a while:** `2026-12-05-rotation-canopy` (southern pair,
 fc-log-37; Seth's description of the regimes is its `NOTES.md`). Collected. campod-sw never
@@ -226,7 +289,10 @@ stays; possibly `reset-gpios` for the IMX708 node.
 so its pin breaks at their next release. A reimage is a physical reflash (`Flash-Card.ps1`),
 then `docs/fleet-bringup.md`.
 
-**FC configuration on the FC** (export coordinator#952, 2026-12-13):
+**FC configuration on the FC** (export coordinator#975, 2026-12-14; #952 before it). Since
+#975 the FC link runs at 3 Mbaud (`SERIAL4_BAUD` 3000000), and every `coord fc-*` tool and the
+router match it. The mission on the FC is the marked `map-test` (27 items, loaded 2026-12-15).
+The rest, from #952:
 - **Height:** `EK3_SRC1_POSZ` 3, GPS height. It falls back to the baro after 2 s without GPS,
   or when vertical accuracy is over `EK3_GPS_VACC_MAX` (0.15 m) for 1 s. Float reads 5-8 cm,
   so float flies on GPS too, including its step when the fix arrives. Every flight through
@@ -234,8 +300,6 @@ then `docs/fleet-bringup.md`.
 - **Other settings:** `LOG_DISARMED` 3, `LOG_REPLAY` 0, `GPS1_POS_Z` -0.225, roll/pitch
   autotune of 11-29, SC = Auto (the stored mission), BATT2 fitted to the PM02D, and the TFS20-L
   rangefinder.
-- **Mission:** the stepped rotation, 74 items, loaded 12-12 from `8140d85`. It is equivalent
-  to the regenerated file from coordinator#938.
 - **Clock:** this FC's UTC runs +1684 ppm and only moves forward while disarmed
   (`AP_RTC::set_utc_usec` at `Copter-4.7.3`; `docs/time-base.md`, coordinator#852).
 
@@ -355,6 +419,26 @@ source were stated and withdrawn in one day (coordinator#880 lists them). State 
 as a reading, measure before concluding, and record the measurement on the issue.
 
 **A query window is not the data's extent.** Report the window you asked for as yours.
+
+**Nothing unmerged goes on the vehicle, and every device action is asked for, exactly.**
+On 12-14 I put a draft Lua script on the FC's card and rebooted the FC because Seth said "test it
+live". He meant one command over the link and a look at mLRS. Main's protection exists for the
+vehicle; a merged change rolled back is more traceable than an unmerged one.
+
+**Answer the question before building.** When Seth asks why, or how long, stop and answer.
+Twice on 12-15 I kept changing a PR on my own assumption while he was asking about it. State a
+plan as its exact order of operations (what runs, where, before what), not as rough durations,
+and look for what needlessly waits on what.
+
+**Check a claim against its source before stating it.** Things I said that had no basis:
+- "Several hundred MB" for a bench FC log: wrong rate and wrong span.
+- "The lossy mLRS link": never measured.
+- Repeating each collect value twice: an imagined threat.
+- A UTC-label offset flagged as surprising: it is documented behaviour.
+
+**A wait loop that exits on unfinished checks is not a wait.** `until` loops over check runs
+returned early three times on 12-15/16. Use `gh pr checks --watch`, or check that `status` is
+`completed` for every run, before calling anything green.
 
 ## Done, and worth keeping
 
