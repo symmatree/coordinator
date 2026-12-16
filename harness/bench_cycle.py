@@ -39,16 +39,17 @@ The waits that matter, and what each is for:
   radio closed after the reboot on every node the roster reaches via the coordinator, and
     confirmed closed before the ready wait -- the window and the collect then run with
     that pod's WiFi off; its next converge opens it again
-  the window opened by the bench's own collect file, with nothing stopped -- the router
-    keeps the FC link and its own files, so the window's tlog, timesync and fc_time are
-    recorded (coordinator#914, #970)
+  the window as a start and a stop through the FC (`coord collect`, relayed by the router,
+    echoed by the FC's payload-collect.lua), the path a mission's markers take, with
+    nothing stopped -- the router keeps the FC link, so the window's tlog, timesync and
+    fc_time are recorded, and the arm waits for the FC's echo (coordinator#914, #970)
   nothing touched during the window -- every command on a 417 MiB board evicts the
     camera's working set, and timing is what is under test
 
 Environment, all of which the fleet-control pod already has:
   FLEET_URL             the API (default below)
-  FLEET_SSH_KEY         private key that reaches pi@coordinator -- for the FC reboot at
-                        deploy and the bench's collect file, neither of which has an API verb
+  FLEET_SSH_KEY         private key that reaches pi@coordinator -- for the FC reboots,
+                        LOG_DISARMED and `coord collect`, none of which has an API verb
   FLEET_SSH_USER        login account on the device (default pi)
 """
 from __future__ import annotations
@@ -79,10 +80,12 @@ READY_NODES = CAMPODS
 # and the ssh fallback (its hop), so a pod asked after it is gone cannot be reached
 # (bench-20261206-four-pods: campod-nw's reboot 502'd with the coordinator's ssh refused).
 REBOOT_ORDER = (*CAMPODS, "coordinator")
-# The bench's own collect file (coordinator#970). pod-link captures while it or the FC's
-# collect file is on, so the window opens without touching the armed flag or the router,
-# and the FC link runs through it (coordinator#914).
-BENCH_COLLECT_FILE = "/var/lib/coordinator/ipc/bench_collect"
+# The window is a start and a stop of collection from the coordinator (`coord collect`),
+# which the router relays to the FC and the FC echoes as the "collect" the payload captures
+# from: the same path a mission's markers take (coordinator#970). The router writes the
+# echo here; the stage waits for it, so the window opens only once the whole chain has.
+FC_COLLECT_FILE = "/var/lib/coordinator/ipc/fc_collect"
+COLLECT_ECHO_S = 30
 # The unit that holds the FC's port, stopped by name so `coord fc-reboot` and
 # `coord fc-params` can reach the FC.
 FC_TALKER_UNIT = "coordinator-mavlink"
@@ -382,12 +385,14 @@ def stage_deploy(key: str) -> None:
 
 
 def stage_arm(key: str) -> None:
-    # Opens the window by the bench's collect file alone. Nothing is stopped: the router
-    # keeps the FC link and owns the armed flag and the FC's collect file, and the window's
-    # FC records (tlog, timesync, fc_time) run through it.
-    ssh_coordinator(key, f"echo 1 | sudo tee {BENCH_COLLECT_FILE}")
-    log("coordinator: bench collecting. The window is the workflow's suspend step, so "
-        "nothing of ours runs during it")
+    # Opens the window with a start through the FC, and waits for the FC's echo to reach
+    # the router's collect file: the window opens only once the whole chain has. Nothing
+    # is stopped, so the window's FC records (tlog, timesync, fc_time) run through it.
+    ssh_coordinator(key, "sudo coord collect start")
+    wait_for("the FC to echo the start",
+             lambda: ssh_coordinator(key, f"cat {FC_COLLECT_FILE}").strip() == "1", COLLECT_ECHO_S, 2)
+    log("FC: collecting. The window is the workflow's suspend step, so nothing of ours "
+        "runs during it")
 
 
 def stage_disarm(key: str) -> None:
@@ -396,14 +401,22 @@ def stage_disarm(key: str) -> None:
     # coordinator. Disarming has to actually land, so it waits for the box rather than
     # reporting that a rebooting machine would not answer.
     wait_for("the coordinator to take the disarm",
-             lambda: ssh_coordinator(key, f"echo 0 | sudo tee {BENCH_COLLECT_FILE}") or True, 300, 20)
+             lambda: ssh_coordinator(key, "sudo coord collect stop") or True, 300, 20)
+    # Not fatal: as the onExit handler after a failure the router may not be running, and
+    # LOG_DISARMED still has to go back below. A router that starts writes the file 0.
+    try:
+        wait_for("the FC to echo the stop",
+                 lambda: ssh_coordinator(key, f"cat {FC_COLLECT_FILE}").strip() == "0",
+                 COLLECT_ECHO_S, 2)
+    except SystemExit as exc:
+        log(f"FC: no stop echo ({exc}); going on to LOG_DISARMED")
     # LOG_DISARMED back to the value the FC flies with, here because this is also the
     # onExit handler: a cycle that fails anywhere still leaves the FC as it flies. The
     # router stays stopped until the collect's coordinator reboot.
     wait_for("the FC to take LOG_DISARMED back",
              lambda: ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
                                           f"{set_log_disarmed(LOG_DISARMED_FLOWN)}") or True, 300, 20)
-    log(f"bench collect off, FC LOG_DISARMED {LOG_DISARMED_FLOWN}; 20s for the writers to close out")
+    log(f"FC: collection stopped, LOG_DISARMED {LOG_DISARMED_FLOWN}; 20s for the writers to close out")
     time.sleep(20)
 
 
@@ -469,7 +482,7 @@ def main() -> int:
     ap.add_argument("stage", choices=STAGES, help="which step of the workflow to run")
     ap.add_argument("--flight", help="flight directory name; required by `collect`")
     ap.add_argument("--ssh-key", default=os.environ.get("FLEET_SSH_KEY", "/secrets/ssh/id"),
-                    help="key that reaches the coordinator, for the FC reboot and the bench's collect file")
+                    help="key that reaches the coordinator, for the FC reboots, LOG_DISARMED and coord collect")
     args = ap.parse_args()
 
     # WHICH BUILD IS RUNNING, first line, the way run-playbook.sh prints `[step] driver`.

@@ -194,13 +194,23 @@ def _drive(stage, extra=()):
 
     class _Done:
         returncode = 0
-        stdout = "1"
+
+        def __init__(self, stdout="1"):
+            self.stdout = stdout
+
+    echo = {"collect": "0"}  # what the FC last echoed: the router's collect file
 
     def fake_run(argv, **kw):
         # The WHOLE command line: the login target is an argument too, and asserting only
         # on the trailing command is how an unreachable host goes unnoticed.
         sent.append(" ".join(argv))
         fleet.calls.append(("SSH", argv[-1]))  # on the same timeline as the API calls
+        if argv[-1].endswith("coord collect start"):
+            echo["collect"] = "1"
+        elif argv[-1].endswith("coord collect stop"):
+            echo["collect"] = "0"
+        if argv[-1].endswith(f"cat {bc.FC_COLLECT_FILE}"):
+            return _Done(echo["collect"])
         return _Done()
 
     bc.api, bc.time.sleep, bc.subprocess.run = fleet, lambda *_: None, fake_run
@@ -244,16 +254,18 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
               any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && "
                   f"{bc.set_log_disarmed(1)} && sudo coord fc-reboot" in c for c in sent), str(sent))
     if stage == "arm":
-        # Nothing is stopped: the window opens on the bench's collect file alone, and the
-        # router keeps the FC link through it (coordinator#914, #970).
+        # Nothing is stopped: the window opens with a start through the FC, and the router
+        # keeps the FC link through it (coordinator#914, #970).
         check("arm does not quiesce the coordinator",
               ("POST", "/nodes/coordinator/stop-capture") not in calls, str(calls))
         check("arm stops nothing", not any("systemctl stop" in c for c in sent), str(sent))
-        check("arm writes 1 to the bench's collect file",
-              any(f"echo 1 | sudo tee {bc.BENCH_COLLECT_FILE}" in c for c in sent), str(sent))
+        check("arm asks the FC to start, through the router",
+              any(c.endswith("sudo coord collect start") for c in sent), str(sent))
+        check("and waits for the FC's echo in its collect file",
+              any(c.endswith(f"cat {bc.FC_COLLECT_FILE}") for c in sent), str(sent))
     if stage == "disarm":
-        check("disarm writes 0 to the bench's collect file",
-              any(f"echo 0 | sudo tee {bc.BENCH_COLLECT_FILE}" in c for c in sent), str(sent))
+        check("disarm asks the FC to stop, through the router",
+              any(c.endswith("sudo coord collect stop") for c in sent), str(sent))
         check("and puts LOG_DISARMED back to 3",
               any(bc.set_log_disarmed(3) in c for c in sent), str(sent))
         check("disarm reads the roster as a list, which is what /nodes serves",
@@ -383,8 +395,8 @@ finally:
 
 check("disarm waits for a rebooting coordinator instead of failing the cycle",
       _disarmed is True, str(_disarmed))
-check("and it wrote 0 to the bench's collect file when the box came back",
-      len(_tries) >= 3 and _tries[2].startswith("echo 0 |"), str(_tries))
+check("and it asked the FC to stop when the box came back",
+      len(_tries) >= 3 and _tries[2] == "sudo coord collect stop", str(_tries))
 check("then put LOG_DISARMED back to 3",
       _tries[-1].endswith(bc.set_log_disarmed(3)), str(_tries[-1:]))
 

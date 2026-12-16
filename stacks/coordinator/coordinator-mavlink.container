@@ -25,6 +25,8 @@ Environment=OAK_ARM_FILE=/tmp/fc_armed
 # pod-link and oak-capture capture from it, and coord-rtc holds the chip while it is on
 # (coordinator#970).
 Environment=MAVLINK_COLLECT_FILE=/tmp/fc_collect
+# Starts and stops from the Linux side (`coord collect start|stop`), relayed to the FC.
+Environment=MAVLINK_COLLECT_REQUEST_FILE=/tmp/collect_request
 # The captures root, not a file: the router appends <node>/<boot-id>/ itself. Empty
 # disables timesync.jsonl and vehicle.tlog.
 Environment=COORD_CAPTURES_DIR=/captures

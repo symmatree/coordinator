@@ -156,7 +156,7 @@ func loadConfig() (config, error) {
 		role:         env("POD_LINK_ROLE", ""),
 		broker:       env("POD_LINK_BROKER", "tcp://10.55.0.1:1883"),
 		node:         nodeName(),
-		collectFiles: strings.Split(env("POD_LINK_COLLECT_FILES", "/tmp/fc_collect,/tmp/bench_collect"), ","),
+		collectFiles: strings.Split(env("POD_LINK_COLLECT_FILES", "/tmp/fc_collect"), ","),
 		flagFile:     env("POD_LINK_FLAG_FILE", "/tmp/campod_capture"),
 
 		cameraStatusFile: env("POD_LINK_CAMERA_STATUS_FILE", "/tmp/campod_camera_status"),

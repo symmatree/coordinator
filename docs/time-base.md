@@ -234,11 +234,11 @@ the chip itself, so an unset chip means an unset system clock. Set the system cl
 is the whole requirement -- the point is to avoid the 26-year jump, and the FC corrects
 the rest once it has a fix.
 
-**Why the chip is held on armed or collecting.** pod-link's publisher captures while either
-collect file is on (`fc_collect` from the mission's markers, `bench_collect` from a bench
-cycle; coordinator#970), so coord-rtc reads the same two files the pods act on, plus the arm
-flag. A new way to start capture has to be one of those files, or coord-rtc and the pods
-will disagree about when capture is on.
+**Why the chip is held on armed or collecting.** pod-link's publisher captures while
+`fc_collect` is on: the router writes it from the FC's "collect", which relays a mission's
+markers and `coord collect` (coordinator#970). coord-rtc reads the same file the pods act on,
+plus the arm flag. A new way to start capture has to go through the FC to that file, or
+coord-rtc and the pods will disagree about when capture is on.
 
 **Correcting the chip is coherent, not disruptive.** The write moves the label and the
 edge together, and every consumer takes a buffered copy of that edge, so they all step at

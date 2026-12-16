@@ -97,9 +97,9 @@ int main() {
     const int max_exposure_us = env_int("OAK_MAX_EXPOSURE_US", 1000);
     const int jpeg_quality = env_int("OAK_JPEG_QUALITY", 90);
     const int accel_hz = env_int("OAK_IMU_ACCEL_HZ", 250);
-    // Capture while either collect file is on, the FC's or the bench's -- the same gate
-    // pod-link publishes to the campods (coordinator#970).
-    const auto flag_paths = capture::env_paths("OAK_CAPTURE_FLAGS", "/ipc/fc_collect,/ipc/bench_collect");
+    // Capture while the FC's collect file is on -- the same gate pod-link publishes to the
+    // campods (coordinator#970).
+    const auto flag_paths = capture::env_paths("OAK_CAPTURE_FLAGS", "/ipc/fc_collect");
 
     // The session is the boot id, so this process, the router's timesync.jsonl and
     // vehicle.tlog all land in one directory: captures/<node>/<boot-id>/.

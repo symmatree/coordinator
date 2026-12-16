@@ -429,8 +429,9 @@ devices".
 
 ## Simulated flight on the bench: end-to-end procedure
 
-A full-stack exercise with no vehicle and no FC arm event: the bench's own collect file is written
-by hand so the real capture-intent path runs, with the FC link up throughout, and the run ends with an actual collect-and-retrieve. The
+A full-stack exercise with no vehicle and no FC arm event: collection is started and stopped from
+the coordinator (`coord collect`), through the FC, so the real capture-intent path runs with the FC
+link up throughout, and the run ends with an actual collect-and-retrieve. The
 point is to exercise the whole chain -- intent -> capture -> session -> package -> transfer --
 rather than any one component, and to find out what breaks when all of it runs at once.
 
@@ -440,7 +441,8 @@ The cycle is the `bench-simflight` workflow in tiles
 (`tanka/environments/fleet-control/main.jsonnet`), whose stages are
 [`harness/bench_cycle.py`](../harness/bench_cycle.py): converge every node together, reboot
 the FC and every node, close the radio of every pod reached through the coordinator, wait for each campod's `ready`,
-write the bench's collect file, a measured window with nothing touched, clear it,
+start collection through the FC and wait for its echo, a measured window with nothing touched,
+stop it,
 reboot the FC, then every node, and collect the sessions and the FC's log of the run (the
 cycle sets `LOG_DISARMED` 1 for that log and back to 3 at disarm; `harness/bench_cycle.py`). What each stage does, why each wait is there, and how to submit the workflow
 are in that file's docstring; the fleet-control routes it calls, and what each costs the
