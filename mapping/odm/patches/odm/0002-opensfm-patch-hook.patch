@@ -12,13 +12,15 @@ index 09cc328..8143b5c 100644
    CONFIGURE_COMMAND ${CMAKE_COMMAND} <SOURCE_DIR>/${_proj_name}/src
 diff --git a/SuperBuild/cmake/apply-opensfm-patches.sh b/SuperBuild/cmake/apply-opensfm-patches.sh
 new file mode 100755
-index 0000000..ac5a6e0
+index 0000000..9dcae89
 --- /dev/null
 +++ b/SuperBuild/cmake/apply-opensfm-patches.sh
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,9 @@
 +#!/bin/bash
-+# Applies opensfm-patches/*.patch, beside this script, to the OpenSfM checkout (the working directory).
++# Applies opensfm-patches/*.patch, beside this script, to the OpenSfM checkout (the working
++# directory), in name order; there may be none.
 +set -euo pipefail
++shopt -s nullglob
 +for p in "$(dirname "$0")"/opensfm-patches/*.patch; do
 +  git apply "$p"
 +  echo "applied $(basename "$p")"
