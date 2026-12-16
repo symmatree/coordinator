@@ -1,0 +1,39 @@
+diff --git a/Dockerfile b/Dockerfile
+index c531642..4295e2a 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -12,7 +12,7 @@ WORKDIR /code
+ COPY . ./
+ 
+ # Run the build
+-RUN bash configure.sh install
++RUN PORTABLE_INSTALL=YES bash configure.sh install
+ 
+ # Run the tests
+ ENV PATH="/code/venv/bin:$PATH"
+diff --git a/docker/g++ b/docker/g++
+index 33670a2..e9da255 100755
+--- a/docker/g++
++++ b/docker/g++
+@@ -9,7 +9,7 @@ do
+     fi
+ done
+ 
+-ARCH=nehalem
++ARCH=znver4
+ if [[ $(uname -m) == "aarch64" ]]; then
+     ARCH=armv8-a
+ fi
+diff --git a/docker/gcc b/docker/gcc
+index 8018372..af8f568 100755
+--- a/docker/gcc
++++ b/docker/gcc
+@@ -9,7 +9,7 @@ do
+     fi
+ done
+ 
+-ARCH=nehalem
++ARCH=znver4
+ if [[ $(uname -m) == "aarch64" ]]; then
+     ARCH=armv8-a
+ fi

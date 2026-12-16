@@ -267,7 +267,7 @@ int main() {
         .dir = session_dir,
         .streams = {"still"},
         .warmup_frames = static_cast<int>(env_int("CAMPOD_WARMUP_FRAMES", 10)),
-        .flag_path = capture::env_path("CAMPOD_CAPTURE_FLAG", "/tmp/campod_capture"),
+        .flag_paths = capture::env_paths("CAMPOD_CAPTURE_FLAG", "/tmp/campod_capture"),
         .status_path = capture::env_path("CAMPOD_STATUS_FILE", "/tmp/campod_camera_status"),
         .log_name = "capture",
         .sync = true,

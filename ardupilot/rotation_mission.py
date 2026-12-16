@@ -19,6 +19,10 @@ sys.dont_write_bytecode = True  # loading the CLI would leave a __pycache__ in d
 NAV_WAYPOINT = 16
 NAV_LOITER_TIME = 19
 CONDITION_YAW = 115
+# coordinator#970: the campods capture between these markers (ardupilot/scripts/payload-collect.lua):
+# param1 1 is that script's id, param2 1 starts collection and 0 ends it.
+DO_SEND_SCRIPT_MESSAGE = 217
+COLLECT_SCRIPT_ID = 1
 FRAME_GLOBAL_RELATIVE_ALT = 3  # as the repo's other missions
 
 fc_mission = SourceFileLoader("coord_fc_mission", str(Path(__file__).resolve().parents[1] / "device-sw" / "cli" / "coord-fc-mission")).load_module()
@@ -37,10 +41,13 @@ def mission(step_deg: float, hold_s: int, yaw_rate: float) -> str:
     # A CONDITION_YAW runs during the NAV item after it, and that item's timer includes the turn.
     # param3 1: the FC keeps a loiter's param3 only as its direction and reads a 0 back as 1, so 1
     # is what round-trips through `coord fc-mission push` (missions.md, NAV_LOITER_TIME).
+    # The whole rotation is collection: on before the first hold, off after the last.
+    item(DO_SEND_SCRIPT_MESSAGE, COLLECT_SCRIPT_ID, 1)
     item(NAV_LOITER_TIME, hold_s, 0, 1)
     for _ in range(n):
         item(CONDITION_YAW, step_deg, yaw_rate, 1, 1)  # relative, clockwise
         item(NAV_LOITER_TIME, hold_s, 0, 1)
+    item(DO_SEND_SCRIPT_MESSAGE, COLLECT_SCRIPT_ID, 0)
     return fc_mission.write_waypoints(items)
 
 

@@ -19,8 +19,12 @@ Volume=/etc/hostname:/etc/host-hostname:ro
 
 Environment=MAVLINK_DEVICE=/dev/ttyAMA0
 Environment=MAVLINK_BAUD=3000000
-# This router is the writer of the arm-state file pod-link, oak-capture and coord-rtc read.
+# This router is the writer of the arm-state file coord-rtc reads.
 Environment=OAK_ARM_FILE=/tmp/fc_armed
+# And of the FC's collect file, from the mission's markers through payload-collect.lua:
+# pod-link and oak-capture capture from it, and coord-rtc holds the chip while it is on
+# (coordinator#970).
+Environment=MAVLINK_COLLECT_FILE=/tmp/fc_collect
 # The captures root, not a file: the router appends <node>/<boot-id>/ itself. Empty
 # disables timesync.jsonl and vehicle.tlog.
 Environment=COORD_CAPTURES_DIR=/captures

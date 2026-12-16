@@ -56,7 +56,7 @@ out of that space.**
                                     #   whether the source was deleted. fc-log-<id> is a session here.
   NOTES.md                          # optional human narrative for this flight
                                     #   (PUT /flights/<flight>/notes)
-  flight-analysis-<logstem>.ipynb   # per .bin, with .pdf and .polisher.json (its provenance)
+  flight-analysis-<logstem>.ipynb   # per .bin, with .json (its stats) and .polisher.json (its provenance)
   manifest.json                     # written by the flight-analysis notebook: input, parameters,
                                     #   key flight facts
 
@@ -88,6 +88,28 @@ out of that space.**
 `captures/` is the vehicle's view and `ground/` is the ground station's. They are different
 observers and neither substitutes for the other: a ground-side link dropout is invisible to the
 vehicle, and the reverse.
+
+## Frames and formats for derived geometry
+
+Anything a flight's data becomes in space -- point clouds, occupancy grids, meshes, paths, survey
+points -- is written in the site's frame and in a format that says so. The frame is set in the
+facts repo, `geospatial/frames-and-datums.md`: NATRF2022 as realized by the RTK base, heights
+stored ellipsoidal, an east-north-up (ENU) working frame at the base in metres, and a projected
+grid (SPCS2022, UTM 17N until then) only for exchange. Which frame each flight stream is in is in
+[flight-data-interpretation.md](flight-data-interpretation.md#positions-which-frame-and-which-height).
+
+| data | format | the frame is carried in |
+|---|---|---|
+| point clouds | LAS/LAZ; COPC for large clouds | the file's CRS record, plus the ENU origin if in ENU |
+| occupancy and other volumes | OpenVDB (`.vdb`) | grid metadata: frame, origin, voxel size |
+| meshes | PLY or OBJ; glTF for scenes | a sidecar `<file>.frame.json` |
+| paths and point features | GeoJSON (geodetic), or CSV with named columns | the file, or a sidecar |
+| analysis arrays | Zarr or HDF5 | the array's attributes |
+
+A `.frame.json` sidecar names the frame (`site-enu`, or an EPSG code), the height type
+(ellipsoidal, or the geoid model for an orthometric height) and the epoch. Conversions go through
+a library that knows the datums (PROJ/pyproj), not hand-entered offsets. A product in any other
+frame or format is converted on the way in, not stored as found.
 
 ## Who writes what
 

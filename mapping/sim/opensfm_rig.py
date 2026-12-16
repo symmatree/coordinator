@@ -43,6 +43,22 @@ def opensfm_camera_id(image: pathlib.Path) -> str:
     return " ".join(parts).lower()
 
 
+def rig_camera_poses(cams: list, ids: dict[str, str]) -> dict:
+    """`rig_cameras.json`'s entries: for each camera named in `ids` (camera name -> OpenSfM camera
+    model id), its pose in the rig frame (the body frame moved to the mean of those cameras'
+    centres), as the module docstring says."""
+    cams = [c for c in cams if c.name in ids]
+    centroid = np.mean([cam.t_bc for cam in cams], axis=0)
+    cameras = {}
+    for cam in cams:
+        R_cb = cam.R_bc.T
+        cameras[ids[cam.name]] = {
+            "rotation": Rotation.from_matrix(R_cb).as_rotvec().tolist(),
+            "translation": (-R_cb @ (cam.t_bc - centroid)).tolist(),
+        }
+    return cameras
+
+
 def rig_files(render: pathlib.Path) -> tuple[dict, dict]:
     cfg = json.loads((render / "manifest.json").read_text())["config"]["contents"]
     # Images are <capture>_<camera>.jpg, the capture zero-padded (render.py).
@@ -55,15 +71,7 @@ def rig_files(render: pathlib.Path) -> tuple[dict, dict]:
     # camera named anything else (rig_statistics tests a stale loop variable), and ODM with it.
     ids = {c: opensfm_camera_id(render / "images" / shots[0][1]) for c, shots in by_camera.items()}
     assert len(set(ids.values())) == len(ids), f"cameras share an OpenSfM camera model: {ids}"
-    cams = rig_from_config(cfg["rig"])
-    centroid = np.mean([cam.t_bc for cam in cams], axis=0)
-    cameras = {}
-    for cam in cams:
-        R_cb = cam.R_bc.T
-        cameras[ids[cam.name]] = {
-            "rotation": Rotation.from_matrix(R_cb).as_rotvec().tolist(),
-            "translation": (-R_cb @ (cam.t_bc - centroid)).tolist(),
-        }
+    cameras = rig_camera_poses(rig_from_config(cfg["rig"]), ids)
     assignments = defaultdict(list)
     for camera, shots in by_camera.items():
         for capture, name in shots:

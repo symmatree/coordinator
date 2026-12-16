@@ -42,9 +42,10 @@ Environment=OAK_WARMUP_FRAMES=10
 # together, so each tick takes three slots: 12 is four ticks, 2 s at 2 fps, ~1 MB each.
 # At 4, bench-20261027-oak-s2 dropped 5 of 1496 frames, singly.
 Environment=OAK_WRITER_QUEUE=12
-# Written by coordinator-mavlink: "1" armed, "0" disarmed, absent until it has heard
-# the FC. Nothing is written unless it says armed.
-Environment=OAK_CAPTURE_FLAG=/ipc/fc_armed
+# The collect files, the same gate pod-link publishes to the campods (coordinator#970):
+# the FC's, written by coordinator-mavlink from the mission's markers, and the bench's.
+# Nothing is written unless one of them is on.
+Environment=OAK_CAPTURE_FLAGS=/ipc/fc_collect,/ipc/bench_collect
 Environment=OAK_STATUS_FILE=/ipc/oak_capture_status
 
 [Service]

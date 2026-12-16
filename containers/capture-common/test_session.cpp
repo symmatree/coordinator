@@ -53,7 +53,7 @@ static capture::SessionConfig cfg(std::string session, fs::path dir, std::vector
             .dir = std::move(dir),
             .streams = std::move(streams),
             .warmup_frames = warmup,
-            .flag_path = std::move(flag),
+            .flag_paths = flag ? std::vector<fs::path>{*flag} : std::vector<fs::path>{},
             .status_path = std::move(status),
             .log_name = "test"};
 }

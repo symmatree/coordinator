@@ -78,12 +78,20 @@ The map-test missions use type 0, 3 m/s.
 **`NAV_RETURN_TO_LAUNCH` (20).** [doc] No parameters; climbs to at least `RTL_ALT_M`, returns home,
 lands and disarms.
 
+**`DO_SEND_SCRIPT_MESSAGE` (217): the collect markers.** The campods capture only between these
+(coordinator#970): param1 1 is `scripts/payload-collect.lua`'s id, param2 1 starts collection and 0
+ends it. AP_Mission hands the item to that script, which sends `NAMED_VALUE_FLOAT` "collect" to the
+coordinator. A DO item runs when the NAV item after it starts, so an on marker between a leg's start
+waypoint and its end waypoint fires as the leg begins, and an off marker after the end waypoint fires
+as the leg ends. Outside Auto, or disarmed, the script reports 0 whatever the markers said. A mission
+with no markers captures nothing.
+
 ## Missions here
 
 | file | what |
 |---|---|
-| `map-test.waypoints`, `map-test-1.waypoints`, `map-test-2.waypoints` | survey lines over the yard at 30-40 m, 3 m/s, ending in RTL. |
-| `stepped-rotation.waypoints` | a full turn in place in 10 deg steps for camera calibration over the walkway: hold 6 s, then 36 times turn 10 deg clockwise at 10 deg/s and hold 6 s (about 4.7 s still after each turn); 217 s in SITL. Runs wherever Auto is entered (every item uses the current position and height) and ends hovering for the pilot. Made by `rotation_mission.py`. |
+| `map-test.waypoints`, `map-test-1.waypoints`, `map-test-2.waypoints` | survey lines over the yard at 30-40 m, 3 m/s, ending in RTL. Collect markers around each survey leg: not the positioning run before the first, the caps between them or the RTL. |
+| `stepped-rotation.waypoints` | a full turn in place in 10 deg steps for camera calibration over the walkway: hold 6 s, then 36 times turn 10 deg clockwise at 10 deg/s and hold 6 s (about 4.7 s still after each turn); 217 s in SITL. Runs wherever Auto is entered (every item uses the current position and height) and ends hovering for the pilot. Collect on before the first hold, off after the last. Made by `rotation_mission.py`. |
 
 ## Checking a mission in SITL
 

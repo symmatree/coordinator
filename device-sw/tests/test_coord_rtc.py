@@ -335,6 +335,18 @@ check("a 0 arm flag reads as disarmed", cr.armed(str(_armfile)) is False)
 _armfile.write_text("1\n")
 check("a 1 arm flag reads as armed", cr.armed(str(_armfile)) is True)
 
+# coordinator#970: the pods capture while either collect file is on, so the chip is held
+# then too. A missing collect file is off -- the bench's exists only during a cycle.
+_cdir = Path(tempfile.mkdtemp())
+_fc_c, _bench_c = _cdir / "fc_collect", _cdir / "bench_collect"
+check("no collect files is not collecting", cr.collecting([str(_fc_c), str(_bench_c)]) is False)
+_fc_c.write_text("0\n")
+check("a 0 collect file is not collecting", cr.collecting([str(_fc_c), str(_bench_c)]) is False)
+_bench_c.write_text("1\n")
+check("the bench's collect file alone holds the chip", cr.collecting([str(_fc_c), str(_bench_c)]) is True)
+_bench_c.write_text("0\n"); _fc_c.write_text("1\n")
+check("the FC's collect file alone holds the chip", cr.collecting([str(_fc_c), str(_bench_c)]) is True)
+
 # ---- 17b. the FC sample is against the raw clock (#593) -------------------------------
 #
 # The system clock follows the chip, so an FC offset measured against it went stale the
