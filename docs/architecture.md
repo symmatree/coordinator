@@ -24,7 +24,7 @@ and outside the target, so stopping collection leaves the device on the bus
 | coordinator | `oak-capture` | yes | OAK colour stills, both monos and the IMU | [oak-capture](../containers/oak-capture/README.md) |
 | coordinator | `sh1106-display` | yes | Front-panel OLED on `/dev/i2c-1`, an echo of the pod bus | [sh1106-display](../containers/sh1106-display/README.md) |
 | coordinator | `mochi-mqtt` | no | The pod bus broker | [pod-bus.md](pod-bus.md) |
-| coordinator | `pod-link` | no | Publishes capture intent from the collect files (the FC's and the bench's); reconciles this box's own state | [pod-bus.md](pod-bus.md) |
+| coordinator | `pod-link` | no | Publishes capture intent from the FC's collect file; reconciles this box's own state | [pod-bus.md](pod-bus.md) |
 | campod | `campod-camera` | yes | B0310 stills, gated on the capture flag | [campod.md](campod.md) |
 | campod | `campod-accel` | yes | Both ADXL345s into JSONL, gated on the same flag | [campod-camera](../containers/campod-camera/README.md) |
 | campod | `pod-link` | no | Writes the capture flag from the bus; publishes the pod's status | [pod-bus.md](pod-bus.md) |
@@ -60,7 +60,7 @@ on the host, installed by `host/ansible` (role headers say what each does).
 | `/opt/stacks/coordinator/` | Symlink to the checkout's `stacks/coordinator/`: the units, the target and `mochi-config.yaml` ([deployment-model.md](deployment-model.md)) |
 | `/etc/containers/systemd/`, `/etc/systemd/system/coordinator-stack.target` | Copies of the units and the target, which is what systemd reads at boot |
 | `/var/lib/coordinator/` | The `@data` subvolume ([power-loss-filesystem.md](power-loss-filesystem.md)) |
-| `/var/lib/coordinator/ipc/` | Small files the units and host tools share: the arm file, the collect files, FC time and link, the panel line, OAK and RTC status. `/tmp` in `coordinator-mavlink`, `/ipc` in the other units |
+| `/var/lib/coordinator/ipc/` | Small files the units and host tools share: the arm file, the FC's collect file and `coord collect`'s requests, FC time and link, the panel line, OAK and RTC status. `/tmp` in `coordinator-mavlink`, `/ipc` in the other units |
 | `/var/lib/coordinator/captures/` | Session output, `/captures` in the units |
 | `/var/lib/coordinator/config/` | The VINS calibration seed `oak_d.yaml` (VIO); no unit mounts it |
 

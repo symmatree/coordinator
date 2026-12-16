@@ -316,7 +316,7 @@ That stops the router alone. A quiesce of the coordinator stops both of its coll
 collection units nor the stack target, so a quiesce, `coord stop` and a converge leave the bus
 up.
 
-Its `capture` field reports the collect files it publishes from, which is what this box
+Its `capture` field reports the collect file it publishes from, which is what this box
 knows about capture. Its `camera` section is oak-capture's status document
 (`/var/lib/coordinator/ipc/oak_capture_status`), absent while oak-capture is not running. It
 has no `accel` section.
@@ -387,7 +387,7 @@ evidenced than the ssh one.
 
   Nothing is lost, because **nothing on this bus is a source of truth.** Every desire is
   either re-derived or already held by whatever owns the real state: capture intent comes
-  back from the collect files on the publisher's next connect, the radio state is
+  back from the collect file on the publisher's next connect, the radio state is
   persisted by NetworkManager itself, and a stopped container or stack stays stopped
   because the only thing that starts either is a boot. So losing the retained set reverts
   nothing -- it just means nobody is currently asserting anything, which is the correct

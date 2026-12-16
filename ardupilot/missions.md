@@ -83,8 +83,9 @@ lands and disarms.
 ends it. AP_Mission hands the item to that script, which sends `NAMED_VALUE_FLOAT` "collect" to the
 coordinator. A DO item runs when the NAV item after it starts, so an on marker between a leg's start
 waypoint and its end waypoint fires as the leg begins, and an off marker after the end waypoint fires
-as the leg ends. Outside Auto, or disarmed, the script reports 0 whatever the markers said. A mission
-with no markers captures nothing.
+as the leg ends. The script only relays: a mission left mid-leg sends no stop, and capture stays on
+until a stop comes from the mission or the coordinator (`coord collect stop`). A mission with no
+markers captures nothing.
 
 ## Missions here
 

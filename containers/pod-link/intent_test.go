@@ -142,13 +142,12 @@ func TestSpacedJSONIntentOpensTheGateThroughTheBroker(t *testing.T) {
 	eventually(t, "spaced JSON to open the gate", func() bool { return readFlagFile(flagFile) })
 }
 
-// Capture is on while either collect file is: the FC's (the mission's markers, through the
-// router) or the bench's own (coordinator#970). Neither is the armed flag, and a missing
-// file is off.
+// Capture is on while any of the collect files is (coordinator#970; the coordinator lists
+// only the FC's). None is the armed flag, and a missing file is off.
 func TestIntentFollowsEitherCollectFile(t *testing.T) {
 	dir := t.TempDir()
 	fc := filepath.Join(dir, "fc_collect")
-	bench := filepath.Join(dir, "bench_collect")
+	bench := filepath.Join(dir, "other_collect")
 	files := []string{fc, bench}
 
 	if got := intentPayload(files); got != `{"capture":false,"reason":"not collecting"}` {
@@ -157,7 +156,7 @@ func TestIntentFollowsEitherCollectFile(t *testing.T) {
 	if err := os.WriteFile(bench, []byte("1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := intentPayload(files); got != `{"capture":true,"reason":"bench_collect"}` {
+	if got := intentPayload(files); got != `{"capture":true,"reason":"other_collect"}` {
 		t.Fatalf("bench on: %s", got)
 	}
 	if err := os.WriteFile(fc, []byte("1\n"), 0o644); err != nil {

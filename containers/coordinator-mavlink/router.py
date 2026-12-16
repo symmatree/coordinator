@@ -377,6 +377,26 @@ def read_line(path):
         return ""
 
 
+# coordinator#970: a start or stop of collection from the Linux side, relayed to the FC's
+# payload-collect.lua, which echoes it back as the "collect" named value.
+MAV_CMD_USER_1 = 31010
+FC_SYSTEM, FC_COMPONENT = 1, 1
+
+
+def read_collect_request(path):
+    """(the request file's mtime_ns, "start" or "stop" or ""), or None when there is none.
+
+    Each write is one request: the mtime marks it, so writing the same word again is a
+    second request.
+    """
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    word = read_line(path)
+    return st.st_mtime_ns, word if word in ("start", "stop") else ""
+
+
 def read_panel_text(path, max_age_s=5.0):
     """The panel's current line, or "" if the panel has stopped writing it.
 
@@ -536,6 +556,11 @@ def main():
     panel_text_file = os.environ.get("MAVLINK_PANEL_TEXT_FILE", "/tmp/panel_text")
     panel_text_period_s = float(os.environ.get("MAVLINK_PANEL_TEXT_PERIOD_S", "30"))
     panel_text_sent, panel_text_at = None, -1e9
+    # coordinator#970: starts and stops from the Linux side (`coord collect start|stop`),
+    # one COMMAND_LONG to the FC per write. What is there at startup was written before
+    # this router ran and is not sent.
+    collect_request_file = os.environ.get("MAVLINK_COLLECT_REQUEST_FILE", "/tmp/collect_request")
+    collect_request_seen = read_collect_request(collect_request_file)
 
     # #167: FC-clock <-> our-clock pairs, for joining captures to the FC log.
     # Both logs land in THIS BOOT's session directory, so collecting the session
@@ -574,6 +599,15 @@ def main():
             mav.mav.statustext_send(mavutil.mavlink.MAV_SEVERITY_INFO,
                                     text.encode("ascii", "replace")[:50])
             panel_text_sent, panel_text_at = text, now_mono
+
+        request = read_collect_request(collect_request_file)
+        if request is not None and request != collect_request_seen:
+            collect_request_seen = request
+            if request[1]:
+                mav.mav.command_long_send(FC_SYSTEM, FC_COMPONENT, MAV_CMD_USER_1, 0,
+                                          1 if request[1] == "start" else 0, 0, 0, 0, 0, 0, 0)
+                print(f"coordinator-mavlink: collect {request[1]} sent to the FC",
+                      file=sys.stderr, flush=True)
 
         # Our own TIMESYNC request. The FC sends its own, but those only give a one-way
         # FC-to-us measurement; a request of ours comes back with both our send time and

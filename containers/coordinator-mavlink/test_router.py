@@ -72,6 +72,9 @@ def main():
     fc_link = os.path.join(tmpdir, "fc_link")
     panel_text = os.path.join(tmpdir, "panel_text")
     collect = os.path.join(tmpdir, "fc_collect")
+    request = os.path.join(tmpdir, "collect_request")
+    with open(request, "w") as f:
+        f.write("start\n")  # written before the router ran: not sent
 
     proc = subprocess.Popen(
         [sys.executable, ROUTER, "--device", slave_name, "--baud", "115200",
@@ -80,7 +83,7 @@ def main():
         env={**os.environ, "COORD_CAPTURES_DIR": captures,
              "MAVLINK_FC_TIME_FILE": fc_time, "MAVLINK_FC_LINK_FILE": fc_link,
              "MAVLINK_TIMESYNC_PERIOD_S": "0.3", "MAVLINK_PANEL_TEXT_FILE": panel_text,
-             "MAVLINK_COLLECT_FILE": collect},
+             "MAVLINK_COLLECT_FILE": collect, "MAVLINK_COLLECT_REQUEST_FILE": request},
     )
     try:
         for _ in range(100):
@@ -292,6 +295,26 @@ def main():
             ok = False
         else:
             print(f"  collect file ok: {seen}")
+
+        # coordinator#970: a start or stop from the Linux side goes to the FC once per write,
+        # as COMMAND_LONG MAV_CMD_USER_1 with param1 1 or 0; the request file present at
+        # startup was not sent.
+        def commands(seconds):
+            return [(m.command, m.param1, m.target_system) for m in decode(read_for(master_fd, seconds))
+                    if m.get_type() == "COMMAND_LONG"]
+        stale = commands(0.5)
+        sent_cmds = []
+        for word in ("start", "stop", "stop"):
+            time.sleep(0.05)  # a distinct mtime for each write
+            with open(request + ".tmp", "w") as f:
+                f.write(word + "\n")
+            os.replace(request + ".tmp", request)
+            sent_cmds += commands(1.5)
+        if stale or sent_cmds != [(31010, 1.0, 1), (31010, 0.0, 1), (31010, 0.0, 1)]:
+            print(f"  FAIL: collect requests not relayed once per write: stale={stale} sent={sent_cmds}")
+            ok = False
+        else:
+            print(f"  collect requests ok: {sent_cmds}")
 
         # coordinator#683: the panel's line goes to the FC as STATUSTEXT, on change.
         sent = []
