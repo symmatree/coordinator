@@ -77,6 +77,7 @@ out of that space.**
     <start>-armed-<a>-disarmed-<d>.tlog   # cut at disarm by tlog-split; cluster time
     <start>-noflight-<why>.tlog           # a session that never armed
     <name>.tlog.part                      # a tlog still being written when collected, kept by name
+    mlrs-<name>.tlog                      # the mLRS link's tlog (share's mlrs/), same naming
     backpack-metrics-<YYYY-MM-DD>.json    # every backpack_* series over the range, from Mimir
 
   derived/                          # DERIVED: the runner's per-flight set, and hand-run notebooks

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { backpackMetrics, listTlogs, resolveRange, type TlogFile } from '../src/cluster.js';
+import { backpackMetrics, collectGround, listTlogs, resolveRange, type TlogFile } from '../src/cluster.js';
 
 /** A directory shaped like tlog-split's output, including the shapes that do not parse. */
 function tlogDir(): string {
@@ -124,4 +124,37 @@ test('the metrics step widens with the range, so a long one is not hundreds of t
 test('a range that is not a pair of timestamps is refused rather than queried', async () => {
   const cfg = { cluster: { mimirUrl: 'http://mimir.invalid', mimirTenant: 'tiles' } } as never;
   await assert.rejects(() => backpackMetrics(cfg, { start: 'nope', end: 'nor this', from: 'x' }), /not a pair/);
+});
+
+test("a link's subdirectory is listed as <sub>/<file>, with its stamps read", async () => {
+  // tlog-split-mlrs writes mlrs/ beside the backpack's files (coordinator#859).
+  const dir = tlogDir();
+  mkdirSync(join(dir, 'mlrs'));
+  writeFileSync(join(dir, 'mlrs', '20261213T125407Z-armed-20261213T151656Z-disarmed-20261213T152705Z.tlog'), 'x');
+  writeFileSync(join(dir, 'mlrs', '20261216T160923Z.tlog.part'), 'x');
+  const list = await listTlogs(dir);
+  assert.equal(list.length, 7);
+  const m = list.find((t) => t.name === 'mlrs/20261213T125407Z-armed-20261213T151656Z-disarmed-20261213T152705Z.tlog') as TlogFile;
+  assert.equal(m.armed, '2026-12-13T15:16:56Z');
+  assert.equal(m.disarmed, '2026-12-13T15:27:05Z');
+  assert.equal(list.find((t) => t.name === 'mlrs/20261216T160923Z.tlog.part')?.partial, true);
+});
+
+test('a named subdirectory tlog is collected into ground/ flat, as <sub>-<file>', async () => {
+  const share = tlogDir();
+  mkdirSync(join(share, 'mlrs'));
+  const name = '20261213T125407Z-armed-20261213T151656Z-disarmed-20261213T152705Z.tlog';
+  writeFileSync(join(share, 'mlrs', name), 'mlrs bytes');
+  const flights = mkdtempSync(join(tmpdir(), 'flights-'));
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => ({ ok: true, text: async () => '{}' }) as unknown as Response) as typeof fetch;
+  try {
+    const cfg = { cluster: { groundTlogs: share, mimirUrl: 'http://mimir.invalid', mimirTenant: 'tiles' } } as never;
+    const r = await collectGround(cfg, 'rekon10/f', { flightsDir: flights, tlogs: [`mlrs/${name}`] });
+    assert.equal(r.collected[0]?.file, `mlrs-${name}`);
+    assert.equal(readFileSync(join(flights, 'rekon10/f', 'ground', `mlrs-${name}`), 'utf8'), 'mlrs bytes');
+    assert.equal(r.range?.start, '2026-12-13T12:54:07Z');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
