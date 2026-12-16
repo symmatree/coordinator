@@ -74,9 +74,12 @@ shutter topic). What is open:
   image `ghcr.io/symmatree/tiles/odm:main` / `:sha-<coordinator commit>`, labels name what went in). Two
   full runs on the earlier image OOM'd in `reconstruct`; the in-run covariance patch is the likely cause
   and is removed (coordinator#993). A 20-still rig test then hit an OpenSfM bootstrap bug, fixed by
-  coordinator#994. In flight: a rebuild from `main`; then the 20-still rig test
-  (`inputs/stills/2026-12-13-map-attempt-2-legs-20.txt`); if it passes, Seth has said go for the rig run
-  on the 880 legs stills (`...-legs.txt`) to `odm_report`, then its free pair to the end of OpenSfM.
+  coordinator#994. Its 20-still test (`runs/flight-2026-12-13-map-attempt-2-legs20-rig-44e093d`) passed
+  from a same-capture pair, but in 3 partial reconstructions (12 + two small) where an earlier run made
+  one; compare with the full run. **Running: `runs/flight-2026-12-13-map-attempt-2-legs-rig`** (workflow
+  `flight-s985k`, image `ghcr.io/symmatree/tiles/odm:sha-44e093d`, 880 legs stills, to `odm_report`).
+  Read its `run-record/` when it ends: memory through `reconstruct` without the covariance patch decides
+  whether that patch caused the earlier OOMs. Then its free pair on the same stills to the end of OpenSfM.
 - **Lens covariance (coordinator#972):** a separate step after `reconstruct` on the saved reconstruction,
   OpenSfM's own bundle setup at zero iterations, points eliminated before inverting. Meets Seth's
   requirement: nothing is re-optimised. Seth's direction: small footprint, perhaps a verb on OpenSfM's
@@ -87,9 +90,17 @@ shutter topic). What is open:
   lancer's `dmesg` buffer is flooded by ACPI warnings and holds only minutes.
 - **Stills:** `mapping/select-stills.ipynb`'s `mission_items` rule cuts a flight to its survey legs. From
   coordinator#982/#983 the pods capture only on the legs, so new flights need only the quality cuts.
-- **Next after the rig run (Seth):** move the ODM build logic into coordinator (`mapping/odm/`), with tiles
-  only running it; tiles#1062's CI trial (`build-odm`, manual) was running 2026-12-16; read its runner's
-  CPU flags, memory and disk once it finishes.
+- **ODM build moves to coordinator CI (Seth, 2026-12-16):** coordinator#995 adds `build-odm.yaml`
+  (pattern of `build-oak-capture-base`), `mapping/odm/upstream.lock`, `mapping/odm/prepare.sh`; image
+  renamed to `ghcr.io/symmatree/coordinator-odm`, with metadata-action's OCI labels plus ODM's license
+  (AGPL-3.0-only) and `org.symmatree.*`. After its first push to `main`: check the labels and that the
+  package pulls anonymously. tiles#1067 removes the ad hoc lancer build (template, privileged namespace,
+  `github-tiles-package-builder` OnePasswordItem, tiles' `build-odm`) and defaults `odm-image` to
+  `coordinator-odm:main`. Seth cleans up the 1Password item, revokes the PAT, deletes the `tiles/odm` and
+  `tiles/odm-ci` packages; I delete tiles' `build-odm` Actions runs on his word. A hosted runner built it in
+  35 min on AMD EPYC 9V45 with AVX-512 (tiles run 49806659439).
+- **dotfiles-symm#144:** `role` installs each checkout's pre-commit hook. Until it merges, run
+  `pre-commit install` in a new checkout by hand; commit through the hook, never around it.
 - **Site frame and formats:** facts `geospatial/frames-and-datums.md` (NATRF2022 via the RTK base,
   ellipsoidal heights, ENU at the base); `docs/flight-data-layout.md` lists the file formats. A 0.5 m
   occupancy grid of the site against flight paths is the next geometry thrust (C++ for the heavy parts,
