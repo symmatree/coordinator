@@ -49,18 +49,25 @@ function isoFromStamp(stamp: string | undefined): string | undefined {
  *
  * tlog-split names a finished file `<start>-armed-<armed>-disarmed-<disarmed>.tlog`, or
  * `<start>-noflight-<why>.tlog` when nothing armed, and holds an open one at `.tlog.part`.
+ *
+ * One tlog-split per link: the top level is the ELRS backpack's, and each subdirectory is another
+ * link's (`mlrs/`, tlog-split-mlrs). A file in a subdirectory is listed as `<sub>/<file>`.
  */
 export async function listTlogs(dir: string): Promise<TlogFile[]> {
-  let names: string[];
+  let files: string[];
   try {
-    names = await readdir(dir);
+    const top = await readdir(dir, { withFileTypes: true });
+    const subs = await Promise.all(top.filter((e) => e.isDirectory()).map(async (d) =>
+      (await readdir(join(dir, d.name))).map((n) => `${d.name}/${n}`)));
+    files = [...top.filter((e) => !e.isDirectory()).map((e) => e.name), ...subs.flat()];
   } catch (err) {
     throw new Error(`cannot read ${dir}: ${(err as Error).message}`);
   }
-  const files = names.filter((n) => n.endsWith('.tlog') || n.endsWith('.tlog.part'));
+  files = files.filter((n) => n.endsWith('.tlog') || n.endsWith('.tlog.part'));
   const out = await Promise.all(files.map(async (name): Promise<TlogFile> => {
     const st = await stat(join(dir, name));
-    const m = /^(\d{8}T\d{6}Z)(?:-armed-(\d{8}T\d{6}Z)-disarmed-(\d{8}T\d{6}Z|open))?/.exec(name);
+    const base = name.slice(name.lastIndexOf('/') + 1);
+    const m = /^(\d{8}T\d{6}Z)(?:-armed-(\d{8}T\d{6}Z)-disarmed-(\d{8}T\d{6}Z|open))?/.exec(base);
     return {
       name,
       bytes: st.size,
@@ -104,6 +111,11 @@ export function resolveRange(
   const start = picked.map((t) => t.start ?? t.modified).reduce((a, b) => (a < b ? a : b));
   const end = picked.map((t) => t.disarmed ?? t.modified).reduce((a, b) => (a > b ? a : b));
   return { start, end, from: `the ${picked.length} tlog(s) named` };
+}
+
+/** A listed name as it is filed in `<flight>/ground/`: `mlrs/<file>` -> `mlrs-<file>`. */
+export function groundName(listed: string): string {
+  return listed.replaceAll('/', '-');
 }
 
 export interface Collected {
@@ -157,11 +169,13 @@ export async function collectGround(
       if (file === undefined) {
         throw new Error(`${name} is not in ${cfg.cluster.groundTlogs}. Nothing was collected.`);
       }
-      await copyFile(join(cfg.cluster.groundTlogs, name), join(dir, name));
-      const { size } = await stat(join(dir, name));
-      collected.push({ file: name, bytes: size });
+      // A subdirectory's file lands flat, as `<sub>-<file>`: ground/ holds no subdirectories.
+      const dest = groundName(name);
+      await copyFile(join(cfg.cluster.groundTlogs, name), join(dir, dest));
+      const { size } = await stat(join(dir, dest));
+      collected.push({ file: dest, bytes: size });
       picked.push(file);
-      say(`  ${name}: ${size} bytes${file.partial ? ' (still being written -- a prefix)' : ''}`);
+      say(`  ${name} -> ${dest}: ${size} bytes${file.partial ? ' (still being written -- a prefix)' : ''}`);
     }
   }
 
