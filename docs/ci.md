@@ -106,3 +106,8 @@ fails typecheck cannot reach `main` to be built from.
 
 The `vio-*` images still have a workflow each, still path-filtered, and so are
 still outside the gate. They are unbuilt pending the Trixie decision.
+
+`coordinator-odm` (`build-odm.yaml`) is path-filtered to `mapping/odm/**` and outside the gate, like
+`coordinator-oak-capture-base`: it builds an upstream project at a pinned commit, takes about 35
+minutes on a hosted runner, and needs one with AVX-512, because ODM's Dockerfile runs ODM's tests on
+binaries compiled for `znver4`.

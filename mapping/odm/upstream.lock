@@ -1,0 +1,6 @@
+# Pinned upstream source for coordinator-odm image builds (.github/workflows/build-odm.yaml).
+# Regenerate the SHA after an intentional tag bump; the patches in patches/ are made against it.
+
+# renovate: datasource=github-tags depName=OpenDroneMap/ODM
+ODM_TAG=v3.6.2
+ODM_SHA=47f41f1f2d09f7c15dff33dd3c15ab29c8a97d45

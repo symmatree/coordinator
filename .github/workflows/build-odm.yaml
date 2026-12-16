@@ -1,0 +1,96 @@
+name: build-odm
+# ODM built from its own Dockerfile at the pinned upstream (mapping/odm/upstream.lock), with
+# coordinator's patches (mapping/odm/patches/, applied by mapping/odm/prepare.sh). A pull request
+# builds and runs ODM's own tests without pushing.
+on:
+  push:
+    branches: [main]
+    paths:
+      - mapping/odm/**
+      - .github/workflows/build-odm.yaml
+  pull_request:
+    paths:
+      - mapping/odm/**
+      - .github/workflows/build-odm.yaml
+  workflow_dispatch: {}
+
+jobs:
+  build-odm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    env:
+      IMAGE_NAME: ghcr.io/symmatree/coordinator-odm
+    steps:
+      - uses: actions/checkout@v7
+
+      # The patches compile for znver4 and ODM's Dockerfile runs its tests on the result.
+      - name: Runner has AVX-512
+        run: grep -q -w avx512f /proc/cpuinfo || { lscpu | grep 'Model name'; echo "no AVX-512 on this runner"; exit 1; }
+
+      - name: Read upstream pins
+        id: pins
+        run: |
+          set -a
+          # shellcheck disable=SC1091
+          source mapping/odm/upstream.lock
+          set +a
+          {
+            echo "odm_tag=${ODM_TAG}"
+            echo "odm_sha=${ODM_SHA}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: ODM source
+        uses: actions/checkout@v7
+        with:
+          repository: OpenDroneMap/ODM
+          ref: ${{ steps.pins.outputs.odm_sha }}
+          path: odm
+
+      - name: Apply patches
+        id: patches
+        run: mapping/odm/prepare.sh odm >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: docker-metadata
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=main,enable={{is_default_branch}}
+            type=sha
+            type=ref,event=branch
+            type=ref,event=tag
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: odm
+          file: odm/Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.docker-metadata.outputs.tags }}
+          # metadata-action's labels name coordinator (source, revision, created); the image is ODM,
+          # so its license, title and description are ODM's, after them so they win.
+          labels: |
+            ${{ steps.docker-metadata.outputs.labels }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.title=coordinator-odm
+            org.opencontainers.image.description=OpenDroneMap ${{ steps.pins.outputs.odm_tag }} with coordinator's patches (mapping/odm/patches)
+            fleet.source.ref=${{ github.ref }}
+            org.symmatree.odm.ref=${{ steps.pins.outputs.odm_tag }}
+            org.symmatree.odm.commit=${{ steps.pins.outputs.odm_sha }}
+            org.symmatree.odm.patches=${{ steps.patches.outputs.odm_patches }}
+            org.symmatree.opensfm.patches=${{ steps.patches.outputs.opensfm_patches }}
