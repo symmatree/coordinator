@@ -11,12 +11,12 @@ shopt -s nullglob
 odm_patches=("$patches"/odm/*.patch)
 opensfm_patches=("$patches"/opensfm/*.patch)
 for p in "${odm_patches[@]}"; do
-  git -C "$odm" apply "$p"
-  echo "applied $(basename "$p")" >&2
+	git -C "$odm" apply "$p"
+	echo "applied $(basename "$p")" >&2
 done
 mkdir "$odm/SuperBuild/cmake/opensfm-patches"
 for p in "${opensfm_patches[@]}"; do
-  cp "$p" "$odm/SuperBuild/cmake/opensfm-patches/"
+	cp "$p" "$odm/SuperBuild/cmake/opensfm-patches/"
 done
 names() { for p in "$@"; do basename "$p"; done | tr '\n' ' '; }
 echo "odm_patches=$(names "${odm_patches[@]}")"
