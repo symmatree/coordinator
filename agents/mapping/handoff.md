@@ -64,35 +64,41 @@ work to do. The session's own notebook pod is on lancer too, so a heavy job comp
 memory. Ask Seth for the runs a
 piece of work needs, sized and sequenced against that.
 
-## Where the work stands (2026-12-14)
+## Where the work stands (2026-12-16)
 
 Findings are in `mapping/house-model-experiments.md` (campod topic, map attempt 2 in the log, rolling
 shutter topic). What is open:
 
-- **Map attempt 2** (`runs/flight-2026-12-13-map-attempt-2`) is the first physically plausible map of the
-  yard: 1,444/1,444 stills, displacement median 0.06 m. Weak spots seen: the van's rear, the greenhouse
-  corner (thin in the sparse solve too, not bending poses). Not yet looked at: the textured model's walls,
-  and the wall-plane checks (method in the min40 baseline README; to become a notebook, verified first
-  against the DJI baseline's 1.5/3.1/8.5/17 cm). Ground control is Seth's, about a week out.
-- **Rig mode by default (Seth's ruling):** coordinator#963 (`flight_rig.py`, `rigs/rekon10.yaml`, mounts from
-  map attempt 2's rig fit) then tiles#1049 (draft until #963 merges). Next run, for Seth's yes: map attempt
-  2 in rig mode on corrected priors, against its free solve.
-- **Priors (coordinator#958, draft):** pose at mid-readout from `POS`/`XKF1`; `CAM` rows only for the time
-  map (they read the AHRS 0-20 ms after the pulse, median 10 ms); speed written as XMP for ODM's
-  rolling-shutter correction (translation only; zero velocity for our stills without it, coordinator#903).
-- **Bundle adjustment:** use OpenSfM's own C++ adjuster through ODM, not a bespoke solver (coordinator#962):
-  rig priors loose, a light patch to feed FC attitude and emit lens covariances; FC attitude and trajectory
-  are later refinements in the same solve. coordinator#961 (analytic Jacobians) is the Python reference.
-  coordinator#965 records the calibration model: one solve per flight, calibration flights set priors,
-  new best-known values go in by PR decided with Seth.
-- **Camera modules:** interim-labelled by corner; intrinsics per module in `mapping/lenses/` (coordinator#964);
-  flight-platform asked to name each corner's module in flight notes.
-- **Calibration flight (coordinator#922):** the dry run (2026-12-13-autocal, ne/nw capped) solved 24 deg
-  tilted east-west (a one-direction leg leaves rotation about it free); next: a box, two sides crabbing.
-- **Open experiments:** seeded ODM runs with synthetic tracks (coordinator#966); the centre-time pose
-  prediction (coordinator#903: positions inconclusive under tight priors; orientation lag scan next);
-  replicate house-2 to measure run spread (Conclusion 1's caveat, coordinator#947 merged).
-- **Other open PRs:** coordinator#918 (rig-extrinsics notebook), #959 (map attempt 2, usable, rolling shutter).
+- **The rig run on map attempt 2 (coordinator#962, its latest comment has the runs).** ODM is now built
+  from source on lancer with coordinator's patches (`mapping/odm/patches/`, tiles `odm-build`, 13-19 min;
+  image `ghcr.io/symmatree/tiles/odm:main` / `:sha-<coordinator commit>`, labels name what went in). Two
+  full runs on the earlier image OOM'd in `reconstruct`; the in-run covariance patch is the likely cause
+  and is removed (coordinator#993). A 20-still rig test then hit an OpenSfM bootstrap bug, fixed by
+  coordinator#994. In flight: a rebuild from `main`; then the 20-still rig test
+  (`inputs/stills/2026-12-13-map-attempt-2-legs-20.txt`); if it passes, Seth has said go for the rig run
+  on the 880 legs stills (`...-legs.txt`) to `odm_report`, then its free pair to the end of OpenSfM.
+- **Lens covariance (coordinator#972):** a separate step after `reconstruct` on the saved reconstruction,
+  OpenSfM's own bundle setup at zero iterations, points eliminated before inverting. Meets Seth's
+  requirement: nothing is re-optimised. Seth's direction: small footprint, perhaps a verb on OpenSfM's
+  own command line.
+- **Run records:** every mapping workflow ends with `run-record` (coordinator `mapping/run_record.py`,
+  `mapping/run-record.ipynb`): the Workflow object, Mimir series and Loki logs as received, rendered, in
+  the run's `run-record/<workflow>/`. A kernel OOM's detail is in Loki (`{job="integrations/talos"}`);
+  lancer's `dmesg` buffer is flooded by ACPI warnings and holds only minutes.
+- **Stills:** `mapping/select-stills.ipynb`'s `mission_items` rule cuts a flight to its survey legs. From
+  coordinator#982/#983 the pods capture only on the legs, so new flights need only the quality cuts.
+- **Next after the rig run (Seth):** move the ODM build logic into coordinator (`mapping/odm/`), with tiles
+  only running it; tiles#1062's CI trial (`build-odm`, manual) was running 2026-12-16; read its runner's
+  CPU flags, memory and disk once it finishes.
+- **Site frame and formats:** facts `geospatial/frames-and-datums.md` (NATRF2022 via the RTK base,
+  ellipsoidal heights, ENU at the base); `docs/flight-data-layout.md` lists the file formats. A 0.5 m
+  occupancy grid of the site against flight paths is the next geometry thrust (C++ for the heavy parts,
+  OpenVDB out); nothing built yet.
+- **RTK base solution:** `facts/geospatial/locations/base_station.md`. About 50 days of base logs are on
+  the share (`gps-logs/attic-rtk-base/raw/`); Seth submits to OPUS himself (never send email as him), and
+  CSRS-PPP needs his NRCan account. RTKLIB is not installed in the notebook pod.
+- **Calibration flight (coordinator#922)**, **camera modules (coordinator#964)**, **open experiments
+  (coordinator#966, coordinator#903, house-2 replication)** stand as on 2026-12-14.
 
 ## How Seth wants the analysis framed
 
@@ -106,15 +112,25 @@ shutter topic). What is open:
 - **Read the code or the docs before simulating**, and the repo's docs before calling a behaviour
   news (the FC clock's rate is in `docs/flight-data-interpretation.md`).
 
-## How to work (learned 2026-12-14)
+## How to work (learned 2026-12-14 and 16)
 
 - Before any run: what claim it tests, what result would change a decision, and that the design can show
-  it without a confound. Hours-long runs need Seth's yes. Prefer reading existing runs.
+  it without a confound. Hours-long runs need Seth's yes; any run gets its plan, measured duration and
+  place in the sequence said first. Prefer reading existing runs.
+- Runs that back a claim use merged code throughout: deployed template, coordinator `main`, an image built
+  from merged source. A branch run only when talked over. Never stop or discard a run on my own call.
+- Try the real target first, small: a 20-still run of the intended configuration before a full one, not a
+  stock or comparison run nobody asked for.
+- While a measured run is on lancer, keep my own work off it, and report what ran alongside.
+- A merge request is a review request: say what the PR changes, why, the evidence, what was checked and
+  what was not.
 - Use the tools already built for the DJI work (polisher's `analyze_odm_reconstruction.py` on its
   `symmetry/facts-scripts` branch; the baseline's wall checks; `house_glb.py`) before writing new ones.
 - Read the source to answer a code question: ODM 3.6.2 is checked out at `~/odm`, its OpenSfM at
-  `~/opensfm-odm`, ArduPilot 4.7.3 at `~/ardupilot` (SITL built at 4.7.3; waf needs empy 3.3.4).
-- An open point in wanted work is solved or asked about at once, never parked.
+  `~/opensfm-odm`, upstream OpenSfM via `gh api repos/mapillary/OpenSfM`, ArduPilot 4.7.3 at
+  `~/ardupilot` (SITL built at 4.7.3; waf needs empy 3.3.4).
+- An open point in wanted work is solved or asked about at once, never parked; a requirement Seth has
+  stated is tested against, not handed back.
 - Use flight names, not workflow IDs.
 
 ## Real flights, and what to take from flight-analysis
