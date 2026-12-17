@@ -45,10 +45,11 @@ in this order:
      sortie times -- arm, motors released, liftoff, touchdown, disarm -- from the FC's land
      detector, and the intervals the other notebooks work over: `flying`, liftoff to touchdown;
      `armed`, arm to disarm; and `collecting`, the list of spans the pods capture in, from the
-     mission's collect markers (the `NVF` "collect" rows `payload-collect.lua` logs,
-     coordinator#970), or the armed span on a log from before the markers. A log the FC was never
-     armed in (a bench run) has no `flying`, and is armed and collecting for its whole length, so
-     the per-pod analyses still run on it) and `flight-analysis-<stem>.polisher.json`. It runs after `time-sync` because
+     collect starts and stops the FC echoes (the `NVF` "collect" rows `payload-collect.lua` logs,
+     from a mission's markers or, since coordinator#999, a bench's `coord collect`), or the armed
+     span on a log from before the markers. A log the FC was never armed in (a bench run) has no
+     `flying` and is armed for its whole length, so the per-pod analyses still run on it; one from
+     before coordinator#999, with no collect start, also collects for its whole length) and `flight-analysis-<stem>.polisher.json`. It runs after `time-sync` because
      its links section takes the coordinator session paired with the log, and the armed window in
      UTC, from `time-sync.json`; its inputs are the `.bin`, that session's `vehicle.tlog` and
      `ground/*.tlog*`, so a newly collected tlog re-runs it.
