@@ -348,10 +348,11 @@ def process_flight(flight: Path, nb_shas: dict) -> None:
                                [out, derived / "vehicle-health.json"], start)
         save()
 
-    # link-map, per .bin: the log, the coordinator's sessions (collectd wlan0) and the ground
-    # backpack metrics, all of which it places on that log's track
+    # link-map, per .bin: the log, the coordinator's sessions (collectd wlan0), the ground
+    # backpack metrics and the mLRS ground tlogs, all of which it places on that log's track
     ground = [{"name": f"ground/{g.name}", "sha256": sha256_file(g)}
-              for g in sorted((flight / "ground").glob("backpack-metrics-*.json"))]
+              for g in sorted([*(flight / "ground").glob("backpack-metrics-*.json"),
+                               *(flight / "ground").glob("mlrs-*.tlog*")])]
     coord = [o for o in sess_objs if o["name"].startswith("captures/coordinator/")]
     for b, bin_obj in zip(bins, bin_objs):
         stem = b.stem.replace(" ", "-")

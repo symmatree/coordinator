@@ -69,6 +69,21 @@ check("the fit lands GPS time on UTC (leap seconds out)",
       abs(utc - (vh.GPS_EPOCH_UNIX + 2442 * 604800 + 244184 - 18)) < 1e-3, str(utc))
 check("too few dated rows gives no fit", vh.fc_utc_fit(g.head(5)) is None)
 
+# RAD carries both receivers' RADIO_STATUS in one stream; mLRS fills remnoise 255, ELRS 0.
+both = pd.DataFrame({"RSSI": [255, 254, 250], "RemRSSI": [46, 236, 47], "Noise": [9, 0, 8],
+                     "RemNoise": [0, 255, 0], "TxBuf": [100, 66, 100]})
+el, ml = vh.rad_split(both)
+check("RAD splits by remnoise", len(el) == 2 and len(ml) == 1 and int(ml.RemRSSI.iloc[0]) == 236)
+
+# mLRS maps -120..-50 dBm onto 0..254; 255 is no reading. noise is 10 - SNR, clipped at 0.
+r = vh.mlrs_radio([254, 0, 127, 255], [254, 127, 0, 0], [0, 17, 10, 127], [100, 50, 30, 100])
+check("mLRS 254 is the -50 dBm ceiling, 0 the -120 floor", r.rssi_dbm.iloc[0] == -50 and r.rssi_dbm.iloc[1] == -120)
+check("mLRS rssi is linear in between", abs(r.rssi_dbm.iloc[2] - (-120 + 127 * 70 / 254)) < 1e-9)
+check("mLRS 255 is no reading, not a strong signal", np.isnan(r.rssi_dbm.iloc[3]))
+check("mLRS SNR is 10 - noise", r.snr_db.tolist() == [10, -7, 0, -117])
+check("noise 0 is flagged as the SNR ceiling", r.snr_at_ceiling.tolist() == [True, False, False, False])
+check("rssi 254 is flagged as the RSSI ceiling", r.rssi_at_ceiling.tolist() == [True, False, False, False])
+
 if failures:
     print(f"\n{len(failures)} check(s) failed: {', '.join(failures)}")
     sys.exit(1)

@@ -156,6 +156,49 @@ def elrs_radio(rad):
     return out
 
 
+def rad_split(rad):
+    """`RAD` rows by the radio that sent them, as (elrs, mlrs).
+
+    ArduPilot logs every RADIO_STATUS it receives, from any channel, as one `RAD` stream with no
+    channel field. The ExpressLRS receiver fills remnoise 0 (see `elrs_radio`); the mLRS
+    receiver fills it 255 (mLRS `CommonRx/mavlink_interface_rx.h`, send_radio_status:
+    `UINT8_MAX`). On 2026-12-13-map-attempt-2 that is 70,058 rows at about 100 Hz and 1,329 at
+    about 3 Hz."""
+    if rad is None or rad.empty:
+        return rad, rad
+    m = rad["RemNoise"] == 255
+    return rad[~m], rad[m]
+
+
+def mlrs_rssi_dbm(v):
+    """An mLRS RADIO_STATUS rssi or remrssi byte as dBm.
+
+    mLRS `Common/common_types.cpp` rssi_i8_to_ap maps -120..-50 dBm linearly onto 0..254:
+    254 is -50 dBm or stronger, 0 is -120 or weaker, 255 is no reading (NaN here). One step is
+    0.28 dB."""
+    v = np.asarray(v, float)
+    return np.where(v == 255, np.nan, -120.0 + v * 70.0 / 254.0)
+
+
+def mlrs_radio(rssi, remrssi, noise, txbuf):
+    """mLRS RADIO_STATUS fields, from either end, decoded per the mLRS v1.4 source
+    (`CommonRx/mavlink_interface_rx.h` and `CommonTx/mavlink_interface_tx.h`, send_radio_status,
+    the same fill at both ends):
+      rssi     -> this end's RSSI of what it last received, dBm (`mlrs_rssi_dbm`)
+      remrssi  -> the RSSI the other end last reported over the link, dBm
+      noise    -> 10 - this end's SNR, clipped to 0..127: SNR = 10 - noise dB; 0 is 10 dB or more
+      txbuf    -> the receiver's flow-control figure for ArduPilot; the Ranger always sends 100
+      remnoise = 255, rxerrors = fixed = 0
+    Sent by the receiver (sysid 51, compid 68) to the FC about 3 times a second, logged as `RAD`;
+    by the Ranger to the ground station once a second, in the ground tlog. Link quality is not
+    in RADIO_STATUS."""
+    n = np.asarray(noise, float)
+    return pd.DataFrame({"rssi_dbm": mlrs_rssi_dbm(rssi), "remote_rssi_dbm": mlrs_rssi_dbm(remrssi),
+                         "snr_db": 10.0 - n, "snr_at_ceiling": n == 0,
+                         "rssi_at_ceiling": np.asarray(rssi, float) == 254,
+                         "txbuf": np.asarray(txbuf, float)})
+
+
 def summarize(s):
     """n, min, median, max of a numeric series -- the figures the JSON reports, nothing
     computed on top of them."""

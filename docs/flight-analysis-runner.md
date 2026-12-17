@@ -56,7 +56,8 @@ in this order:
    - **`analysis/vehicle-health.ipynb`** once -> `derived/vehicle-health.{ipynb,json}`, on
      every `.bin` and every session; a bench cycle gets it too.
    - **per `.bin`**, `analysis/link-map.ipynb` -> `derived/link-map-<log>.{ipynb,html,png,json}`,
-     fresh while the log, the coordinator's sessions and `ground/backpack-metrics-*.json` are
+     fresh while the log, the coordinator's sessions, `ground/backpack-metrics-*.json` and
+     `ground/mlrs-*.tlog*` are
      unchanged.
    - **per `.bin`**, `analysis/power-sensors.ipynb` -> `derived/power-sensors-<log>.{ipynb,json}`
      and its figures, over the armed interval; fresh while the log and its
