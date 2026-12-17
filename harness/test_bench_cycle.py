@@ -176,6 +176,10 @@ class _FakeFleet:
             node = path.split("/")[2]
             return {"workflow": f"converge-{node}-abcde", "url": f"https://argo/w/converge-{node}-abcde",
                     "playbook": "deploy.yaml", "revision": "c" * 40, "node": node, "action": "converge"}
+        if path.endswith("/fc-logs"):
+            return {"node": "coordinator", "logs": [{"id": 7, "bytes": 305266688, "time_utc": "2026-12-13T20:26:28Z"},
+                                                   {"id": 9, "bytes": 1245184, "time_utc": None},
+                                                   {"id": 8, "bytes": 209846272, "time_utc": None}]}
         if path.endswith("/sessions"):
             return {"sessions": [{"session": "aaaa", "open": False, "frames": 250,
                                   "last_activity_utc": "2026-10-17T18:00:00Z"}]}
@@ -190,12 +194,23 @@ def _drive(stage, extra=()):
 
     class _Done:
         returncode = 0
-        stdout = "1"
+
+        def __init__(self, stdout="1"):
+            self.stdout = stdout
+
+    echo = {"collect": "0"}  # what the FC last echoed: the router's collect file
 
     def fake_run(argv, **kw):
         # The WHOLE command line: the login target is an argument too, and asserting only
         # on the trailing command is how an unreachable host goes unnoticed.
         sent.append(" ".join(argv))
+        fleet.calls.append(("SSH", argv[-1]))  # on the same timeline as the API calls
+        if argv[-1].endswith("coord collect start"):
+            echo["collect"] = "1"
+        elif argv[-1].endswith("coord collect stop"):
+            echo["collect"] = "0"
+        if argv[-1].endswith(f"cat {bc.FC_COLLECT_FILE}"):
+            return _Done(echo["collect"])
         return _Done()
 
     bc.api, bc.time.sleep, bc.subprocess.run = fleet, lambda *_: None, fake_run
@@ -230,20 +245,29 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         check("deploy reboots all three",
               sorted(c[1] for c in calls if c[1].endswith("/reboot"))
               == sorted(f"/nodes/{n}/reboot" for n in bc.NODES))
+        order = [c[1] if c[0] != "SSH" else "FC" for c in calls
+                 if c[0] == "SSH" or c[1].endswith("/reboot")]
+        check("deploy: the campods' reboots, then the FC steps, then the coordinator's",
+              order == [f"/nodes/{n}/reboot" for n in bc.CAMPODS] + ["FC", "/nodes/coordinator/reboot"],
+              str(order))
+        check("deploy stops the router, sets LOG_DISARMED 1 and reboots the FC, in that order",
+              any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && "
+                  f"{bc.set_log_disarmed(1)} && sudo coord fc-reboot" in c for c in sent), str(sent))
     if stage == "arm":
-        # NOT the bus quiesce. Since #609 the coordinator's collection units are the router
-        # AND oak-capture, and `stop-capture` stops both -- so the first C++ bench cycle
-        # (bench-20261027-campod-cpp-2) ran its window with the OAK stopped and the
-        # coordinator's session had nothing of the OAK's in it. Only the router, which owns
-        # the arm file, is stopped, and over the same ssh that writes the file.
+        # Nothing is stopped: the window opens with a start through the FC, and the router
+        # keeps the FC link through it (coordinator#914, #970).
         check("arm does not quiesce the coordinator",
               ("POST", "/nodes/coordinator/stop-capture") not in calls, str(calls))
-        check("arm stops the FC talker, by unit, before writing the file",
-              any(f"systemctl stop {bc.FC_TALKER_UNIT} && echo 1 |" in c for c in sent),
-              str(sent))
-        check("arm writes 1 to the arm file", any("echo 1 |" in c for c in sent), str(sent))
+        check("arm stops nothing", not any("systemctl stop" in c for c in sent), str(sent))
+        check("arm asks the FC to start, through the router",
+              any(c.endswith("sudo coord collect start") for c in sent), str(sent))
+        check("and waits for the FC's echo in its collect file",
+              any(c.endswith(f"cat {bc.FC_COLLECT_FILE}") for c in sent), str(sent))
     if stage == "disarm":
-        check("disarm writes 0 to the arm file", any("echo 0 |" in c for c in sent), str(sent))
+        check("disarm asks the FC to stop, through the router",
+              any(c.endswith("sudo coord collect stop") for c in sent), str(sent))
+        check("and puts LOG_DISARMED back to 3",
+              any(bc.set_log_disarmed(3) in c for c in sent), str(sent))
         check("disarm reads the roster as a list, which is what /nodes serves",
               ("GET", "/nodes") in calls)
         check("it addresses the coordinator by the roster's own host field",
@@ -259,10 +283,21 @@ for stage, extra in (("deploy", ()), ("arm", ()), ("disarm", ()),
         submits = [c for c in calls if c[1].endswith("/collect")]
         check("collect submits one workflow for the whole flight", len(submits) == 1, str(submits))
         sent_targets = next(b for b in bodies if b and "targets" in b)["targets"]
+        sessions_sent = [t for t in sent_targets if t["kind"] == "session"]
         check("and it names the chosen session for every node, the coordinator included",
-              sorted(t["node"] for t in sent_targets) == sorted(bc.NODES)
-              and all(t["kind"] == "session" and t["id"] == "aaaa" for t in sent_targets),
-              str(sent_targets))
+              sorted(t["node"] for t in sessions_sent) == sorted(bc.NODES)
+              and all(t["id"] == "aaaa" for t in sessions_sent), str(sent_targets))
+        order = [c[1] if c[0] != "SSH" else "FC" for c in calls
+                 if c[0] == "SSH" or c[1].endswith("/reboot")]
+        check("collect: the campods' reboots, then the FC's, then the coordinator's",
+              order == [f"/nodes/{n}/reboot" for n in bc.CAMPODS] + ["FC", "/nodes/coordinator/reboot"],
+              str(order))
+        check("collect reboots the FC, with the router stopped",
+              any(f"sudo systemctl stop {bc.FC_TALKER_UNIT} && sudo coord fc-reboot" in c
+                  for c in sent), str(sent))
+        check("and collects the run's FC log, the newest but one",
+              [t for t in sent_targets if t["kind"] == "fc-log"]
+              == [{"node": "coordinator", "kind": "fc-log", "id": 8}], str(sent_targets))
         check("then follows the workflow rather than a run of its own",
               any(c[1].startswith("/workflows/") for c in calls), str(calls))
 
@@ -287,6 +322,9 @@ check("a local run has no manifest, which is not an error",
       bc.build_revision(str(Path(_tdv) / "absent")) is None)
 # A local build leaves the field empty rather than omitting it (see the Dockerfile).
 (Path(_tdv) / "empty").write_text('ORG_OPENCONTAINERS_IMAGE_REVISION=""\n')
+check("no FC logs is no FC log target", bc.pick_fc_log([]) is None)
+check("one FC log is no run log: it is the boot the collect started", bc.pick_fc_log([{"id": 4}]) is None)
+check("LOG_DISARMED is one set, with no export", bc.set_log_disarmed(1) == "sudo coord fc-params set LOG_DISARMED 1")
 check("an empty revision reads as absent rather than as a build",
       bc.build_revision(str(Path(_tdv) / "empty")) is None)
 shutil.rmtree(_tdv, ignore_errors=True)
@@ -357,8 +395,10 @@ finally:
 
 check("disarm waits for a rebooting coordinator instead of failing the cycle",
       _disarmed is True, str(_disarmed))
-check("and it wrote 0 to the arm file when the box came back",
-      _tries and _tries[-1].startswith("echo 0 |"), str(_tries[-1:]))
+check("and it asked the FC to stop when the box came back",
+      len(_tries) >= 3 and _tries[2] == "sudo coord collect stop", str(_tries))
+check("then put LOG_DISARMED back to 3",
+      _tries[-1].endswith(bc.set_log_disarmed(3)), str(_tries[-1:]))
 
 # ---- a failed converge names the one still running ------------------------------------
 # Submitting both before watching either means a failure on the first leaves the second
@@ -388,7 +428,7 @@ _real_api, _real_sleep3 = bc.api, bc.time.sleep
 bc.api, bc.time.sleep = _fleet, lambda *_: None
 try:
     with redirect_stdout(_buf):
-        bc.stage_deploy()
+        bc.stage_deploy("unused-key")
     _result = "returned"
 except SystemExit as exc:
     _result = str(exc)

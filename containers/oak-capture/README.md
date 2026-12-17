@@ -58,9 +58,10 @@ IMU lines carry `t` (`a`, accel m/s²), the report's `seq`, `monotonic_ns`,
 The control loop is `capture::Session` in [`../capture-common`](../capture-common/), the
 campods' conventions ported from `campod-camera/capture.py`; this app is the depthai half.
 
-- **Gate:** `OAK_CAPTURE_FLAG`, the arm file coordinator-mavlink writes. Frames are retrieved
-  all the time so the cameras stay warm; nothing is written until the file says armed. The
-  IMU is written only while armed too.
+- **Gate:** `OAK_CAPTURE_FLAGS`, the FC's collect file, which coordinator-mavlink writes from
+  the FC's "collect" (coordinator#970) -- the same gate pod-link publishes to the campods.
+  Frames are retrieved all the time so the cameras stay warm; nothing is written while it is
+  off. The IMU is written only then too.
 - **Status:** `OAK_STATUS_FILE`, the campod camera document (`ready`, `warm`, `capturing`,
   `frames`, ...), which the coordinator's pod-link publishes as this box's camera. `ready` is
   warm: every camera has delivered `OAK_WARMUP_FRAMES`. A failure, at setup or later, is

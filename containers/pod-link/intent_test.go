@@ -141,3 +141,40 @@ func TestSpacedJSONIntentOpensTheGateThroughTheBroker(t *testing.T) {
 	publish(cl, topicIntent, `{"capture": true, "reason": "bench-os-driver"}`)
 	eventually(t, "spaced JSON to open the gate", func() bool { return readFlagFile(flagFile) })
 }
+
+// Capture is on while any of the collect files is (coordinator#970; the coordinator lists
+// only the FC's). None is the armed flag, and a missing file is off.
+func TestIntentFollowsEitherCollectFile(t *testing.T) {
+	dir := t.TempDir()
+	fc := filepath.Join(dir, "fc_collect")
+	bench := filepath.Join(dir, "other_collect")
+	files := []string{fc, bench}
+
+	if got := intentPayload(files); got != `{"capture":false,"reason":"not collecting"}` {
+		t.Fatalf("no files: %s", got)
+	}
+	if err := os.WriteFile(bench, []byte("1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := intentPayload(files); got != `{"capture":true,"reason":"other_collect"}` {
+		t.Fatalf("bench on: %s", got)
+	}
+	if err := os.WriteFile(fc, []byte("1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := intentPayload(files); got != `{"capture":true,"reason":"fc_collect"}` {
+		t.Fatalf("both on: %s", got)
+	}
+	if err := os.WriteFile(bench, []byte("0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fc, []byte("0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if on, _ := collecting(files); on {
+		t.Fatal("both 0 still collecting")
+	}
+	if capture, err := parseIntent(intentPayload(files)); err != nil || capture {
+		t.Fatalf("the off payload must parse as off: %v %v", capture, err)
+	}
+}

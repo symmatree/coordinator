@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Reboot the flight controller, over the link we already have.
+
+    ssh pi@coordinator 'sudo coord fc-reboot'
+
+Sends MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN with param1 1 (reboot the autopilot) and waits for
+the FC's COMMAND_ACK. One JSON line on stderr says what came back. Exit 0 when the FC
+accepted it, 1 when it answered anything else, 2 when it did not answer.
+
+The bench cycle reboots the FC when it reboots the rest of the vehicle, so a bench run's FC
+log spans one boot the way a flight's does (harness/bench_cycle.py).
+
+The FC decides whether to reboot: Copter refuses while armed. Nothing here second-guesses it.
+
+THE PORT MUST BE FREE. coordinator-mavlink holds /dev/ttyAMA0 while the stack is up --
+stop it first, as for `coord fc-log`.
+
+WHY THIS RUNS IN A CONTAINER, and the image it borrows, are coord-fc-log's: pymavlink is
+in the coordinator-mavlink image and not on the host.
+"""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import sys
+import time
+
+DEVICE = os.environ.get("COORD_FC_DEVICE", "/dev/ttyAMA0")
+BAUD = int(os.environ.get("COORD_FC_BAUD", "3000000"))
+# coord-fc-log's identity, for the same reason: not the FC, not a GCS.
+SRC_SYSTEM = 250
+SRC_COMPONENT = 1
+# The FC's own system id. A heartbeat from anything else on the wire is not the target: on
+# 2026-12-14 the first heartbeat read here came from system 0.
+FC_SYSTEM = 1
+REBOOT = 246  # MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN
+ACK_S = 5.0
+
+
+def _fc_log():
+    """coord-fc-log, for the image lookup. It sits beside this script on the host."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coord-fc-log")
+    spec = importlib.util.spec_from_loader(
+        "coord_fc_log", importlib.machinery.SourceFileLoader("coord_fc_log", path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def reexec_in_container() -> "None":
+    """Re-run inside the mavlink image, as coord-fc-log does."""
+    if shutil.which("podman") is None:
+        sys.exit("coord-fc-reboot: no pymavlink and no podman; cannot reach the FC")
+    me = os.path.abspath(__file__)
+    cmd = [
+        "podman", "run", "--rm", "--pull", "never", "--entrypoint", "python3",
+        "--device", f"{DEVICE}:{DEVICE}",
+        # The rate rides in, so COORD_FC_BAUD on the host reaches the run inside.
+        "-e", f"COORD_FC_BAUD={BAUD}",
+        "-v", f"{me}:{me}:ro",
+        _fc_log().resolve_image(), me,
+    ] + sys.argv[1:]
+    os.execvp("podman", cmd)
+
+
+try:
+    from pymavlink import mavutil  # noqa: E402
+except ImportError:
+    mavutil = None
+    if __name__ == "__main__":
+        reexec_in_container()
+
+
+def ev(obj: dict) -> None:
+    sys.stderr.write(json.dumps(obj) + "\n")
+    sys.stderr.flush()
+
+
+def reboot(m, ack_s: float = ACK_S) -> int:
+    """Send the reboot to the FC on `m` and report its answer. `m` has heard the FC."""
+    m.mav.command_long_send(FC_SYSTEM, 1, REBOOT, 0, 1, 0, 0, 0, 0, 0, 0)
+    deadline = time.monotonic() + ack_s
+    while time.monotonic() < deadline:
+        ack = m.recv_match(type="COMMAND_ACK", blocking=True, timeout=0.5)
+        if ack is not None and ack.command == REBOOT:
+            ev({"event": "ack", "command": REBOOT, "result": ack.result})
+            return 0 if ack.result == 0 else 1
+    ev({"event": "no-reply", "command": REBOOT})
+    return 2
+
+
+def connect():
+    os.environ["MAVLINK20"] = "1"
+    m = mavutil.mavlink_connection(
+        DEVICE, baud=BAUD, source_system=SRC_SYSTEM,
+        source_component=SRC_COMPONENT, dialect="ardupilotmega")
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        hb = m.recv_match(type="HEARTBEAT", blocking=True, timeout=1)
+        if hb is not None and hb.get_srcSystem() == FC_SYSTEM:
+            return m
+    sys.exit(f"coord-fc-reboot: no heartbeat from the FC on {DEVICE}")
+
+
+def main() -> int:
+    if sys.argv[1:]:
+        print("usage: coord fc-reboot", file=sys.stderr)
+        return 2
+    return reboot(connect())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -13,7 +13,13 @@ origin is put where that prior says it is. A rig camera's pose maps rig-frame po
 camera frame, as an OpenSfM shot pose maps world points: rotation `R_bc^T` as a rotation vector,
 translation `-R_bc^T (t_bc - mean t_bc)`. OpenSfM holds the mounts at these values while a reconstruction has 10
 captures or fewer, and past that adjusts them in bundle adjustment against them as priors
-(`rig_translation_sd`, `rig_rotation_sd`); `reconstruction.json` records what it ended with.
+(`rig_translation_sd`, `rig_rotation_sd`). The reconstruction's `rig_cameras` records what it ended
+with; in a tiles workflow's run that is `opensfm/reconstruction.rig.json`, saved before the rig is
+stripped for `export_geocoords`.
+
+Each rig camera is named after its camera (`ne`), never after its OpenSfM camera model: OpenSfM's
+global bundle holds fixed any rig camera whose id is a camera model's (`ba_helpers.cc`, `Bundle`),
+since that is the identity rig camera it gives each model for shots outside a rig.
 """
 
 from __future__ import annotations
@@ -24,23 +30,25 @@ import pathlib
 from collections import defaultdict
 
 import numpy as np
-from PIL import Image
 from scipy.spatial.transform import Rotation
 
 from mapping.sim.rig import rig_from_config
 
 
-def opensfm_camera_id(image: pathlib.Path) -> str:
-    """The camera model id OpenSfM gives an image (`exif.camera_id_` at ODM 3.6.2's OpenSfM), from
-    its EXIF make, model, size and 35 mm focal length, as ODM is run with `--camera-lens
-    fisheye_opencv`."""
-    with Image.open(image) as im:
-        ex = im.getexif()
-        f35 = ex.get_ifd(0x8769)[0xA405]
-        width, height = im.size
-    make, model = ex[0x010F], ex[0x0110].replace(ex[0x010F], "")
-    parts = ["v2", make.strip(), model.strip(), str(width), str(height), "fisheye_opencv", str(float(f35 / 36))[:6]]
-    return " ".join(parts).lower()
+def rig_camera_poses(cams: list, names: set[str]) -> dict:
+    """`rig_cameras.json`'s entries: for each camera in `names`, keyed by its name, its pose in the
+    rig frame (the body frame moved to the mean of those cameras' centres), as the module docstring
+    says."""
+    cams = [c for c in cams if c.name in names]
+    centroid = np.mean([cam.t_bc for cam in cams], axis=0)
+    cameras = {}
+    for cam in cams:
+        R_cb = cam.R_bc.T
+        cameras[cam.name] = {
+            "rotation": Rotation.from_matrix(R_cb).as_rotvec().tolist(),
+            "translation": (-R_cb @ (cam.t_bc - centroid)).tolist(),
+        }
+    return cameras
 
 
 def rig_files(render: pathlib.Path) -> tuple[dict, dict]:
@@ -51,23 +59,11 @@ def rig_files(render: pathlib.Path) -> tuple[dict, dict]:
         name = line.split()[0]
         capture, camera = pathlib.Path(name).stem.split("_", 1)
         by_camera[camera].append((capture, name))
-    # Each rig camera is named after its camera model. OpenSfM's compute_statistics fails on a rig
-    # camera named anything else (rig_statistics tests a stale loop variable), and ODM with it.
-    ids = {c: opensfm_camera_id(render / "images" / shots[0][1]) for c, shots in by_camera.items()}
-    assert len(set(ids.values())) == len(ids), f"cameras share an OpenSfM camera model: {ids}"
-    cams = rig_from_config(cfg["rig"])
-    centroid = np.mean([cam.t_bc for cam in cams], axis=0)
-    cameras = {}
-    for cam in cams:
-        R_cb = cam.R_bc.T
-        cameras[ids[cam.name]] = {
-            "rotation": Rotation.from_matrix(R_cb).as_rotvec().tolist(),
-            "translation": (-R_cb @ (cam.t_bc - centroid)).tolist(),
-        }
+    cameras = rig_camera_poses(rig_from_config(cfg["rig"]), set(by_camera))
     assignments = defaultdict(list)
     for camera, shots in by_camera.items():
         for capture, name in shots:
-            assignments[capture].append([name, ids[camera]])
+            assignments[capture].append([name, camera])
     return cameras, dict(assignments)
 
 

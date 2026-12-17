@@ -205,6 +205,7 @@ starts after the pre-arm window where the RTK problems are.
 | | |
 |---|---|
 | `<start>-armed-<a>-disarmed-<d>.tlog` | each tlog named, copied off the share tlog-split writes to (tiles#794) |
+| `mlrs-<start>-armed-<a>-disarmed-<d>.tlog` | a tlog from a link's subdirectory on the share (`mlrs/`, tlog-split-mlrs), listed as `mlrs/<file>` and filed flat as `mlrs-<file>` |
 | `backpack-metrics-<date>.json` | every `backpack_*` series over the range, from Mimir |
 
 **The listing is a listing.** It stats the files and reads the stamps out of their names; it never

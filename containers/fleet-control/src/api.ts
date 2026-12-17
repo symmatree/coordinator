@@ -408,7 +408,8 @@ export function buildServer(cfg: Config, logger: FastifyServerOptions['logger'] 
   /**
    * What the ground-tlog share holds, so a caller can name what it wants.
    *
-   * Not per node and not per flight: it is one directory tlog-split writes into. A listing, never
+   * Not per node and not per flight: it is the share the tlog-splits write into, one per link --
+   * the top level and each subdirectory (`mlrs/`), listed as `<sub>/<file>`. A listing, never
    * a parse -- it stats the files and reads the stamps out of their names, and reports every file
    * it finds rather than only the ones shaped as expected (#414).
    */

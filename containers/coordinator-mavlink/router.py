@@ -263,6 +263,20 @@ def write_arm_file(path, armed):
     os.replace(tmp, path)
 
 
+def collect_value(msg):
+    """coordinator#970: the collect state in a NAMED_VALUE_FLOAT, or None if it is not one.
+
+    payload-collect.lua on the FC sends "collect" 1 or 0. The name is a fixed 10-byte field,
+    NUL-padded.
+    """
+    name = msg.name
+    if isinstance(name, bytes):
+        name = name.decode(errors="replace")
+    if name.rstrip("\x00").strip() != "collect":
+        return None
+    return msg.value >= 0.5
+
+
 def write_fc_link(path, boot_id, link):
     """#669: when this router last heard the FC, for the front panel.
 
@@ -361,6 +375,26 @@ def read_line(path):
             return f.readline().strip()
     except OSError:
         return ""
+
+
+# coordinator#970: a start or stop of collection from the Linux side, relayed to the FC's
+# payload-collect.lua, which echoes it back as the "collect" named value.
+MAV_CMD_USER_1 = 31010
+FC_SYSTEM, FC_COMPONENT = 1, 1
+
+
+def read_collect_request(path):
+    """(the request file's mtime_ns, "start" or "stop" or ""), or None when there is none.
+
+    Each write is one request: the mtime marks it, so writing the same word again is a
+    second request.
+    """
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    word = read_line(path)
+    return st.st_mtime_ns, word if word in ("start", "stop") else ""
 
 
 def read_panel_text(path, max_age_s=5.0):
@@ -504,6 +538,11 @@ def main():
     ts_req_period_s = float(os.environ.get("MAVLINK_TIMESYNC_PERIOD_S", "8"))
     armed = False
     write_arm_file(arm_file, armed)
+    # coordinator#970: whether the mission is collecting, from the FC's payload-collect.lua
+    # (NAMED_VALUE_FLOAT "collect", 1 or 0). pod-link captures from this, not from armed.
+    collect_file = os.environ.get("MAVLINK_COLLECT_FILE", "/tmp/fc_collect")
+    collecting = False
+    write_arm_file(collect_file, collecting)
     # #669: whether the FC is talking at all, which the arm file cannot say.
     fc_link_file = os.environ.get("MAVLINK_FC_LINK_FILE", "/tmp/fc_link")
     fc_link = {"last_heartbeat_mono_s": None, "heartbeats": 0, "bad_data": 0, "bad_bytes": 0}
@@ -517,6 +556,11 @@ def main():
     panel_text_file = os.environ.get("MAVLINK_PANEL_TEXT_FILE", "/tmp/panel_text")
     panel_text_period_s = float(os.environ.get("MAVLINK_PANEL_TEXT_PERIOD_S", "30"))
     panel_text_sent, panel_text_at = None, -1e9
+    # coordinator#970: starts and stops from the Linux side (`coord collect start|stop`),
+    # one COMMAND_LONG to the FC per write. What is there at startup was written before
+    # this router ran and is not sent.
+    collect_request_file = os.environ.get("MAVLINK_COLLECT_REQUEST_FILE", "/tmp/collect_request")
+    collect_request_seen = read_collect_request(collect_request_file)
 
     # #167: FC-clock <-> our-clock pairs, for joining captures to the FC log.
     # Both logs land in THIS BOOT's session directory, so collecting the session
@@ -555,6 +599,15 @@ def main():
             mav.mav.statustext_send(mavutil.mavlink.MAV_SEVERITY_INFO,
                                     text.encode("ascii", "replace")[:50])
             panel_text_sent, panel_text_at = text, now_mono
+
+        request = read_collect_request(collect_request_file)
+        if request is not None and request != collect_request_seen:
+            collect_request_seen = request
+            if request[1]:
+                mav.mav.command_long_send(FC_SYSTEM, FC_COMPONENT, MAV_CMD_USER_1, 0,
+                                          1 if request[1] == "start" else 0, 0, 0, 0, 0, 0, 0)
+                print(f"coordinator-mavlink: collect {request[1]} sent to the FC",
+                      file=sys.stderr, flush=True)
 
         # Our own TIMESYNC request. The FC sends its own, but those only give a one-way
         # FC-to-us measurement; a request of ours comes back with both our send time and
@@ -690,6 +743,13 @@ def main():
                                         mono_rtt_us, boot_us,
                                         boot_us + utc_minus_boot_us, local_us)
                         fc_time_written = time.time()
+                elif msg.get_type() == "NAMED_VALUE_FLOAT":
+                    now_collecting = collect_value(msg)
+                    if now_collecting is not None and now_collecting != collecting:
+                        collecting = now_collecting
+                        write_arm_file(collect_file, collecting)
+                        print(f"coordinator-mavlink: FC {'COLLECTING' if collecting else 'NOT COLLECTING'}",
+                              file=sys.stderr, flush=True)
                 elif (msg.get_type() == "HEARTBEAT"
                       and msg.type != mavutil.mavlink.MAV_TYPE_GCS):
                     # #88: FC arm/disarm -> shared file; sync() the FS at disarm so the

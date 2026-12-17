@@ -234,13 +234,11 @@ the chip itself, so an unset chip means an unset system clock. Set the system cl
 is the whole requirement -- the point is to avoid the 26-year jump, and the FC corrects
 the rest once it has a fix.
 
-**Why `fc_armed` is the right gate rather than merely an available one.** pod-link's
-publisher "watches the arm file the MAVLink router already writes and publishes it as
-capture intent", so gating on that file gates on the same value the pods act on. There is
-no second signal. The constraint that follows, for
-[coordinator#42, disarmed bench capture](https://github.com/symmatree/coordinator/issues/42):
-whatever implements it has to flow through the same file, or two things will both mean "capture" and can
-disagree.
+**Why the chip is held on armed or collecting.** pod-link's publisher captures while
+`fc_collect` is on: the router writes it from the FC's "collect", which relays a mission's
+markers and `coord collect` (coordinator#970). coord-rtc reads the same file the pods act on,
+plus the arm flag. A new way to start capture has to go through the FC to that file, or
+coord-rtc and the pods will disagree about when capture is on.
 
 **Correcting the chip is coherent, not disruptive.** The write moves the label and the
 edge together, and every consumer takes a buffered copy of that edge, so they all step at

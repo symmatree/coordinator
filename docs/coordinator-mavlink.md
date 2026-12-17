@@ -20,8 +20,8 @@ The `MAV2_*` stream rates in that fragment and in `logging-notify-misc.param` se
 streams to the router.
 
 Every reader of the port opens it at the same rate: the router (`MAVLINK_BAUD` in
-`stacks/coordinator/coordinator-mavlink.container`), and `coord fc-log`, `coord fc-params` and
-`coord fc-mission` (`COORD_FC_BAUD`, default 3000000). The FC takes a new `SERIAL4_BAUD` at its
+`stacks/coordinator/coordinator-mavlink.container`), and `coord fc-log`, `coord fc-params`,
+`coord fc-mission` and `coord fc-reboot` (`COORD_FC_BAUD`, default 3000000). The FC takes a new `SERIAL4_BAUD` at its
 next boot, so a rate change is a fragment push over the old rate, a converge of the
 coordinator, then a power cycle. Until both ends match nothing talks to the FC;
 `COORD_FC_BAUD=<old rate>` on a `coord fc-*` command reaches it meanwhile.
@@ -42,7 +42,9 @@ at `/ipc` in the others) and are replaced atomically (write a temp file, rename)
 
 | File | Written | Contents | Read by |
 |------|---------|----------|---------|
-| `fc_armed` | at startup (`0`), and on each change of the FC's armed flag | `1` or `0` | pod-link (`POD_LINK_ARM_FILE`), oak-capture (`OAK_CAPTURE_FLAG`), coord-rtc (`COORD_RTC_ARM_FILE`) |
+| `fc_armed` | at startup (`0`), and on each change of the FC's armed flag | `1` or `0` | coord-rtc (`COORD_RTC_ARM_FILE`) |
+| `fc_collect` | at startup (`0`), and on each change of the FC's `NAMED_VALUE_FLOAT` "collect" (`ardupilot/scripts/payload-collect.lua`, which relays a mission's markers and `coord collect`; coordinator#970) | `1` or `0` | pod-link (`POD_LINK_COLLECT_FILES`), oak-capture (`OAK_CAPTURE_FLAGS`), coord-rtc (`COORD_RTC_COLLECT_FILES`) |
+| `collect_request` | by `coord collect start\|stop`, never by the router; it reads it (`MAVLINK_COLLECT_REQUEST_FILE`) and sends the FC one `COMMAND_LONG` `MAV_CMD_USER_1` (param1 1 or 0) per write, not what is there when it starts | `start` or `stop` | the router |
 | `fc_link` | at startup, on every FC heartbeat, and at most once a second while junk arrives | JSON: `boot_id`, `last_heartbeat_mono_s` (`time.monotonic()`, `null` until the first heartbeat), `heartbeats`, `bad_data`, `bad_bytes` | pod-link, which carries it on the bus ([pod-bus.md](pod-bus.md)) |
 | `fc_time` | at most every `MAVLINK_FC_TIME_PERIOD_S` | one line: `utc_minus_raw_us rtt_us raw_us boot_id fc_uptime_us` | coord-rtc ([time-base.md](time-base.md)) |
 
@@ -151,6 +153,7 @@ carry the covariance and `reset_counter` extensions.
 | `MAVLINK_DEVICE` / `--device` | `/dev/serial0` | `/dev/ttyAMA0` | FC link; `udpout:host:port` for the harness |
 | `MAVLINK_BAUD` / `--baud` | 3000000 | 3000000 | UART baud |
 | `OAK_ARM_FILE` | `/tmp/fc_armed` | `/tmp/fc_armed` | arm file |
+| `MAVLINK_COLLECT_FILE` | `/tmp/fc_collect` | `/tmp/fc_collect` | the FC's collect file |
 | `MAVLINK_FC_LINK_FILE` | `/tmp/fc_link` | `/tmp/fc_link` | link-health file |
 | `MAVLINK_FC_TIME_FILE` | `/tmp/fc_time` | `/tmp/fc_time` | UTC-offset file for coord-rtc |
 | `MAVLINK_FC_TIME_PERIOD_S` | 16 | | minimum interval between `fc_time` writes |

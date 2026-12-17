@@ -1,0 +1,10 @@
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -10,6 +10,7 @@
+ pyproj==3.7.1
+ Pysolar==0.13
+ PyYAML==6.0.2
++six==1.17.0
+ rasterio==1.4.3
+ scikit-learn==1.7.1
+ scikit-image==0.25.2

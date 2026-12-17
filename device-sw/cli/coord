@@ -67,8 +67,12 @@ Usage: coord <command>
   fc-log list|pull          FC dataflash logs over ttyAMA0 (stack must be stopped)
   fc-params push            Set FC params from a tar of .param files on stdin
                             (stack must be stopped)
+  fc-params set NAME VALUE  Set one FC param, no export (stack must be stopped)
+  collect start|stop        Ask the FC to start or stop collection, through the router
+                            (the stack must be running)
   fc-mission push           Load a .waypoints mission from stdin onto the FC
                             (stack must be stopped)
+  fc-reboot                 Reboot the FC (stack must be stopped)
   sessions list|package|delete   Capture sessions on this device
 
 Environment:
@@ -118,6 +122,20 @@ version)
 	# which the caller needs to tell apart from a machine that did not answer (#326).
 	exec /usr/local/bin/coord-version "$@"
 	;;
+collect)
+	# One request per write, which the router relays to the FC's payload-collect.lua; the
+	# FC echoes it as the "collect" value the payload captures from (coordinator#970). The
+	# file is the router's MAVLINK_COLLECT_REQUEST_FILE, under its /tmp.
+	case "${1:-}" in
+	start | stop) ;;
+	*)
+		echo "usage: coord collect start|stop" >&2
+		exit 2
+		;;
+	esac
+	req="${COORD_COLLECT_REQUEST:-/var/lib/coordinator/ipc/collect_request}"
+	printf '%s\n' "$1" >"${req}.tmp" && mv "${req}.tmp" "${req}"
+	;;
 radio)
 	# No stack check: `radio open` is the way back to a device whose gadget link
 	# stopped working, so gating it on a stack would make recovery need the thing
@@ -140,6 +158,10 @@ fc-params)
 fc-mission)
 	# And again.
 	exec /usr/local/bin/coord-fc-mission "$@"
+	;;
+fc-reboot)
+	# And again.
+	exec /usr/local/bin/coord-fc-reboot "$@"
 	;;
 -h | --help | help | "")
 	usage

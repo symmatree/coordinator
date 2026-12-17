@@ -32,7 +32,8 @@ struct SessionConfig {
     // Every stream that has to deliver warmup_frames before the session is warm.
     std::vector<std::string> streams;
     int warmup_frames = 10;
-    std::optional<std::filesystem::path> flag_path;
+    // The capture gate: capture while any of these files is on; none means always.
+    std::vector<std::filesystem::path> flag_paths;
     std::optional<std::filesystem::path> status_path;
     std::string log_name;  // prefix for log lines, e.g. "oak-capture"
     // Camera sync is part of `ready`: the backend reports whether the sync has stopped

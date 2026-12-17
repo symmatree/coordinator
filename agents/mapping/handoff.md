@@ -64,22 +64,52 @@ work to do. The session's own notebook pod is on lancer too, so a heavy job comp
 memory. Ask Seth for the runs a
 piece of work needs, sized and sequenced against that.
 
-## Where the work stands (2026-12-08)
+## Where the work stands (2026-12-16)
 
-What has been found is in the experiments doc, "First campod reconstruction". What is in flight:
+Findings are in `mapping/house-model-experiments.md` (campod topic, map attempt 2 in the log, rolling
+shutter topic). What is open:
 
-- **On lancer:** `flight-lmq4v` (namespace `mapping`), the masked rotation-only run into
-  `mapping-sim/runs/flight-2026-12-06-four-no-cap-rotation-under-10`. One run at a time: the
-  whole-flight masked run through to ODM's report goes in after it (`flight` template with
-  `stills` empty, `masks=inputs/masks/2026-12-06-four-no-cap`, `--end-with odm_report` in `odm-args`).
-- **coordinator#911 (draft):** `mapping/reconstruction-review.ipynb`, layers 1 and 2. Layer 3 and the
-  re-triangulation test go on that branch.
-- **Seth's next asks, in order given:** compare the two runs; the map from the whole flight; layer 3;
-  the extrinsics extraction as a notebook section (it was a one-off script); re-gate the lens fit.
-
-How the selection and masks work: a run takes a list of stills and a mask directory; the choosing is
-in `mapping/select-stills.ipynb` and `mapping/vehicle_mask.py`, not in the template (Seth: the run
-must not become a union of every selection rule used). Missions: `ardupilot/missions.md`.
+- **The rig run on map attempt 2 (coordinator#962, its latest comment has the runs).** ODM is now built
+  from source on lancer with coordinator's patches (`mapping/odm/patches/`, tiles `odm-build`, 13-19 min;
+  image `ghcr.io/symmatree/tiles/odm:main` / `:sha-<coordinator commit>`, labels name what went in). Two
+  full runs on the earlier image OOM'd in `reconstruct`; the in-run covariance patch is the likely cause
+  and is removed (coordinator#993). A 20-still rig test then hit an OpenSfM bootstrap bug, fixed by
+  coordinator#994. Its 20-still test (`runs/flight-2026-12-13-map-attempt-2-legs20-rig-44e093d`) passed
+  from a same-capture pair, but in 3 partial reconstructions (12 + two small) where an earlier run made
+  one; compare with the full run. **Running: `runs/flight-2026-12-13-map-attempt-2-legs-rig`** (workflow
+  `flight-s985k`, image `ghcr.io/symmatree/tiles/odm:sha-44e093d`, 880 legs stills, to `odm_report`).
+  Read its `run-record/` when it ends: memory through `reconstruct` without the covariance patch decides
+  whether that patch caused the earlier OOMs. Then its free pair on the same stills to the end of OpenSfM.
+- **Lens covariance (coordinator#972):** a separate step after `reconstruct` on the saved reconstruction,
+  OpenSfM's own bundle setup at zero iterations, points eliminated before inverting. Meets Seth's
+  requirement: nothing is re-optimised. Seth's direction: small footprint, perhaps a verb on OpenSfM's
+  own command line.
+- **Run records:** every mapping workflow ends with `run-record` (coordinator `mapping/run_record.py`,
+  `mapping/run-record.ipynb`): the Workflow object, Mimir series and Loki logs as received, rendered, in
+  the run's `run-record/<workflow>/`. A kernel OOM's detail is in Loki (`{job="integrations/talos"}`);
+  lancer's `dmesg` buffer is flooded by ACPI warnings and holds only minutes.
+- **Stills:** `mapping/select-stills.ipynb`'s `mission_items` rule cuts a flight to its survey legs. From
+  coordinator#982/#983 the pods capture only on the legs, so new flights need only the quality cuts.
+- **ODM build moves to coordinator CI (Seth, 2026-12-16):** coordinator#995 adds `build-odm.yaml`
+  (pattern of `build-oak-capture-base`), `mapping/odm/upstream.lock`, `mapping/odm/prepare.sh`; image
+  renamed to `ghcr.io/symmatree/coordinator-odm`, with metadata-action's OCI labels plus ODM's license
+  (AGPL-3.0-only) and `org.symmatree.*`. After its first push to `main`: check the labels and that the
+  package pulls anonymously. tiles#1067 removes the ad hoc lancer build (template, privileged namespace,
+  `github-tiles-package-builder` OnePasswordItem, tiles' `build-odm`) and defaults `odm-image` to
+  `coordinator-odm:main`. Seth cleans up the 1Password item, revokes the PAT, deletes the `tiles/odm` and
+  `tiles/odm-ci` packages; I delete tiles' `build-odm` Actions runs on his word. A hosted runner built it in
+  35 min on AMD EPYC 9V45 with AVX-512 (tiles run 49806659439).
+- **dotfiles-symm#144:** `role` installs each checkout's pre-commit hook. Until it merges, run
+  `pre-commit install` in a new checkout by hand; commit through the hook, never around it.
+- **Site frame and formats:** facts `geospatial/frames-and-datums.md` (NATRF2022 via the RTK base,
+  ellipsoidal heights, ENU at the base); `docs/flight-data-layout.md` lists the file formats. A 0.5 m
+  occupancy grid of the site against flight paths is the next geometry thrust (C++ for the heavy parts,
+  OpenVDB out); nothing built yet.
+- **RTK base solution:** `facts/geospatial/locations/base_station.md`. About 50 days of base logs are on
+  the share (`gps-logs/attic-rtk-base/raw/`); Seth submits to OPUS himself (never send email as him), and
+  CSRS-PPP needs his NRCan account. RTKLIB is not installed in the notebook pod.
+- **Calibration flight (coordinator#922)**, **camera modules (coordinator#964)**, **open experiments
+  (coordinator#966, coordinator#903, house-2 replication)** stand as on 2026-12-14.
 
 ## How Seth wants the analysis framed
 
@@ -92,6 +122,27 @@ must not become a union of every selection rule used). Missions: `ardupilot/miss
   observations, ties), not one count, and do not ask for a number on one axis.
 - **Read the code or the docs before simulating**, and the repo's docs before calling a behaviour
   news (the FC clock's rate is in `docs/flight-data-interpretation.md`).
+
+## How to work (learned 2026-12-14 and 16)
+
+- Before any run: what claim it tests, what result would change a decision, and that the design can show
+  it without a confound. Hours-long runs need Seth's yes; any run gets its plan, measured duration and
+  place in the sequence said first. Prefer reading existing runs.
+- Runs that back a claim use merged code throughout: deployed template, coordinator `main`, an image built
+  from merged source. A branch run only when talked over. Never stop or discard a run on my own call.
+- Try the real target first, small: a 20-still run of the intended configuration before a full one, not a
+  stock or comparison run nobody asked for.
+- While a measured run is on lancer, keep my own work off it, and report what ran alongside.
+- A merge request is a review request: say what the PR changes, why, the evidence, what was checked and
+  what was not.
+- Use the tools already built for the DJI work (polisher's `analyze_odm_reconstruction.py` on its
+  `symmetry/facts-scripts` branch; the baseline's wall checks; `house_glb.py`) before writing new ones.
+- Read the source to answer a code question: ODM 3.6.2 is checked out at `~/odm`, its OpenSfM at
+  `~/opensfm-odm`, upstream OpenSfM via `gh api repos/mapillary/OpenSfM`, ArduPilot 4.7.3 at
+  `~/ardupilot` (SITL built at 4.7.3; waf needs empy 3.3.4).
+- An open point in wanted work is solved or asked about at once, never parked; a requirement Seth has
+  stated is tested against, not handed back.
+- Use flight names, not workflow IDs.
 
 ## Real flights, and what to take from flight-analysis
 

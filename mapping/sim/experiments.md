@@ -252,7 +252,8 @@ from the project if they are there, and ODM leaves them alone.
 [`opensfm_rig.py`](opensfm_rig.py) writes them from a render, and the `tiles`
 workflows' `rig=yes` places them before ODM runs. With them OpenSfM solves one pose per capture.
 It holds the mounts fixed while there are 10 captures or fewer; past that it adjusts them against
-the given values as priors (0.1 m, 0.1 rad). Each capture gets one GPS prior: the mean of its
+the given values as priors (0.1 m, 0.1 rad), except a rig camera named after a camera model, which
+its global bundle always holds fixed (`ba_helpers.cc`, `Bundle`). Each capture gets one GPS prior: the mean of its
 images' positions, at their mean accuracy, applied to the rig's origin. Since coordinator#719 that
 origin is the mean of the camera centres.
 
@@ -284,8 +285,9 @@ exactly that. Since coordinator#716, `geo.txt` is WGS84 converted from the scene
 The first rig run's ODM ended in `compute_statistics` (`KeyError` in OpenSfM's
 `stats.rig_statistics`, which tests a stale loop variable and fails on a rig camera not named after
 a camera model), so ODM skipped its exports and the workflow skipped scoring; it was scored by
-hand. Since coordinator#714 each rig camera is named after its camera model, which that function
-skips.
+hand. coordinator#714 then named each rig camera after its camera model, which that function
+skips, but which also holds the mounts fixed (below). The rig cameras are now named by camera, and
+the build carries upstream's fix to `rig_statistics` (`mapping/odm/patches/opensfm/0002-*`).
 
 **Observed on `map-test-flown-20261107d-rig` and `-free`**, ODM run one after the other on lancer
 on one render (`renders/map-test-flown-20261107d`, coordinator `bfe8e04`, rasterised, priors in
@@ -317,9 +319,9 @@ are saved as `odm-pod.log` in each run's directory.
   fit; the 0.6-1.1 m from its own priors on `map-test-flown-20261105-2105` does not recur. That
   run's priors were in the UTM grid frame (above); no run separates that from any other cause.
 - The mounts the rig run ended with (`rig_cameras` in its `reconstruction.json`) equal the given
-  ones to under 0.01 mm and 1e-5 deg. With 318 captures OpenSfM adjusts them against the given
-  values as priors, and the given values are the true ones, so this run does not distinguish
-  "held" from "adjusted and found nothing to move".
+  ones to under 0.01 mm and 1e-5 deg. They were held, not adjusted: its rig cameras were named
+  after their camera models, which OpenSfM's global bundle holds fixed. The first rig run's, named
+  otherwise, moved 0.0286 m (above).
 - Reconstruct took 28 min with the rig and 50 min without, the same ratio as on the earlier render
   (1797 s against 3366 s). The rest of the ODM run took the same time in both.
 

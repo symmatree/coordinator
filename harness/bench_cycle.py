@@ -20,9 +20,15 @@ The waits that matter, and what each is for:
   every converge together -- a play runs in its own pod, so the fleet-wide cap on
     playbook runs is gone and the deploy takes one converge's time rather than one per node
   a reboot after converging -- a converge installs and pulls and starts nothing, so the
-    reboot is the apply step
+    reboot is the apply step. The FC reboots with the rest (`coord fc-reboot`, with the
+    router stopped for the port), so its log for the run starts at that boot, as a
+    flight's starts at power-on
   uptime going backwards before trusting any pod state -- the bus documents are retained,
     so a pod that is down still publishes its last reading
+  the FC's log of the run, collected with the sessions -- its CAM edges are what put the
+    pods on FC time. It opens at the deploy's FC reboot under LOG_DISARMED 1, because the
+    FC discards a log opened under 3 that never sees an arm at its next boot; disarm puts
+    3 back, and the collect's FC reboot, before the pods', closes the run's log
   every campod `ready`, not merely present -- warmup frames are not capture frames. That
     is pod-link's verdict: every sensor the pod detected ready, the camera warm, synced and
     settled, and chrony on the 1 Hz, because a window that opens early spends its head
@@ -33,16 +39,17 @@ The waits that matter, and what each is for:
   radio closed after the reboot on every node the roster reaches via the coordinator, and
     confirmed closed before the ready wait -- the window and the collect then run with
     that pod's WiFi off; its next converge opens it again
-  only the FC talker stopped to arm -- it owns the arm file, so it has to stop or it
-    overwrites what we write, but oak-capture reads that same file and has to keep running
-    or the coordinator's session has nothing in it
+  the window as a start and a stop through the FC (`coord collect`, relayed by the router,
+    echoed by the FC's payload-collect.lua), the path a mission's markers take, with
+    nothing stopped -- the router keeps the FC link, so the window's tlog, timesync and
+    fc_time are recorded, and the arm waits for the FC's echo (coordinator#914, #970)
   nothing touched during the window -- every command on a 417 MiB board evicts the
     camera's working set, and timing is what is under test
 
 Environment, all of which the fleet-control pod already has:
   FLEET_URL             the API (default below)
-  FLEET_SSH_KEY         private key that reaches pi@coordinator -- the arm stage only,
-                        because the arm file has no API verb
+  FLEET_SSH_KEY         private key that reaches pi@coordinator -- for the FC reboots,
+                        LOG_DISARMED and `coord collect`, none of which has an API verb
   FLEET_SSH_USER        login account on the device (default pi)
 """
 from __future__ import annotations
@@ -73,11 +80,43 @@ READY_NODES = CAMPODS
 # and the ssh fallback (its hop), so a pod asked after it is gone cannot be reached
 # (bench-20261206-four-pods: campod-nw's reboot 502'd with the coordinator's ssh refused).
 REBOOT_ORDER = (*CAMPODS, "coordinator")
-ARM_FILE = "/var/lib/coordinator/ipc/fc_armed"
-# The unit that owns the arm file. Stopped by name, not by the bus quiesce: that stops
-# every unit in the coordinator's POD_LINK_COLLECTION_UNITS, which since #609 is the
-# router AND oak-capture, and a window with oak-capture stopped records nothing from it.
+# The window is a start and a stop of collection from the coordinator (`coord collect`),
+# which the router relays to the FC and the FC echoes as the "collect" the payload captures
+# from: the same path a mission's markers take (coordinator#970). The router writes the
+# echo here; the stage waits for it, so the window opens only once the whole chain has.
+FC_COLLECT_FILE = "/var/lib/coordinator/ipc/fc_collect"
+COLLECT_ECHO_S = 30
+# The unit that holds the FC's port, stopped by name so `coord fc-reboot` and
+# `coord fc-params` can reach the FC.
 FC_TALKER_UNIT = "coordinator-mavlink"
+# LOG_DISARMED for the run's log, and the value the FC flies with (ardupilot/inputs). The FC
+# marks a log for discard when it OPENS it, if LOG_DISARMED is 3 then
+# (AP_Logger_File::start_new_log), and deletes a marked log at the next boot; a bench log
+# never sees an arm. So the run's log opens under 1 and is kept; the value goes back to 3
+# at disarm, before the collect's FC reboot opens the next log.
+LOG_DISARMED_BENCH = 1
+LOG_DISARMED_FLOWN = 3
+
+
+def set_log_disarmed(value: int) -> str:
+    """The command on the coordinator that sets LOG_DISARMED: one PARAM_SET and its answer,
+    no export. Needs the router stopped."""
+    return f"sudo coord fc-params set LOG_DISARMED {value}"
+
+
+def reboot_vehicle(key: str, fc_steps: str, fc_said: str) -> None:
+    """Reboot every node in REBOOT_ORDER, with `fc_steps` run on the coordinator just before
+    its own reboot.
+
+    The FC commands run on the coordinator and its boot starts the router again, so they go
+    between the campods' reboot requests and the coordinator's; nothing else waits on them.
+    """
+    for node in REBOOT_ORDER:
+        if node == "coordinator":
+            ssh_coordinator(key, fc_steps)
+            log(f"FC: {fc_said}")
+        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
+        log(f"{node}: rebooting")
 
 
 def log(msg: str) -> None:
@@ -282,7 +321,7 @@ def ssh_coordinator(key: str, command: str) -> str:
 
 # ---- the stages, one per workflow step --------------------------------------------------
 
-def stage_deploy() -> None:
+def stage_deploy(key: str) -> None:
     before = oldest_boot()
     # ALL AT ONCE. A play runs in its own pod, so each further converge costs the service a
     # submit rather than another ansible interpreter in its memory -- the reason the
@@ -315,9 +354,12 @@ def stage_deploy() -> None:
                     phase = "unknown -- the API did not answer"
                 log(f"{other} converge {other_name} is {phase} and no longer watched")
             raise
-    for node in REBOOT_ORDER:
-        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
-        log(f"{node}: rebooting")
+    # The FC reboots with the rest, so its log for this run starts at this boot, as a
+    # flight's does at power-on, and under LOG_DISARMED 1 so it is kept: the value when a
+    # log opens decides whether it is. The router holds the port, so it stops first.
+    reboot_vehicle(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
+                        f"{set_log_disarmed(LOG_DISARMED_BENCH)} && sudo coord fc-reboot",
+                   f"LOG_DISARMED {LOG_DISARMED_BENCH}, rebooted")
     wait_for("a fresh boot on every node",
              lambda: is_fresh(fleet_pods(), before) and fleet_pods(), 900)
     # Radio closed for the window and the collect on every node reached via the coordinator.
@@ -343,14 +385,14 @@ def stage_deploy() -> None:
 
 
 def stage_arm(key: str) -> None:
-    # The FC talker owns the arm file, so it has to stop or it overwrites what we write --
-    # and ONLY it. The bus quiesce (`stop-capture`) stops everything in the coordinator's
-    # POD_LINK_COLLECTION_UNITS, which since #609 includes oak-capture, the thing that reads
-    # the file we are about to write. fleet-control has no per-unit verb, so this is the
-    # same ssh the file write already needs, with the stop in front of it.
-    ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && echo 1 | sudo tee {ARM_FILE}")
-    log(f"coordinator: {FC_TALKER_UNIT} stopped, oak-capture left running; armed. The "
-        "window is the workflow's suspend step, so nothing of ours runs during it")
+    # Opens the window with a start through the FC, and waits for the FC's echo to reach
+    # the router's collect file: the window opens only once the whole chain has. Nothing
+    # is stopped, so the window's FC records (tlog, timesync, fc_time) run through it.
+    ssh_coordinator(key, "sudo coord collect start")
+    wait_for("the FC to echo the start",
+             lambda: ssh_coordinator(key, f"cat {FC_COLLECT_FILE}").strip() == "1", COLLECT_ECHO_S, 2)
+    log("FC: collecting. The window is the workflow's suspend step, so nothing of ours "
+        "runs during it")
 
 
 def stage_disarm(key: str) -> None:
@@ -359,15 +401,40 @@ def stage_disarm(key: str) -> None:
     # coordinator. Disarming has to actually land, so it waits for the box rather than
     # reporting that a rebooting machine would not answer.
     wait_for("the coordinator to take the disarm",
-             lambda: ssh_coordinator(key, f"echo 0 | sudo tee {ARM_FILE}") or True, 300, 20)
-    log("disarmed; 20s for the writers to close out")
+             lambda: ssh_coordinator(key, "sudo coord collect stop") or True, 300, 20)
+    # Not fatal: as the onExit handler after a failure the router may not be running, and
+    # LOG_DISARMED still has to go back below. A router that starts writes the file 0.
+    try:
+        wait_for("the FC to echo the stop",
+                 lambda: ssh_coordinator(key, f"cat {FC_COLLECT_FILE}").strip() == "0",
+                 COLLECT_ECHO_S, 2)
+    except SystemExit as exc:
+        log(f"FC: no stop echo ({exc}); going on to LOG_DISARMED")
+    # LOG_DISARMED back to the value the FC flies with, here because this is also the
+    # onExit handler: a cycle that fails anywhere still leaves the FC as it flies. The
+    # router stays stopped until the collect's coordinator reboot.
+    wait_for("the FC to take LOG_DISARMED back",
+             lambda: ssh_coordinator(key, f"sudo systemctl stop {FC_TALKER_UNIT} && "
+                                          f"{set_log_disarmed(LOG_DISARMED_FLOWN)}") or True, 300, 20)
+    log(f"FC: collection stopped, LOG_DISARMED {LOG_DISARMED_FLOWN}; 20s for the writers to close out")
     time.sleep(20)
 
 
-def stage_collect(flight: str) -> None:
+def pick_fc_log(logs: list) -> "dict | None":
+    """The run's FC log: the newest but one. The newest is the boot the collect's FC
+    reboot started."""
+    ordered = sorted(logs, key=lambda entry: entry["id"])
+    return ordered[-2] if len(ordered) >= 2 else None
+
+
+def stage_collect(flight: str, key: str) -> None:
     before = oldest_boot()
-    for node in REBOOT_ORDER:
-        api(f"/nodes/{node}/reboot", method="POST", timeout=180)
+    # The FC's reboot closes the run's log at the end of the window, as a flight's
+    # power-off does, so the log does not run on through the reboots and waits. The log
+    # the FC opens next is under LOG_DISARMED 3 again and goes at its next boot. The
+    # router is stopped from the disarm stage.
+    reboot_vehicle(key, f"sudo systemctl stop {FC_TALKER_UNIT} && sudo coord fc-reboot",
+                   "rebooted, closing the run's log")
     log("every node rebooting -- this is what makes the data durable, since the router's "
         "own disarm sync() cannot run with the router stopped")
     wait_for("a fresh boot on every node",
@@ -385,6 +452,14 @@ def stage_collect(flight: str) -> None:
         targets.append({"node": node, "kind": "session", "id": best["session"]})
     if not targets:
         raise SystemExit("[bench] no node had a closed session to collect")
+    # The run's FC log, closed by the FC reboot above and kept because it opened under
+    # LOG_DISARMED 1. Pulled in the same workflow as the sessions.
+    fc_log = pick_fc_log(api("/nodes/coordinator/fc-logs", timeout=300).get("logs", []))
+    if fc_log is None:
+        log("FC: no log to collect")
+    else:
+        log(f"FC: log {fc_log['id']}, {fc_log.get('bytes')} bytes")
+        targets.append({"node": "coordinator", "kind": "fc-log", "id": fc_log["id"]})
 
     # ONE WORKFLOW, A STEP PER NODE. The transfers are this stage's long pole and they used
     # to run one after the other because the service moved the bytes itself -- 336 and 361 MB
@@ -407,7 +482,7 @@ def main() -> int:
     ap.add_argument("stage", choices=STAGES, help="which step of the workflow to run")
     ap.add_argument("--flight", help="flight directory name; required by `collect`")
     ap.add_argument("--ssh-key", default=os.environ.get("FLEET_SSH_KEY", "/secrets/ssh/id"),
-                    help="key that reaches the coordinator, for the arm file only")
+                    help="key that reaches the coordinator, for the FC reboots, LOG_DISARMED and coord collect")
     args = ap.parse_args()
 
     # WHICH BUILD IS RUNNING, first line, the way run-playbook.sh prints `[step] driver`.
@@ -419,7 +494,7 @@ def main() -> int:
     log(f"stage {args.stage}, from {rev or 'no image manifest -- a local run'}")
 
     if args.stage == "deploy":
-        stage_deploy()
+        stage_deploy(args.ssh_key)
     elif args.stage == "arm":
         stage_arm(args.ssh_key)
     elif args.stage == "disarm":
@@ -427,7 +502,7 @@ def main() -> int:
     elif args.stage == "collect":
         if not args.flight:
             ap.error("collect needs --flight")
-        stage_collect(args.flight)
+        stage_collect(args.flight, args.ssh_key)
     return 0
 
 

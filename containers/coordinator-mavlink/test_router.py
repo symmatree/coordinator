@@ -71,6 +71,10 @@ def main():
     fc_time = os.path.join(tmpdir, "fc_time")
     fc_link = os.path.join(tmpdir, "fc_link")
     panel_text = os.path.join(tmpdir, "panel_text")
+    collect = os.path.join(tmpdir, "fc_collect")
+    request = os.path.join(tmpdir, "collect_request")
+    with open(request, "w") as f:
+        f.write("start\n")  # written before the router ran: not sent
 
     proc = subprocess.Popen(
         [sys.executable, ROUTER, "--device", slave_name, "--baud", "115200",
@@ -78,7 +82,8 @@ def main():
         stderr=subprocess.PIPE, text=True,
         env={**os.environ, "COORD_CAPTURES_DIR": captures,
              "MAVLINK_FC_TIME_FILE": fc_time, "MAVLINK_FC_LINK_FILE": fc_link,
-             "MAVLINK_TIMESYNC_PERIOD_S": "0.3", "MAVLINK_PANEL_TEXT_FILE": panel_text},
+             "MAVLINK_TIMESYNC_PERIOD_S": "0.3", "MAVLINK_PANEL_TEXT_FILE": panel_text,
+             "MAVLINK_COLLECT_FILE": collect, "MAVLINK_COLLECT_REQUEST_FILE": request},
     )
     try:
         for _ in range(100):
@@ -269,6 +274,47 @@ def main():
             ok = False
         else:
             print(f"  fc_link ok: one heartbeat, {age:.3f} s old")
+
+        # coordinator#970: the FC's "collect" named value -> the collect file, 0 at startup.
+        def read_collect():
+            return open(collect).read().strip() if os.path.exists(collect) else None
+        seen = [read_collect()]
+        for v in (1.0, 0.0):
+            os.write(master_fd, tx.named_value_float_encode(1000, b"collect", v).pack(tx))
+            for _ in range(30):
+                time.sleep(0.05)
+                if read_collect() == str(int(v)):
+                    break
+            seen.append(read_collect())
+        # Another named value is not the collect state.
+        os.write(master_fd, tx.named_value_float_encode(1000, b"other", 1.0).pack(tx))
+        time.sleep(0.3)
+        seen.append(read_collect())
+        if seen != ["0", "1", "0", "0"]:
+            print(f"  FAIL: collect file did not follow the FC: {seen}")
+            ok = False
+        else:
+            print(f"  collect file ok: {seen}")
+
+        # coordinator#970: a start or stop from the Linux side goes to the FC once per write,
+        # as COMMAND_LONG MAV_CMD_USER_1 with param1 1 or 0; the request file present at
+        # startup was not sent.
+        def commands(seconds):
+            return [(m.command, m.param1, m.target_system) for m in decode(read_for(master_fd, seconds))
+                    if m.get_type() == "COMMAND_LONG"]
+        stale = commands(0.5)
+        sent_cmds = []
+        for word in ("start", "stop", "stop"):
+            time.sleep(0.05)  # a distinct mtime for each write
+            with open(request + ".tmp", "w") as f:
+                f.write(word + "\n")
+            os.replace(request + ".tmp", request)
+            sent_cmds += commands(1.5)
+        if stale or sent_cmds != [(31010, 1.0, 1), (31010, 0.0, 1), (31010, 0.0, 1)]:
+            print(f"  FAIL: collect requests not relayed once per write: stale={stale} sent={sent_cmds}")
+            ok = False
+        else:
+            print(f"  collect requests ok: {sent_cmds}")
 
         # coordinator#683: the panel's line goes to the FC as STATUSTEXT, on change.
         sent = []

@@ -110,12 +110,15 @@ func concern(node, topic string) string {
 }
 
 type config struct {
-	role     string
-	broker   string
-	node     string
-	armFile  string // publisher: what to watch
-	flagFile string // subscriber: what to write
-	period   time.Duration
+	role   string
+	broker string
+	node   string
+	// publisher: what to watch. Capture is on while any of these reads true: the FC's
+	// collect file (the router, from the mission's markers) and the bench's own
+	// (coordinator#970). Not the armed flag.
+	collectFiles []string
+	flagFile     string // subscriber: what to write
+	period       time.Duration
 	// Where the two capture processes publish their own state, for pass-through.
 	cameraStatusFile string
 	accelStatusFile  string
@@ -150,11 +153,11 @@ func env(k, def string) string {
 
 func loadConfig() (config, error) {
 	c := config{
-		role:     env("POD_LINK_ROLE", ""),
-		broker:   env("POD_LINK_BROKER", "tcp://10.55.0.1:1883"),
-		node:     nodeName(),
-		armFile:  env("POD_LINK_ARM_FILE", "/tmp/fc_armed"),
-		flagFile: env("POD_LINK_FLAG_FILE", "/tmp/campod_capture"),
+		role:         env("POD_LINK_ROLE", ""),
+		broker:       env("POD_LINK_BROKER", "tcp://10.55.0.1:1883"),
+		node:         nodeName(),
+		collectFiles: strings.Split(env("POD_LINK_COLLECT_FILES", "/tmp/fc_collect"), ","),
+		flagFile:     env("POD_LINK_FLAG_FILE", "/tmp/campod_capture"),
 
 		cameraStatusFile: env("POD_LINK_CAMERA_STATUS_FILE", "/tmp/campod_camera_status"),
 		accelStatusFile:  env("POD_LINK_ACCEL_STATUS_FILE", "/tmp/campod_accel_status"),
@@ -211,6 +214,25 @@ func readFlagFile(path string) bool {
 		return true
 	}
 	return false
+}
+
+// collecting reports whether any of the collect files reads true, and the first one that
+// does, by base name, as the reason.
+func collecting(files []string) (bool, string) {
+	for _, f := range files {
+		if f != "" && readFlagFile(f) {
+			return true, filepath.Base(f)
+		}
+	}
+	return false, ""
+}
+
+// intentPayload is the capture intent the publisher puts on the bus.
+func intentPayload(files []string) string {
+	if on, why := collecting(files); on {
+		return fmt.Sprintf(`{"capture":true,"reason":%q}`, why)
+	}
+	return `{"capture":false,"reason":"not collecting"}`
 }
 
 // writeFlagFile writes atomically -- temp then rename -- so capture.py's once-per-
@@ -470,10 +492,7 @@ func run(c config, stop <-chan struct{}) error {
 		if c.role != "publisher" {
 			return
 		}
-		payload := `{"capture":false,"reason":"disarmed"}`
-		if readFlagFile(c.armFile) {
-			payload = `{"capture":true,"reason":"armed"}`
-		}
+		payload := intentPayload(c.collectFiles)
 		mu.Lock()
 		changed := payload != lastIntent
 		if changed {
@@ -591,18 +610,18 @@ func desiredPeriod(want *wanted, fallback time.Duration) time.Duration {
 // a comparison.
 func reconcile(c config, h *host, want *wanted) *podStatus {
 	w := want.snapshot()
-	// The coordinator has no capture flag of its own; what it knows is the arm state
-	// it publishes from, which is the honest thing for it to report.
-	captureFile := c.flagFile
+	// The coordinator has no capture flag of its own; what it knows is the collect
+	// state it publishes from, which is the honest thing for it to report.
+	capture := readFlagFile(c.flagFile)
 	if c.role == "publisher" {
-		captureFile = c.armFile
+		capture, _ = collecting(c.collectFiles)
 	}
 	doc := &podStatus{
 		State:     "ok",
 		Node:      c.node,
 		Build:     buildSHA,
 		AsOfBootS: uptimeS(),
-		Capture:   readFlagFile(captureFile),
+		Capture:   capture,
 		Stack:     unknown,
 		Radio:     unknown,
 		Desired:   w,
