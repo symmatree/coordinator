@@ -43,17 +43,26 @@ VIO is out (#313). The stills problem is open topics in
 
 ## Where things stand (2026-12-16)
 
-**In flight when this was written:** `bench-simflight-hfb5d` (flight `bench-20261216-relay`,
-submitted 18:01 UTC, window 120 s, fleet-control on `6805f32`). It is the first run of the
-whole collect chain through the FC (coordinator#999), and its converge is what puts #999 on the
-coordinator. When it finishes:
-- **Did it pass the arm stage?** Arm waits up to 30 s for `fc_collect` to read 1 after
-  `coord collect start`; a failure there means the chain is broken somewhere.
-- **Run the flight-analysis workflow** on `rekon10/bench-20261216-relay`.
-- **Answer flight-analysis's two open questions** (they asked about #999 on 12-16):
+**Where the relay test stopped (2026-12-16).** `bench-simflight-hfb5d` (flight
+`bench-20261216-relay`, 18:01 UTC) failed at deploy, before any reboot.
+- **What failed:** campod-sw's converge (`converge-campod-sw-mbbnw`) failed its `git fetch`
+  with "Could not resolve host: github.com" at 18:01:38. That's sw again, after a WiFi drop
+  during a converge fetch on 12-12. Its network state wasn't looked at; that's a device read
+  to ask Seth for.
+- **What converged:** the coordinator, se, ne and nw, from `685e4cc`, which includes #999.
+  Nothing was rebooted, so the converge isn't applied yet.
+- **What ran on exit:** disarm ran clean. Its "echo the stop: ok" proves nothing, because
+  `fc_collect` simply read 0.
+
+**Next:** with Seth's word, rerun the cycle (or look at sw first). It is the first run of the
+whole collect chain through the FC. When it passes:
+- **Check the arm stage.** It waits up to 30 s for `fc_collect` to read 1 after `coord collect
+  start`; a failure there means the chain is broken somewhere.
+- **Run the flight-analysis workflow** on the run.
+- **Answer flight-analysis's two open questions** (asked about #999 on 12-16):
   - whether "COLLECT relay loaded" lands in the FC log's `MSG`;
   - whether the command path's start and stop leave `NVF` collect rows like the mission's.
-  The FC log from this run settles both.
+  That run's FC log settles both.
 
 **Capture follows the mission, through the FC (coordinator#970).** Seth's requirement: the pods
 capture while the mission is collecting, not from arm to disarm. Seth's design, as built:
