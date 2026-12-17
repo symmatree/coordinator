@@ -1,11 +1,13 @@
 # rekon10's campods as mounted for 2026-12-13-map-attempt-2. Mount angles (azimuth clockwise from
 # forward, depression below horizontal, roll; mapping/sim/rig.py's convention, relative to the FC
-# body as the FC reports it) are those mapping/rig-calibration.ipynb fitted on that flight's 1,444
-# stills (coordinator bd848980; runs/flight-2026-12-13-map-attempt-2/rig-calibration/ on the datasets
-# share). ne, nw and se agree in azimuth to 0.1-0.4 deg with mapping/rig-extrinsics.ipynb on
-# 2026-12-06-four-no-cap. Positions are as-built.yaml's model values, not the fit's lever arms, which
-# are untested. A remount moves a mount: OpenSfM's rig priors (rig_translation_sd, rig_rotation_sd,
-# 0.1 m and 0.1 rad) let each flight's solve move from these.
+# body as the FC reports it) are those mapping/rig-extrinsics.ipynb (coordinator 0e42c86b) read
+# from that flight's free solve on its 880 survey-leg stills, in the datasets share's
+# runs/flight-2026-12-13-map-attempt-2-legs-free-44e093d/rig-extrinsics/: each pod's mean over 220
+# captures, with each still a median 0.37-0.39 deg from it. They agree with mapping/rig-calibration.ipynb's fit on
+# the flight's 1,444 rate-under-10 stills to 0.3 deg in depression and roll; all four azimuths are
+# 0.5-0.6 deg higher, a rotation common to the pods that the FC's yaw cannot be told from.
+# Positions are as-built.yaml's model values. A remount moves a mount: OpenSfM's rig priors
+# (rig_translation_sd, rig_rotation_sd, 0.1 m and 0.1 rad) let each flight's solve move from these.
 #
 # The mounts belong to the corners (the pods), not to the camera modules: the modules are not labelled,
 # nothing recorded identifies one (libcamera gives the model, imx708, and the connector's path), and
@@ -20,7 +22,7 @@ rig:
       focal_px: 2200.0
       k: [0.0, 0.0, 0.0, 0.0]
   cameras:
-    - {name: ne, lens: b0310, azimuth_deg: 33.91, depression_deg: 70.72, roll_deg: -4.87, position_m: [0.100, -0.048, -0.03]}
-    - {name: se, lens: b0310, azimuth_deg: 151.22, depression_deg: 68.74, roll_deg: 1.13, position_m: [-0.100, -0.048, -0.03]}
-    - {name: sw, lens: b0310, azimuth_deg: 204.79, depression_deg: 70.31, roll_deg: 1.72, position_m: [-0.100, 0.048, -0.03]}
-    - {name: nw, lens: b0310, azimuth_deg: 336.71, depression_deg: 70.81, roll_deg: -1.79, position_m: [0.100, 0.048, -0.03]}
+    - {name: ne, lens: b0310, azimuth_deg: 34.48, depression_deg: 70.81, roll_deg: -5.04, position_m: [0.100, -0.048, -0.03]}
+    - {name: se, lens: b0310, azimuth_deg: 151.82, depression_deg: 68.72, roll_deg: 0.89, position_m: [-0.100, -0.048, -0.03]}
+    - {name: sw, lens: b0310, azimuth_deg: 205.40, depression_deg: 70.22, roll_deg: 1.43, position_m: [-0.100, 0.048, -0.03]}
+    - {name: nw, lens: b0310, azimuth_deg: 337.19, depression_deg: 70.95, roll_deg: -1.96, position_m: [0.100, 0.048, -0.03]}
