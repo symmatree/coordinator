@@ -1,0 +1,33 @@
+diff --git a/opensfm/actions/rs_correct.py b/opensfm/actions/rs_correct.py
+index 29aa384a..5d054532 100644
+--- a/opensfm/actions/rs_correct.py
++++ b/opensfm/actions/rs_correct.py
+@@ -1,4 +1,5 @@
+ import opensfm.reconstruction as orec
++from opensfm import pygeometry
+ from opensfm.dataset_base import DataSetBase
+ from typing import Optional
+ import logging
+@@ -115,16 +116,16 @@ def run_dataset(dataset: DataSetBase, rolling_shutter_readout: Optional[float])
+ 
+                     pixel_y = shot.camera.normalized_to_pixel_coordinates(point)[1]
+                     rs_time = exifs[shot_id].get('rolling_shutter', rolling_shutter_readout) / 1000.0
+-                    origin = shot.pose.get_origin()
++                    # A copy of the pose: a shot in a rig instance has an immutable one
++                    pose = pygeometry.Pose()
++                    pose.set_from_world_to_cam(shot.pose.get_world_to_cam())
++                    origin = pose.get_origin()
+                     
+                     new_origin = origin - exifs[shot_id]['speed'] * rs_time * (pixel_y - shot.camera.height / 2.0) / shot.camera.height
+                     
+                     # Reproject the point using the new origin
+-                    shot.pose.set_origin(new_origin)
+-                    adjusted_reprojected_point = shot.project(coordinates)
+-                    
+-                    # Restore previous pose
+-                    shot.pose.set_origin(origin)
++                    pose.set_origin(new_origin)
++                    adjusted_reprojected_point = shot.camera.project(pose.transform(coordinates))
+ 
+                     corrected_point = adjusted_reprojected_point - error
+ 
