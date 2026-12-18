@@ -41,28 +41,44 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-16)
+## Where things stand (2026-12-18)
 
-**Where the relay test stopped (2026-12-16).** `bench-simflight-hfb5d` (flight
-`bench-20261216-relay`, 18:01 UTC) failed at deploy, before any reboot.
-- **What failed:** campod-sw's converge (`converge-campod-sw-mbbnw`) failed its `git fetch`
-  with "Could not resolve host: github.com" at 18:01:38. That's sw again, after a WiFi drop
-  during a converge fetch on 12-12. Its network state wasn't looked at; that's a device read
-  to ask Seth for.
-- **What converged:** the coordinator, se, ne and nw, from `685e4cc`, which includes #999.
-  Nothing was rebooted, so the converge isn't applied yet.
-- **What ran on exit:** disarm ran clean. Its "echo the stop: ok" proves nothing, because
-  `fc_collect` simply read 0.
+**The collect chain through the FC ran end to end on the bench, 2026-12-17.**
+`bench-simflight-mmfjm` (flight `bench-20261217-relay`, 16:37-16:57 UTC) passed every stage.
+- **Converge:** every node converged from `0e42c86`, campod-sw included. The 12-16 attempt
+  (`bench-20261216-relay`) had failed at sw's converge `git fetch` ("Could not resolve host:
+  github.com"); Seth read that as a transient blip, and the rerun bore it out.
+- **Arm:** the FC echoed `coord collect start` within 5 s.
+- **Disarm:** the FC echoed the stop, and `LOG_DISARMED` went back to 3.
+- **Collect:** 128 stills on each pod; FC log 16.
+- **Time sync** (`derived/time-sync.json`): all six pairs matched 128 of 128, worst 64 us.
+  Every node maps to FC time; each pod's 8 edges before its clock step are refused.
+- **Answered on #999 for flight-analysis** (comment 7813825233):
+  - the command path leaves `NVF` collect rows and `MSG` "COLLECT n (command)", like the
+    mission's;
+  - "COLLECT relay loaded" is not in the dataflash `MSG`. The log opens 17.76 s after boot.
+  - flight-analysis then fixed its notebook's never-armed-first check (coordinator#1003).
 
-**Next:** with Seth's word, rerun the cycle (or look at sw first). It is the first run of the
-whole collect chain through the FC. When it passes:
-- **Check the arm stage.** It waits up to 30 s for `fc_collect` to read 1 after `coord collect
-  start`; a failure there means the chain is broken somewhere.
-- **Run the flight-analysis workflow** on the run.
-- **Answer flight-analysis's two open questions** (asked about #999 on 12-16):
-  - whether "COLLECT relay loaded" lands in the FC log's `MSG`;
-  - whether the command path's start and stop leave `NVF` collect rows like the mission's.
-  That run's FC log settles both.
+**The FC on 12-17** (read from FC log 16's PARM and CMD rows, no device access):
+- **Mission:** the marked `map-test`, item for item as `ardupilot/map-test.waypoints`.
+- **Parameters:** they match export coordinator#975, apart from per-boot calibrations,
+  `LOG_DISARMED` (the bench's own), `MIS_TOTAL` (the export predates the marked mission) and
+  `COMPASS_DEC` (`COMPASS_AUTODEC` 1). `verify.py` passes; no fragment has changed since #975.
+
+**Battery failsafes (coordinator#923): numbers proposed to Seth on 2026-12-18, not yet a PR.**
+- **Capacity, the primary check:** `BATT_CAPACITY` 7800, `BATT_LOW_MAH` 1800 (RTL),
+  `BATT_CRT_MAH` 1000. Actions stay RTL/RTL.
+- **Voltage, the backup:** `BATT_LOW_TIMER` 10, `BATT_FS_VOLTSRC` 1, `BATT_LOW_VOLT` 20.1,
+  `BATT_CRT_VOLT` 19.5.
+- **The rest:** `BATT_ARM_VOLT` 24.2, `RTL_ALT_M` 30, `PILOT_SPD_UP` 2.5.
+- **Checked against** the four PM02D flights (12-05, 12-06, both 12-13), read from each log's
+  `BAT` 0: the most used was 4026 mAh (autocal), against RTL at 6000. The lowest
+  sag-compensated voltage held for 10 s was 21.31 V, against RTL at 20.1.
+- **Seth's guidance on 12-18:** no margin for a partial pack's overstated remaining capacity.
+  That's on him; voltage may catch it, if late.
+- **Open with Seth:** 24.2 V would have refused 12-05, which read 23.91 V before arming and
+  probably did not start full. `RTL_ALT_M` 30 is the survey altitude; Seth knows the tree
+  heights.
 
 **Capture follows the mission, through the FC (coordinator#970).** Seth's requirement: the pods
 capture while the mission is collecting, not from arm to disarm. Seth's design, as built:
@@ -108,8 +124,8 @@ capture while the mission is collecting, not from arm to disarm. Seth's design, 
   the disarm pod, giving 181 stills in a 120 s window.
 
 **The vehicle:** coordinator and four campods, cameras on all four (B0310s), campod-se the sync
-leader; no OAK; SH1106 off. All four Zeros are on the new standalone mounts (12-12). The 12-15
-bench runs converged every node from `0dfc369`; `bench-20261216-relay` converges `6805f32`. All-up
+leader; no OAK; SH1106 off. All four Zeros are on the new standalone mounts (12-12). Every node runs
+`0e42c86` (converged and rebooted by `bench-20261217-relay`). All-up
 flight weight 3008.5 g (Seth, 12-13). The coordinator is on a new, larger card since 12-05.
 
 **The pods' USB data links (12-12):** two failed, each from the Zero's side.
@@ -133,8 +149,10 @@ its `NOTES.md`). Two full rotations in Auto, with Loiter repositioning between t
 - **Stills:** 608 on every pod. All six pairs matched 608 of 608, medians within 27 us, worst
   185 us. All four pods map to FC time.
 - **Clocks:** all five nodes were on the PPS for all of the armed time, phase sd 2.4-4.3 us.
-- **Clean so far:** 0 `BAD_DATA` in the coordinator's `vehicle.tlog` (coordinator#430), and 0
-  dataflash drops (coordinator#946).
+- **Clean so far:** 0 dataflash drops (coordinator#946).
+- **GPS altitude stepped +0.6 m at a 2 s loss of RTK fix** (267.5 s, while hovering, with the
+  rangefinder steady). That is the +0.62 m against the rangefinder; it held to landing
+  (coordinator#884, closed 12-18). Within Seth's 12-07 tolerance for GPS height.
 - **Station keeping** (`derived/wind-response-fc-log-3.json`):
   - horizontal error 3.8 cm median, 16 cm at the 99th percentile;
   - height control error 0.07 m, but the baro's error was 0.69 m rms, and the vehicle flew on
@@ -252,19 +270,12 @@ is `derived/wind-response-fc-log-1.{ipynb,pdf,json}` (coordinator#895).
     model, which is off.
   - On 12-13, throttle and push rose together in gusts, so that flight does not separate prop
     wash from wind.
-- **coordinator#884, the EKF height source:** GPS height applied on 12-13 (coordinator#949;
-  export coordinator#952). Still open: GPS read +0.62 m against the rangefinder over the
-  takeoff site.
-- coordinator#430 (coordinator-mavlink writes bad bytes into `vehicle.tlog`): 12-13 was clean.
-  The coordinator reported `bad_data 5` on the bus on 12-07.
 - coordinator#946 (the FC's dataflash dropped messages on 12-06): 0 dropped on 12-13.
 - coordinator#863: fleet-control's top-level `ready` is the camera's only; read the pod's own
   `raw.ready`.
 - coordinator#857: a reboot to a pod that is not on the bus is dropped and reported as sent.
 - coordinator#855: a fresh campod cannot be provisioned through the `via` roster (tiles#1015
   and #1017 swapped it by hand on 12-04).
-- coordinator#859: the ground collect cannot reach the mLRS tlogs (`mlrs/` on the share);
-  copy by hand into `ground/` meanwhile.
 - coordinator#824: a Radxa Zero 3W as a campod. blackfly is the bench unit, on Seth's desk:
   a Camera Module 3 (IMX708) is probed and the rkisp media graph is up; `v4l-utils` is
   installed by hand (not in the image yet); a raw stream started but no frame arrived in 30 s,
@@ -444,6 +455,12 @@ and look for what needlessly waits on what.
 - "The lossy mLRS link": never measured.
 - Repeating each collect value twice: an imagined threat.
 - A UTC-label offset flagged as surprising: it is documented behaviour.
+
+**An issue is open for its requirement, not for a side observation.** coordinator#884's
+requirement was met on 12-13. A GPS-against-rangefinder offset then kept it listed as open
+here, and I repeated that to Seth. I also told him coordinator#430 was unfixed, from this
+file's wording, when `01e7efa` had fixed it on 2026-11-05. Before calling something open, read
+its requirement and the code it names.
 
 **A wait loop that exits on unfinished checks is not a wait.** `until` loops over check runs
 returned early three times on 12-15/16. Use `gh pr checks --watch`, or check that `status` is
