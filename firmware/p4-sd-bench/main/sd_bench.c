@@ -18,6 +18,7 @@
 #include "esp_cache.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "ff.h"
@@ -141,6 +142,29 @@ static void test_raw(sdmmc_card_t *card, uint8_t *frame, size_t base, size_t str
     stats_record(test, &s, failure);
 }
 
+// Switch the card on gently. Turning FET1 fully on at once into an uncharged card tripped
+// the brownout detector on every warm boot (p4-local, 2026-12-19: 234 resets, one every
+// 2.52 s, at the moment the card came back on). So the gate is pulsed: first the shortest
+// pulses two GPIO writes make, then pulses lengthening to 8 us, each followed by a gap for
+// the 3.3 V rail to recover, about 60 ms in all, before it is held on.
+static void card_soft_on(void)
+{
+    for (unsigned i = 0; i < 2000; i++) {
+        gpio_set_level(PIN_CARD_PWR, 0);
+        gpio_set_level(PIN_CARD_PWR, 1);
+        esp_rom_delay_us(20);
+    }
+    for (unsigned us = 1; us <= 8; us++) {
+        for (unsigned i = 0; i < 50; i++) {
+            gpio_set_level(PIN_CARD_PWR, 0);
+            esp_rom_delay_us(us);
+            gpio_set_level(PIN_CARD_PWR, 1);
+            esp_rom_delay_us(20);
+        }
+    }
+    gpio_set_level(PIN_CARD_PWR, 0);
+}
+
 void app_main(void)
 {
     // Power-cycle the card at every boot. A chip reset leaves it powered (R11 holds the
@@ -176,7 +200,7 @@ void app_main(void)
         gpio_reset_pin(sd_pins[i]);
         gpio_pullup_dis(sd_pins[i]);
     }
-    gpio_set_level(PIN_CARD_PWR, 0);
+    card_soft_on();
     vTaskDelay(pdMS_TO_TICKS(100));
 
     // Cache-line aligned, so the SD host DMAs straight from PSRAM instead of copying through

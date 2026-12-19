@@ -18,6 +18,7 @@
 #include "driver/sdmmc_host.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_partition.h"
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
@@ -110,6 +111,29 @@ static void split_plane(const uint8_t *mosaic, uint8_t *plane, int p)
     }
 }
 
+// Switch the card on gently. Turning FET1 fully on at once into an uncharged card tripped
+// the brownout detector on every warm boot (p4-local, 2026-12-19: 234 resets, one every
+// 2.52 s, at the moment the card came back on). So the gate is pulsed: first the shortest
+// pulses two GPIO writes make, then pulses lengthening to 8 us, each followed by a gap for
+// the 3.3 V rail to recover, about 60 ms in all, before it is held on.
+static void card_soft_on(void)
+{
+    for (unsigned i = 0; i < 2000; i++) {
+        gpio_set_level(PIN_CARD_PWR, 0);
+        gpio_set_level(PIN_CARD_PWR, 1);
+        esp_rom_delay_us(20);
+    }
+    for (unsigned us = 1; us <= 8; us++) {
+        for (unsigned i = 0; i < 50; i++) {
+            gpio_set_level(PIN_CARD_PWR, 0);
+            esp_rom_delay_us(us);
+            gpio_set_level(PIN_CARD_PWR, 1);
+            esp_rom_delay_us(20);
+        }
+    }
+    gpio_set_level(PIN_CARD_PWR, 0);
+}
+
 static void power_cycle_card(sd_pwr_ctrl_handle_t pwr)
 {
     // VO4 to 3.3 V first, so GPIO45 high really turns the P-FET off; then the card off for
@@ -133,7 +157,7 @@ static void power_cycle_card(sd_pwr_ctrl_handle_t pwr)
         gpio_reset_pin(sd_pins[i]);
         gpio_pullup_dis(sd_pins[i]);
     }
-    gpio_set_level(PIN_CARD_PWR, 0);
+    card_soft_on();
     vTaskDelay(pdMS_TO_TICKS(100));
 }
 
