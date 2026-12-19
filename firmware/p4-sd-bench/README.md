@@ -26,9 +26,12 @@ RESULT test="raw read, one command per frame" frames=10 sustained_MBps=... slowe
 
 and the card lines give the clock in use, the FAT cluster size and the card's AU size.
 
-Before power returns, the card is held off for 1 s with its bus lines driven low. A chip
-reset leaves it powered, and with the lines only released, their pull-ups kept a card that
-had switched to 1.8 V in that state through a 1 s off, so it failed identification.
+At every boot the card is power-cycled: LDO VO4 is set to 3.3 V, then the card is held off
+for 1 s with its bus lines driven low. A chip reset leaves the card powered, and a card that
+switched to 1.8 V in the last run fails identification. GPIO45, the card's power switch, is
+in the VDDPST_5 IO domain, which this board feeds from VO4 (U1 pin 85 on `/ESP_LDO_VO4`). With
+VO4 at 1.8 V, driving GPIO45 high leaves FET1's gate about 1.5 V below its 3.3 V source, and
+the P-FET stays on. Three warm boots failed that way; a cold USB power-up worked.
 
 ### Measured, 2026-12-19, PNY Elite-X 64 GB (U3, V30, A1), FAT32 with 32 KiB clusters
 

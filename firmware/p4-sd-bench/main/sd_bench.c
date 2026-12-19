@@ -145,10 +145,20 @@ void app_main(void)
 {
     // Power-cycle the card at every boot. A chip reset leaves it powered (R11 holds the
     // switch on), and a card left in 1.8 V UHS-I signalling by the last run fails
-    // identification (send_scr: ESP_ERR_INVALID_CRC). Switching GPIO45 off with the bus
-    // lines released did not clear it (2026-12-19, 1 s off): the lines' pull-ups, from LDO
-    // VO4, can keep the card alive through its pins. So the lines are driven low while the
-    // card is off, then released before it comes back.
+    // identification (send_scr: ESP_ERR_INVALID_CRC).
+    //
+    // GPIO45 is in the VDDPST_5 IO domain (GPIO39-48, datasheet Table 2-1), which this board
+    // feeds from LDO VO4 (netlist: U1 pin 85 on /ESP_LDO_VO4), the same rail as the SD
+    // pull-ups. With VO4 at 1.8 V, "GPIO45 high" holds FET1's gate only ~1.5 V below its
+    // 3.3 V source, so the P-FET stays on: three warm boots failed with GPIO45 high for 1 s,
+    // with the lines released and then driven low, and only a cold USB power-up worked. So
+    // VO4 goes to 3.3 V first, then the card is switched off with its lines driven low.
+    sd_pwr_ctrl_ldo_config_t ldo_config = {.ldo_chan_id = SD_IO_LDO_CHAN};
+    sd_pwr_ctrl_handle_t pwr = NULL;
+    ESP_ERROR_CHECK(sd_pwr_ctrl_new_on_chip_ldo(&ldo_config, &pwr));
+    ESP_ERROR_CHECK(sd_pwr_ctrl_set_io_voltage(pwr, 3300));
+    vTaskDelay(pdMS_TO_TICKS(10));
+
     static const gpio_num_t sd_pins[] = {GPIO_NUM_43, GPIO_NUM_44, GPIO_NUM_39,
                                          GPIO_NUM_40, GPIO_NUM_41, GPIO_NUM_42};
     const size_t n_sd_pins = sizeof(sd_pins) / sizeof(sd_pins[0]);
@@ -183,10 +193,6 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(esp_cache_msync(frame, FRAME_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_C2M));
     printf("frame: %u bytes in PSRAM at %p\n", (unsigned)FRAME_BYTES, frame);
-
-    sd_pwr_ctrl_ldo_config_t ldo_config = {.ldo_chan_id = SD_IO_LDO_CHAN};
-    sd_pwr_ctrl_handle_t pwr = NULL;
-    ESP_ERROR_CHECK(sd_pwr_ctrl_new_on_chip_ldo(&ldo_config, &pwr));
 
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     host.slot = SDMMC_HOST_SLOT_0;
