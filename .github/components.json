@@ -120,6 +120,14 @@
         "context": "firmware/p4-sd-bench",
         "output_mount": "/out",
         "artifact_glob": "*.bin"
+      },
+      "p4-jpeg-bench": {
+        "paths": [
+          "firmware/p4-jpeg-bench/**"
+        ],
+        "context": "firmware/p4-jpeg-bench",
+        "output_mount": "/out",
+        "artifact_glob": "*.bin"
       }
     }
   }

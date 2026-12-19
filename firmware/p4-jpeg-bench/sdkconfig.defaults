@@ -1,0 +1,8 @@
+CONFIG_IDF_TARGET="esp32p4"
+# The ESP32-P4NRW32X's 32 MB in-package PSRAM holds the mosaic, a plane and its JPEG.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_SPEED_200M=y
+# The Olimex ESP32-P4-DevKit's flash is 16 MB; the test mosaic sits in its own partition.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
