@@ -17,7 +17,7 @@ jobs:
     runs-on: "ubuntu-latest"
     env:
       # renovate: datasource=npm depName=renovate
-      RENOVATE_VERSION: "45.43.1"
+      RENOVATE_VERSION: "45.43.8"
     permissions:
       contents: read # actions/checkout, for go.mod's Go version
     steps:
