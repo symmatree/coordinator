@@ -61,8 +61,11 @@ V30 rates the card for 30 MB/s of sustained sequential writing.
 
   The host path carries 32.8 MB/s; the limit is this card's writing, about 11.2 MB/s with
   stalls of up to 2.4 s a frame on top. The card reports a 4 MiB AU. The erase took 54 ms for
-  168 MB, so it marks blocks rather than erasing them. V30's 30 MB/s is promised under Speed
-  Class Control (CMD20), which this does not send.
+  168 MB, so it marks blocks rather than erasing them.
+- **After CMD20 "start recording" (77ae7fb):** V30's 30 MB/s is promised under Speed Class
+  Control. The card accepted it (R1 0x00000800: transfer state, no error bits), and AU-aligned
+  frame writes after it sustained 9.75 MB/s, fastest frame 11.24, slowest 6.40: no change.
+  On this card nothing the host sends gets past about 11.2 MB/s.
 
 Board specifics, from the Rev F schematic: GPIO45 switches the card's power (a P-channel FET,
 low = on), and the SD lines' pull-ups run from the on-chip LDO channel 4, which is what lets
