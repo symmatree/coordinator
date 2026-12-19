@@ -55,10 +55,18 @@ a chip-revision message.
 
 ## Flash and run
 
+ESP-IDF is not needed to flash: esptool alone does it, on Windows (a COM port) as well as
+Linux (`/dev/ttyACM0`). Espressif publishes standalone esptool binaries on its GitHub releases,
+or `pip install esptool`. esptool 4.x spells the commands `chip_id` and `write_flash`.
+
 ```sh
-esptool --chip esp32p4 -p <port> write-flash 0x0 p4-sd-bench-rev3.bin
-idf.py -p <port> monitor    # or any serial terminal at 115200
+esptool --chip esp32p4 -p COM5 chip-id
+esptool --chip esp32p4 -p COM5 write-flash 0x0 p4-sd-bench-rev3.bin
+python -m serial.tools.miniterm COM5 115200    # or any serial terminal at 115200
 ```
+
+Under WSL2 the board has to be attached first with `usbipd-win` (`usbipd attach --wsl`),
+again after any reset that re-enumerates USB.
 
 The console is on UART0 and on the USB Serial/JTAG port. A run takes a few minutes; it ends
 with `sd_bench: done`. The whole console log, with the `RESULT` lines, is the record.

@@ -186,22 +186,20 @@ void app_main(void)
     gpio_reset_pin(PIN_CARD_PWR);
     gpio_set_direction(PIN_CARD_PWR, GPIO_MODE_OUTPUT);
 
-    // Cache-line aligned in address and size, so the SD host DMAs straight from PSRAM
-    // instead of copying through an internal bounce buffer (sd_host_check_buffer_alignment).
-    size_t align = 0;
-    ESP_ERROR_CHECK(esp_cache_get_alignment(MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA, &align));
-    size_t alloc = (FRAME_BYTES + align - 1) / align * align;
-    uint8_t *frame = heap_caps_aligned_alloc(align, alloc, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA);
+    // Cache-line aligned, so the SD host DMAs straight from PSRAM instead of copying through
+    // an internal bounce buffer (sd_host_check_buffer_alignment). FRAME_BYTES and the 1 MiB
+    // writes are whole multiples of the cache line, so every transfer stays aligned.
+    uint8_t *frame = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA |
+                                                       MALLOC_CAP_CACHE_ALIGNED);
     if (!frame) {
-        ESP_LOGE(TAG, "no PSRAM for a %u-byte frame", (unsigned)alloc);
+        ESP_LOGE(TAG, "no PSRAM for a %u-byte frame", (unsigned)FRAME_BYTES);
         return;
     }
-    for (size_t i = 0; i < alloc; i++) {
+    for (size_t i = 0; i < FRAME_BYTES; i++) {
         frame[i] = (uint8_t)(i * 2654435761u >> 24);  // not compressible, not all one value
     }
-    esp_cache_msync(frame, alloc, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
-    printf("frame: %u bytes in PSRAM at %p, cache alignment %u\n", (unsigned)FRAME_BYTES,
-           frame, (unsigned)align);
+    ESP_ERROR_CHECK(esp_cache_msync(frame, FRAME_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_C2M));
+    printf("frame: %u bytes in PSRAM at %p\n", (unsigned)FRAME_BYTES, frame);
 
     for (size_t i = 0; i < sizeof(MODES) / sizeof(MODES[0]); i++) {
         run_mode(&MODES[i], frame);
