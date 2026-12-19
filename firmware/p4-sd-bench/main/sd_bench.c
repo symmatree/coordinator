@@ -86,7 +86,13 @@ static void run_mode(const bench_mode_t *m, const uint8_t *frame)
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     host.slot = SDMMC_HOST_SLOT_0;
     host.max_freq_khz = m->freq_khz;
-    host.flags = SDMMC_HOST_FLAG_4BIT | SDMMC_HOST_FLAG_1BIT | (m->ddr ? SDMMC_HOST_FLAG_DDR : 0);
+    // Clear only what this mode does not use: the default's other flags include
+    // SDMMC_HOST_FLAG_DEINIT_ARG, without which unmount calls the slot deinit with no
+    // slot number and leaves the slot registered for the next mode.
+    host.flags &= ~(SDMMC_HOST_FLAG_8BIT | SDMMC_HOST_FLAG_DDR);
+    if (m->ddr) {
+        host.flags |= SDMMC_HOST_FLAG_DDR;
+    }
     host.pwr_ctrl_handle = pwr;
 
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
