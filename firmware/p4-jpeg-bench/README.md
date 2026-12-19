@@ -62,3 +62,15 @@ internal-SRAM line buffer.
 The row-pair split (dff07b9) took 422 ms a frame, with no sampled pixel wrong. Ten serial
 frames averaged 1096 ms (0.91 fps): clean frames 760-850 ms, but one card stall (2674 ms,
 then 1791 ms) landed in the run. The run is now pipelined.
+
+Pipelined (c2ee62d), thirty frames at quality 90: **1.50 fps end to end**, through one card
+stall (frames 12-13 written in 1044 and 2423 ms; the rest 298-408 ms). Compute (split and
+encode) averaged 579 ms a frame, up from about 511 serial as the writer's DMA shares PSRAM;
+the encoder waited 2291 ms in all for a free slot. The split broke down per frame as 122 ms
+copying rows in from PSRAM, 185 ms de-interleaving in SRAM and 121 ms copying plane rows out.
+
+Replaying those write times against frames that arrive at a fixed rate and are lost if they
+wait more than one period (p4-local): at 1 fps, two slots lose one frame of the thirty and
+three lose none; at one every 0.8 s, three slots lose one and four none. The mosaic, two plane
+buffers and three 5 MB slots come to about 33 MB, over the 32 MB of PSRAM; a third slot needs
+one plane buffer instead of two.
