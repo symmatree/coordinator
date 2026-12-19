@@ -7,24 +7,28 @@ about 15 MB/s sustained.
 
 ## What it does
 
-At UHS-I SDR50 (100 MHz, 1.8 V) it moves ten frames between one buffer in PSRAM and the
-card's last GiB, bypassing FAT, with one command per frame unless stated:
+It moves ten frames at a time between one buffer in PSRAM and the card's last GiB,
+bypassing FAT, one command per frame, at UHS-I SDR50 (100 MHz, 1.8 V) and then DDR50:
 
-1. **Raw read.** Reads have no programming time, so this is the host path's ceiling.
-2. **Raw write, each frame on an allocation-unit boundary** (the AU size the card reports in
-   its SD Status register).
-3. **Erase of that region**, timed.
-4. **The same writes into the erased region.**
-5. **The same writes, one command per MiB**, after that pass.
+1. **Raw read** (SDR50 only). Reads have no programming time, so this is the host path's
+   ceiling.
+2. **Raw writes, each frame on an allocation-unit boundary**, at each of five settings of the
+   SD host's FIFO thresholds (FIFOTH: `tx_wmark` 0, 256, 256, 256, 448 words with burst size
+   1, 1, 16, 64, 64 beats). IDF's P4 driver never sets FIFOTH, so it stays at reset (a write
+   DMA request only when the 512-word TX FIFO is empty, single-beat transfers); the first
+   setting is that. The S31's driver sets a 64-beat burst.
+
+Each mode starts from a card power cycle. Earlier runs tested erase, per-MiB writes and CMD20;
+their results are below.
 
 The card's last GiB is filled last by FAT32, so the filesystem is left intact on a card that
 is not nearly full; anything stored there is overwritten. Each test prints one line:
 
 ```
-RESULT test="raw read, one command per frame" frames=10 sustained_MBps=... slowest_frame_MBps=... fastest_frame_MBps=... slowest_call_ms=...
+RESULT test="SDR50: write, AU-aligned, tx_wmark=256 msize=5 fifoth=0x50000100" frames=10 sustained_MBps=... slowest_frame_MBps=... fastest_frame_MBps=... slowest_call_ms=...
 ```
 
-and the card lines give the clock in use, the FAT cluster size and the card's AU size.
+and the card lines give the clock in use; the fifoth lines give the register as mounted.
 
 At every boot the card is power-cycled: LDO VO4 is set to 3.3 V, then the card is held off
 for 1 s with its bus lines driven low. A chip reset leaves the card powered, and a card that
