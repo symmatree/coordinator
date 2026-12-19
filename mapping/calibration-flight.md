@@ -165,6 +165,39 @@ still's velocity (`opensfm/actions/rs_correct.py`); it is for mapping flights.
 
 ## Evidence and next test
 
+### The pattern on synthetic observations
+
+[`calibration_sim.py`](calibration_sim.py) projects ground points laid out as the site (the walkway
+and driveway as dense strips from the junction, sparser ground to 40 m) through `rigs/rekon10.yaml`'s
+mounts and `lenses/`'s lenses from the poses a pattern flies, with wind wander of the true pose (5 cm,
+1 deg), an FC attitude bias of 0.2 / 0.2 / 2 deg plus noise per capture, RTK position noise (2 cm, 3 cm
+vertical) and 0.5 px pixel noise, and fits it with `rig_calibration.adjust` from a start 2 deg, 2 cm
+and 3% in focal length out. It tests our solver, not OpenSfM's. Eight seeds per pattern, at
+coordinator `fbfcbbb`; the reports are `mapping-sim/calibration-sim/2026-12-19-fbfcbbb/` on the
+datasets share. p90 over the seeds, worst pod:
+
+| pattern | captures | common rotation, against the FC's frame | pod to pod | lever arm, horizontal | lens r(theta) at 40 / 60 / 70 deg | observations at 65-70 deg, per pod |
+|---|---|---|---|---|---|---|
+| A: rotation at the junction and the box, 3 m, 4 stills a hold | 176 | 0.05 deg | 0.002 deg | 5 mm | 0.09 / 0.09 / 0.10 px | about 6,000 |
+| B: the rotation alone | 144 | 2.2 deg | 0.002 deg | 4 mm | 0.12 / 0.13 / 0.17 px | about 5,000 |
+| C: the box alone, fixed heading | 32 | 0.13 deg | 0.004 deg | 69 mm | 0.29 / 0.25 / 0.16 px | about 1,200 |
+| D: A with a second rotation at the box's far corner | 320 | 0.04 deg | 0.001 deg | 5 mm | 0.09 / 0.07 / 0.06 px | about 15,000 |
+| E: A at 10 m | 176 | 0.09 deg | 0.001 deg | 7 mm | 0.06 / 0.06 / 0.06 px | about 11,000 |
+| F: A with one still a hold | 44 | 0.10 deg | 0.004 deg | 7 mm | 0.20 / 0.20 / 0.20 px | about 1,400 |
+
+- **Each half of the pattern carries one quantity.** Without the box, a rotation of everything about
+  the vertical is held only weakly (B), as in coordinator#922's synthetic hover; without the rotation,
+  the horizontal lever arms are not pinned (C).
+- **The common rotation is the FC's.** Against the true mounts every pattern is off by the FC's
+  attitude bias (0.4-3.6 deg on these seeds); against the mounts as the FC reports the body, A
+  is within 0.05 deg. Mounts are relative to the body as the FC reports it.
+- **Several stills a hold** halve the lens and lever-arm errors of one (F against A); a second
+  rotation (D) adds lens observations and little else.
+- **What it does not model:** every point is detected and matched, with no outliers; the ground is
+  flat; the true lens is the fitted model; the lever arms' vertical part is held to its start by
+  `rig_calibration` (a yaw rotation cannot separate it from an FC height bias). These are best cases
+  for the geometry.
+
 ### 1. Lens models
 
 - **Evidence.** 2026-12-06-four-no-cap's rotation over the walkway at about 12 m (`lens-calibration-rotation/`
@@ -178,6 +211,8 @@ still's velocity (`opensfm/actions/rs_correct.py`); it is for mapping flights.
   or sharper on 2026-12-06, 2026-12-13-autocal and 2026-12-13-map-attempt-2 (median sharpness from
   `derived/image-sharpness-vs-motion-<pod>.json`; unconfirmed but possible, from ad hoc analysis). The
   metric mixes focus with ground detail per pixel.
+- **Synthetic.** Pattern A recovers every pod's r(theta) within 0.1 px out to 70 deg, with about
+  6,000 observations per pod at 65-70 deg, when every point is matched (above).
 - **Next test.** The flight above; `lens-calibration.ipynb` on its rotation stills, reporting reach
   per pod. Not built: the outer-zone search described under the theory.
 
@@ -186,7 +221,11 @@ still's velocity (`opensfm/actions/rs_correct.py`); it is for mapping flights.
 - **Evidence, rotations.** Each pod pair's relative rotation per capture is within a median 0.08-0.11
   deg of its mean on map attempt 2's free run (`rig-extrinsics/` in
   `runs/flight-2026-12-13-map-attempt-2-legs-free-44e093d`), 0.12-0.14 deg on 2026-12-06's rotation,
-  and 0.04 deg for se against sw on 2026-12-13-autocal.
+  and 0.04 deg for se against sw on 2026-12-13-autocal. Holding the pods rigid costs 0.06 px of
+  reprojection error on matching inputs: 1.368 px free and 1.428 px in the rig, both with
+  `--rolling-shutter` (`runs/flight-2026-12-13-map-attempt-2-legs-free-rs-94da275`,
+  `-legs-rig-rs-94da275`), against about 3.7 px that 0.1 deg of real flex between pods would move a
+  pixel. Most of the free run's pod-to-pod scatter is therefore the free solve's own freedom.
 - **Evidence, positions.** On map attempt 2's legs at about 30 m, with mounts free under 0.1 m
   (`runs/flight-2026-12-13-map-attempt-2-legs-rig-27d4bd9`), the camera centres moved 7-13 cm from
   the model: the front pair 4-7 cm lower and the rear pair 5-6 cm higher than their priors, and every pod 4-11 cm
@@ -200,6 +239,8 @@ still's velocity (`opensfm/actions/rs_correct.py`); it is for mapping flights.
   only `rig_translation_sd`, and with no ground control these nose-first legs do not pin that offset:
   the 6-10 cm is where the solve came to rest, not a measurement of the mounts. The stationary
   calibration (part 3) measures it.
+- **Synthetic.** Pattern A recovers the pods' mounts relative to each other within 0.002 deg and the
+  horizontal lever arms within 5 mm (above).
 - **Next test.** The flight's rotation and box at 3 m; a tape measure between the cameras.
 
 ### 3. The cameras relative to the FC
@@ -212,8 +253,11 @@ still's velocity (`opensfm/actions/rs_correct.py`); it is for mapping flights.
   the camera group sits 6-10 cm behind its GPS priors along track on every leg, with and without
   rolling-shutter correction (part 2). On map attempt 2's free run the mounts against the FC's 25 Hz
   attitude scatter a median 0.37-0.39 deg per still, best lag 0.00 s at a 0.02 s step.
+- **Synthetic.** The rotation and the box together pin the common rotation against the FC's frame to
+  0.05 deg and the horizontal lever arms to 5 mm; the rotation alone leaves the common rotation at
+  2.2 deg, the box alone the lever arms at 69 mm (above).
 - **Next test.** `rig-calibration.ipynb` on the flight's stationary stills: the mounts and lever arms
-  against the FC's pose, with the rangefinder's height. Before the flight, the synthetic rig test
-  with noise on this pattern (rotation at one corner or two, how many box stops) shows which
-  quantities it pins and how well. After it, map attempt 2's legs again with the calibrated mounts as
-  the rig prior and a tight `rig_translation_sd`.
+  against the FC's pose, with the rangefinder's height. On renders through ODM (`mapping/sim`), pattern
+  A and pattern B: what OpenSfM's own rig recovers when the answer is known, and whether a pattern
+  known to be weak shows as a failure. After the flight, map attempt 2's legs again with the
+  calibrated mounts as the rig prior and a tight `rig_translation_sd`.
