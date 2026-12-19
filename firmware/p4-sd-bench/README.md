@@ -7,17 +7,29 @@ about 15 MB/s sustained.
 
 ## What it does
 
-It runs four SD bus modes in turn: default speed (20 MHz), high speed (40 MHz), UHS-I SDR50
-(100 MHz) and UHS-I DDR50. Each mode starts with a card power cycle. In each mode it writes ten
-frame-sized files from one buffer in PSRAM, in 1 MiB `write()` calls, with `fsync` and `close`
-counted in each file's time, then deletes them. Per mode it prints one line:
+At UHS-I SDR50 (100 MHz, 1.8 V) it writes ten frames from one buffer in PSRAM, four ways:
+
+1. **Through FAT:** one file per frame in 1 MiB `write()` calls, with `fsync` and `close`
+   counted. FatFs splits every direct write at a cluster boundary (`f_write` in
+   `components/fatfs/src/ff.c`), so this is one card write command per cluster.
+2. **Raw, one command per cluster:** the same command size, with FAT taken out.
+3. **Raw, one command per MiB.**
+4. **Raw, one command per frame:** a single multi-block write of 14.9 MB.
+
+The raw writes go to the card's last GiB, which FAT32 fills last, so the filesystem is left
+intact on a card that is not nearly full; anything stored there is overwritten. Each test
+prints one line:
 
 ```
-RESULT mode="high speed, 40 MHz" real_freq_khz=40000 files=10 sustained_MBps=... slowest_file_MBps=... fastest_file_MBps=... worst_1MiB_write_ms=...
+RESULT test="raw, one command per MiB" frames=10 sustained_MBps=... slowest_frame_MBps=... fastest_frame_MBps=... slowest_call_ms=...
 ```
 
-A mode the card or board cannot do prints `mount_failed=` instead. The card's own report
-(`sdmmc_card_print_info`) is printed before each mode's files.
+and the card line gives the clock in use and the FAT cluster size.
+
+On 2026-12-19 a PNY Elite-X 64 GB (U3, V30, A1) wrote through FAT at 5.95-8.42 MB/s at every
+bus mode from 20 to 100 MHz, the fastest file never above 9.4 MB/s; V30 rates the card for
+30 MB/s of sustained sequential writing. DDR50 was dropped: after an SDR50 run the card came
+back without UHS-I, so the mode ran at 50 MHz and 3.3 V.
 
 Board specifics, from the Rev F schematic: GPIO45 switches the card's power (a P-channel FET,
 low = on), and the SD lines' pull-ups run from the on-chip LDO channel 4, which is what lets
