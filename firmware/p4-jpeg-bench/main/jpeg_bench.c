@@ -26,6 +26,7 @@
 #include "freertos/task.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "sdmmc_cmd.h"
+#include "soc/sdmmc_struct.h"
 
 static const char *TAG = "jpeg_bench";
 
@@ -190,8 +191,13 @@ static sdmmc_card_t *mount_sdr50(sd_pwr_ctrl_handle_t pwr)
         record("RESULT mount_failed=%s", esp_err_to_name(err));
         return NULL;
     }
-    record("card: name=%s real_freq_khz=%d uhs1=%d", card->cid.name, card->real_freq_khz,
-           card->is_uhs1);
+    // A 16-beat SD DMA burst: IDF's P4 driver leaves FIFOTH at reset (single-beat), which held
+    // writes near 11 MB/s; ../p4-sd-bench/README.md has the measurements.
+    SDMMC.fifoth.tx_wmark = 256;
+    SDMMC.fifoth.dma_multiple_transaction_size = 3;
+    record("card: name=%s real_freq_khz=%d uhs1=%d fifoth=0x%08lx bmod=0x%08lx",
+           card->cid.name, card->real_freq_khz, card->is_uhs1, (unsigned long)SDMMC.fifoth.val,
+           (unsigned long)SDMMC.bmod.val);
     return card;
 }
 

@@ -138,3 +138,17 @@ after the run and copy one summary block.
   The burst size is the fix; the watermark alone changed nothing. A clean frame now takes
   about 340 ms, 87% of SDR50's 50 MB/s. The slow frames (9-10 MB/s) come in pairs: the card's
   own pauses. DDR50 failed to mount (tuning read timeouts, then `send_scr` 0x106).
+- **16-beat burst, sixty frames, read back (e24f503):** setting FIFOTH's burst to 3 also took
+  the IDMAC's `bmod.pbl` from 0 to 3 (bmod 0x82 to 0x382).
+
+  | Test | Sustained MB/s | Fastest frame | Slowest frame |
+  |---|---|---|---|
+  | Read, 10 frames | 45.03 | 45.12 | 44.98 |
+  | Write, 60 frames, AU-aligned, stamped | 19.03 | 43.81 | 8.67 |
+  | Read-back check | 0 bad of 1,749,600 sectors | | |
+
+  After the first frames the writes repeat every six frames: one of 0.58-0.89 s, three of
+  about 342 ms (43.7 MB/s), two of 1.0-1.7 s; a six-frame cycle takes 4.5-4.7 s. Replaying
+  those times against frames arriving once a second, up to three frames are in flight at once
+  and the queue does not grow; at one every 0.75 s it falls behind. Three RAW10 frames are
+  44.8 MB, more than the 32 MB of PSRAM.
