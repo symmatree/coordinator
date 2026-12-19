@@ -18,8 +18,7 @@ From photogrammetry on a calibration flight flown for it, we can recover:
 
 The calibration uses only stills taken with the vehicle stationary, in rotation and in translation
 (Seth, 2026-12-19). A calibration flight can stop for every still, as a mapping flight cannot, so a
-still's timing and rolling shutter move nothing in it. With the offsets fixed by calibration, what a
-mapping flight's legs still show against their priors along track measures its timing.
+still's motion during its readout and exposure moves nothing in it.
 
 Below, each part has the theory of what determines it, the evidence so far, and the next test. The
 claim stands when each part comes out of a flight with an uncertainty small enough to use as a prior
@@ -135,9 +134,10 @@ which the solved camera positions measure against GPS. The box's stops spread th
 directions, which pins the solve's frame (a solve whose positions lie on one line is free to tilt
 about it) and gives the baselines.
 
-On survey legs flown nose-first, a forward offset of the group and a time offset give the same
-displacement along track. Calibrating from stationary stills measures the first with no timing in
-it; what remains on a mapping flight is the second.
+On survey legs flown nose-first, with no ground control, a shift of the camera group along the
+body's forward axis is nearly free in the rig: the GPS prior holds only each capture's origin, and the
+solve can trade the group's offset against the whole reconstruction sliding along track. The
+stationary rotation is what fixes it against the FC.
 
 **In OpenSfM's rig model**, each capture's GPS prior goes on the rig instance's origin, at the
 average of its stills' GPS positions (`ba_helpers.cc`, the rig instance position priors in all three
@@ -196,9 +196,10 @@ still's velocity (`opensfm/actions/rs_correct.py`); it is for mapping flights.
   1.43 px and the mounts' rotations moved 0.05-0.09 deg instead of 0.53-0.61, but the centres still
   moved 7-10 cm, mostly together, and every pod sits 6-10 cm behind its prior along track on every leg
   (per leg, 6-11 cm). The translation term of rolling shutter, as ODM corrects it, is not what holds
-  them there. On these legs, flown nose-first, a forward offset of the camera group from the FC's
-  position reference and a time offset of about 20-35 ms give the same displacement; the stationary
-  calibration (part 3) fixes the first.
+  them there. In the rig the GPS prior holds only each capture's origin and the group's offset from it
+  only `rig_translation_sd`, and with no ground control these nose-first legs do not pin that offset:
+  the 6-10 cm is where the solve came to rest, not a measurement of the mounts. The stationary
+  calibration (part 3) measures it.
 - **Next test.** The flight's rotation and box at 3 m; a tape measure between the cameras.
 
 ### 3. The cameras relative to the FC
@@ -214,5 +215,5 @@ still's velocity (`opensfm/actions/rs_correct.py`); it is for mapping flights.
 - **Next test.** `rig-calibration.ipynb` on the flight's stationary stills: the mounts and lever arms
   against the FC's pose, with the rangefinder's height. Before the flight, the synthetic rig test
   with noise on this pattern (rotation at one corner or two, how many box stops) shows which
-  quantities it pins and how well. After it, map attempt 2's legs with the calibrated offsets held:
-  what still sits off its prior along track is that flight's timing.
+  quantities it pins and how well. After it, map attempt 2's legs again with the calibrated mounts as
+  the rig prior and a tight `rig_translation_sd`.
