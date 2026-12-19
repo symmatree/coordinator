@@ -193,7 +193,7 @@ rotation's holds, and the body-rate filter on the stills.
   geometry. With `--rolling-shutter` and the same freedom
   (`runs/flight-2026-12-13-map-attempt-2-legs-rig-rs-94da275`), reprojection error fell from 1.53 to
   1.43 px and the mounts' rotations moved 0.05-0.09 deg instead of 0.53-0.61, but the centres still
-  moved 6-10 cm, mostly together, and every pod sits 6-10 cm behind its prior along track on every leg
+  moved 7-10 cm, mostly together, and every pod sits 6-10 cm behind its prior along track on every leg
   (per leg, 6-11 cm). The translation term of rolling shutter, as ODM corrects it, is not what holds
   them there. On these legs, flown nose-first, a forward offset of the camera group from the FC's
   position reference and a time offset of about 20-35 ms give the same displacement; part 3 is the
