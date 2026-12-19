@@ -110,15 +110,35 @@ static void stats_record(const char *test, const stats_t *s, const char *failure
 // Raw, bypassing FAT: frame i at base + i * stride_sectors in the card's last GiB, one
 // command per call_sectors (the last call of a frame takes the remainder). Reads go into
 // the same buffer; what they read back is not checked.
+// The test pattern's byte at a frame offset; sector stamps overwrite each sector's first 8.
+static inline uint8_t pattern(size_t offset)
+{
+    return (uint8_t)(offset * 2654435761u >> 24);
+}
+
+// Write the frame and sector number into the first 8 bytes of each sector, so a read-back
+// can tell a sector written to the wrong place from one written right.
+static void stamp_frame(uint8_t *frame, uint32_t frame_no)
+{
+    for (uint32_t sct = 0; sct < FRAME_SECTORS; sct++) {
+        uint32_t *w = (uint32_t *)(frame + (size_t)sct * SECTOR);
+        w[0] = frame_no;
+        w[1] = sct;
+    }
+}
+
 static void test_raw(sdmmc_card_t *card, uint8_t *frame, size_t base, size_t stride_sectors,
-                     size_t call_sectors, bool read, const char *test)
+                     size_t call_sectors, bool read, int n_frames, bool stamp, const char *test)
 {
     printf("\n=== %s ===\n", test);
     stats_t s = {0};
     const char *failure = NULL;
     static char err_name[48];
-    for (int i = 0; i < FRAMES && !failure; i++) {
+    for (int i = 0; i < n_frames && !failure; i++) {
         size_t first = base + (size_t)i * stride_sectors;
+        if (stamp) {
+            stamp_frame(frame, (uint32_t)i);
+        }
         int64_t t0 = esp_timer_get_time();
         for (size_t done = 0; done < FRAME_SECTORS;) {
             size_t n = FRAME_SECTORS - done < call_sectors ? FRAME_SECTORS - done : call_sectors;
@@ -241,49 +261,50 @@ static sdmmc_card_t *mount(sd_pwr_ctrl_handle_t pwr, bool ddr, const char *mode)
 }
 
 // FIFOTH, the SD host's FIFO thresholds. IDF's P4 sdmmc_ll_init_dma never sets it (the S31's
-// sets a 64-beat burst), so it stays at reset: tx_wmark 0, a write DMA request only when the
-// 512-word TX FIFO is empty, and single-beat transfers. Reads stream at 32.8 MB/s while writes
-// stop near 11.2 (p4-local's reading, from the register description in
-// soc/esp32p4/register/hw_ver1/soc/sdmmc_struct.h).
-static void set_fifoth(unsigned tx_wmark, unsigned msize)
+// sets a 64-beat burst), so it stays at reset: single-beat DMA. On 2026-12-19 (d31c883, PNY
+// card) tx_wmark alone changed nothing, and a 16-beat burst (msize 3) took clean frames from
+// 11.2 to 43.5 MB/s, 24.8 sustained. README.md has the sweep.
+#define RUN_TX_WMARK 256
+#define RUN_MSIZE 3  // FIFOTH encoding: 16 beats
+#define LONG_FRAMES 60
+
+// Read every frame of the long run back, 1 MiB at a time, and check each sector's stamp and
+// pattern. Returns the number of bad sectors; the first is described in *first_bad.
+static unsigned verify(sdmmc_card_t *card, uint8_t *chunk, size_t base, size_t stride,
+                       int n_frames, char *first_bad, size_t first_bad_len)
 {
-    SDMMC.fifoth.tx_wmark = tx_wmark;
-    SDMMC.fifoth.dma_multiple_transaction_size = msize;
-}
-
-static const struct {
-    unsigned tx_wmark;
-    unsigned msize;  // 0: 1 beat, 3: 16, 5: 64 (FIFOTH encoding)
-} FIFOTH_SWEEP[] = {{0, 0}, {256, 0}, {256, 3}, {256, 5}, {448, 5}};
-
-// AU-aligned one-command-per-frame writes at each FIFOTH setting, then FIFOTH put back.
-static void sweep(sdmmc_card_t *card, uint8_t *frame, const char *mode, bool with_read)
-{
-    size_t capacity = (size_t)card->csd.capacity;
-    size_t base = (capacity - RAW_REGION_BYTES / SECTOR) / RAW_ALIGN_SECTORS * RAW_ALIGN_SECTORS;
-    size_t au_sectors = (size_t)card->ssr.alloc_unit_kb * 1024 / SECTOR;
-    if (au_sectors == 0) {
-        au_sectors = RAW_ALIGN_SECTORS;
+    const size_t chunk_sectors = MIB / SECTOR;
+    unsigned bad = 0;
+    for (int f = 0; f < n_frames; f++) {
+        for (size_t done = 0; done < FRAME_SECTORS;) {
+            size_t n = FRAME_SECTORS - done < chunk_sectors ? FRAME_SECTORS - done : chunk_sectors;
+            esp_err_t err = sdmmc_read_sectors(card, chunk, base + (size_t)f * stride + done, n);
+            if (err != ESP_OK) {
+                if (bad++ == 0) {
+                    snprintf(first_bad, first_bad_len, "frame %d sector %u read %s", f,
+                             (unsigned)done, esp_err_to_name(err));
+                }
+                done += n;
+                continue;
+            }
+            for (size_t k = 0; k < n; k++) {
+                size_t sct = done + k;
+                const uint8_t *b = chunk + k * SECTOR;
+                const uint32_t *w = (const uint32_t *)b;
+                bool ok = w[0] == (uint32_t)f && w[1] == (uint32_t)sct;
+                for (size_t j = 8; ok && j < SECTOR; j++) {
+                    ok = b[j] == pattern(sct * SECTOR + j);
+                }
+                if (!ok && bad++ == 0) {
+                    snprintf(first_bad, first_bad_len,
+                             "frame %d sector %u: stamp %lu/%lu", f, (unsigned)sct,
+                             (unsigned long)w[0], (unsigned long)w[1]);
+                }
+            }
+            done += n;
+        }
     }
-    size_t au_stride = (FRAME_SECTORS + au_sectors - 1) / au_sectors * au_sectors;
-    size_t au_base = (base + au_sectors - 1) / au_sectors * au_sectors;
-    uint32_t fifoth0 = SDMMC.fifoth.val;
-    record("fifoth: mode=\"%s\" as_mounted=0x%08lx bmod=0x%08lx", mode, (unsigned long)fifoth0,
-           (unsigned long)SDMMC.bmod.val);
-
-    static char name[96];
-    if (with_read) {
-        snprintf(name, sizeof(name), "%s: raw read, one command per frame", mode);
-        test_raw(card, frame, base, FRAME_SECTORS, FRAME_SECTORS, true, name);
-    }
-    for (size_t i = 0; i < sizeof(FIFOTH_SWEEP) / sizeof(FIFOTH_SWEEP[0]); i++) {
-        set_fifoth(FIFOTH_SWEEP[i].tx_wmark, FIFOTH_SWEEP[i].msize);
-        snprintf(name, sizeof(name), "%s: write, AU-aligned, tx_wmark=%u msize=%u fifoth=0x%08lx",
-                 mode, FIFOTH_SWEEP[i].tx_wmark, FIFOTH_SWEEP[i].msize,
-                 (unsigned long)SDMMC.fifoth.val);
-        test_raw(card, frame, au_base, au_stride, FRAME_SECTORS, false, name);
-    }
-    SDMMC.fifoth.val = fifoth0;
+    return bad;
 }
 
 void app_main(void)
@@ -299,31 +320,67 @@ void app_main(void)
     // whole number of sectors into the frame, so every transfer stays aligned.
     uint8_t *frame = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA |
                                                        MALLOC_CAP_CACHE_ALIGNED);
-    if (!frame) {
-        ESP_LOGE(TAG, "no PSRAM for a %u-byte frame", (unsigned)FRAME_BYTES);
+    uint8_t *chunk = heap_caps_malloc(MIB, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA |
+                                               MALLOC_CAP_CACHE_ALIGNED);
+    if (!frame || !chunk) {
+        ESP_LOGE(TAG, "no PSRAM for a %u-byte frame and a 1 MiB read-back buffer",
+                 (unsigned)FRAME_BYTES);
         return;
     }
     for (size_t i = 0; i < FRAME_BYTES; i++) {
-        frame[i] = (uint8_t)(i * 2654435761u >> 24);  // not compressible, not all one value
+        frame[i] = pattern(i);  // not compressible, not all one value
     }
-    ESP_ERROR_CHECK(esp_cache_msync(frame, FRAME_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_C2M));
     printf("frame: %u bytes in PSRAM at %p\n", (unsigned)FRAME_BYTES, frame);
 
-    // Earlier runs (README.md): FAT is not the limit, the host reads at 32.8 MB/s, and AU
-    // alignment, erase and CMD20 leave writes at ~11.2 MB/s. This run sweeps FIFOTH, at SDR50
-    // and then DDR50 (dropped before only because the power cycle did not work).
-    static const struct {
-        bool ddr;
-        const char *mode;
-    } modes[] = {{false, "SDR50"}, {true, "DDR50"}};
-    for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
-        printf("\n##### %s #####\n", modes[m].mode);
-        power_cycle_card(pwr);
-        sdmmc_card_t *card = mount(pwr, modes[m].ddr, modes[m].mode);
-        if (card) {
-            sweep(card, frame, modes[m].mode, m == 0);
-            esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
+    power_cycle_card(pwr);
+    sdmmc_card_t *card = mount(pwr, false, "SDR50");
+    if (card) {
+        size_t capacity = (size_t)card->csd.capacity;
+        size_t base =
+            (capacity - RAW_REGION_BYTES / SECTOR) / RAW_ALIGN_SECTORS * RAW_ALIGN_SECTORS;
+        size_t au_sectors = (size_t)card->ssr.alloc_unit_kb * 1024 / SECTOR;
+        if (au_sectors == 0) {
+            au_sectors = RAW_ALIGN_SECTORS;
         }
+        size_t au_stride = (FRAME_SECTORS + au_sectors - 1) / au_sectors * au_sectors;
+        size_t au_base = (base + au_sectors - 1) / au_sectors * au_sectors;
+        size_t long_frames = LONG_FRAMES;
+        while (au_base + long_frames * au_stride > capacity) {
+            long_frames--;
+        }
+
+        uint32_t fifoth0 = SDMMC.fifoth.val, bmod0 = SDMMC.bmod.val;
+        SDMMC.fifoth.tx_wmark = RUN_TX_WMARK;
+        SDMMC.fifoth.dma_multiple_transaction_size = RUN_MSIZE;
+        record("fifoth: as_mounted=0x%08lx bmod_as_mounted=0x%08lx set=0x%08lx bmod_after=0x%08lx",
+               (unsigned long)fifoth0, (unsigned long)bmod0, (unsigned long)SDMMC.fifoth.val,
+               (unsigned long)SDMMC.bmod.val);
+
+        test_raw(card, frame, base, FRAME_SECTORS, FRAME_SECTORS, true, FRAMES, false,
+                 "read, one command per frame, msize 3");
+
+        // The read test filled the buffer from the card; put the pattern back.
+        for (size_t i = 0; i < FRAME_BYTES; i++) {
+            frame[i] = pattern(i);
+        }
+        static char name[96];
+        snprintf(name, sizeof(name), "write, AU-aligned, msize 3, %u frames, stamped",
+                 (unsigned)long_frames);
+        test_raw(card, frame, au_base, au_stride, FRAME_SECTORS, false, (int)long_frames, true,
+                 name);
+
+        static char first_bad[96];
+        first_bad[0] = 0;
+        int64_t v0 = esp_timer_get_time();
+        unsigned bad = verify(card, chunk, au_base, au_stride, (int)long_frames, first_bad,
+                              sizeof(first_bad));
+        record("RESULT test=\"read back and check every sector\" frames=%u sectors=%u bad=%u "
+               "ms=%.0f first_bad=\"%s\"",
+               (unsigned)long_frames, (unsigned)(long_frames * FRAME_SECTORS), bad,
+               (esp_timer_get_time() - v0) / 1000.0, first_bad);
+
+        SDMMC.fifoth.val = fifoth0;
+        esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
     }
     power_cycle_card(pwr);
     sd_pwr_ctrl_del_on_chip_ldo(pwr);

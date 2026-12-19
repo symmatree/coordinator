@@ -7,19 +7,17 @@ about 15 MB/s sustained.
 
 ## What it does
 
-It moves ten frames at a time between one buffer in PSRAM and the card's last GiB,
-bypassing FAT, one command per frame, at UHS-I SDR50 (100 MHz, 1.8 V) and then DDR50:
+At UHS-I SDR50 (100 MHz, 1.8 V), with the SD host's DMA burst set to 16 beats (FIFOTH
+`dma_multiple_transaction_size` 3, `tx_wmark` 256; IDF's P4 driver leaves single-beat
+transfers), bypassing FAT, one command per frame:
 
-1. **Raw read** (SDR50 only). Reads have no programming time, so this is the host path's
-   ceiling.
-2. **Raw writes, each frame on an allocation-unit boundary**, at each of five settings of the
-   SD host's FIFO thresholds (FIFOTH: `tx_wmark` 0, 256, 256, 256, 448 words with burst size
-   1, 1, 16, 64, 64 beats). IDF's P4 driver never sets FIFOTH, so it stays at reset (a write
-   DMA request only when the 512-word TX FIFO is empty, single-beat transfers); the first
-   setting is that. The S31's driver sets a 64-beat burst.
+1. **Raw read**, ten frames.
+2. **Raw writes, sixty frames**, each on an allocation-unit boundary, every 512-byte sector
+   stamped with its frame and sector number.
+3. **Read-back check** of every sector written: stamp and pattern.
 
-Each mode starts from a card power cycle. Earlier runs tested erase, per-MiB writes and CMD20;
-their results are below.
+Earlier runs tested FAT, erase, per-MiB writes, CMD20 and a FIFOTH sweep; their results are
+below.
 
 The card's last GiB is filled last by FAT32, so the filesystem is left intact on a card that
 is not nearly full; anything stored there is overwritten. Each test prints one line:
@@ -125,3 +123,18 @@ takes a few minutes. A reset re-enumerates the USB port, so a terminal on it dro
 whatever is printed before it reconnects. So when the run finishes, the firmware prints a
 summary (each card line and `RESULT` line) every 5 seconds, indefinitely: connect any time
 after the run and copy one summary block.
+
+- **FIFOTH sweep (d31c883):** IDF's P4 `sdmmc_ll_init_dma` never sets FIFOTH (the S31's sets a
+  64-beat burst), so the DMA ran single-beat. Writes, AU-aligned, one command per frame:
+
+  | `tx_wmark` | Burst (beats) | Sustained MB/s | Fastest frame | Slowest frame |
+  |---|---|---|---|---|
+  | 0 (as mounted) | 1 | 8.62 | 11.24 | 6.27 |
+  | 256 | 1 | 8.68 | 11.24 | 6.07 |
+  | 256 | 16 | 24.80 | 43.55 | 8.98 |
+  | 256 | 64 | 17.49 | 43.80 | 9.21 |
+  | 448 | 64 | 17.99 | 44.13 | 9.67 |
+
+  The burst size is the fix; the watermark alone changed nothing. A clean frame now takes
+  about 340 ms, 87% of SDR50's 50 MB/s. The slow frames (9-10 MB/s) come in pairs: the card's
+  own pauses. DDR50 failed to mount (tuning read timeouts, then `send_scr` 0x106).
