@@ -68,5 +68,8 @@ python -m serial.tools.miniterm COM5 115200    # or any serial terminal at 11520
 Under WSL2 the board has to be attached first with `usbipd-win` (`usbipd attach --wsl`),
 again after any reset that re-enumerates USB.
 
-The console is on UART0 and on the USB Serial/JTAG port. A run takes a few minutes; it ends
-with `sd_bench: done`. The whole console log, with the `RESULT` lines, is the record.
+The console is on UART0 and on the USB Serial/JTAG port. The run starts at every boot and
+takes a few minutes. A reset re-enumerates the USB port, so a terminal on it drops and misses
+whatever is printed before it reconnects. So when the run finishes, the firmware prints a
+summary (each card line and `RESULT` line) every 5 seconds, indefinitely: connect any time
+after the run and copy one summary block.

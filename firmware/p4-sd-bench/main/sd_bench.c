@@ -5,6 +5,7 @@
 // write. The card must be FAT32; it is never formatted. What the numbers are for: README.md.
 
 #include <fcntl.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/unistd.h>
@@ -67,6 +68,26 @@ static void card_power(bool on)
     vTaskDelay(pdMS_TO_TICKS(on ? 100 : 500));
 }
 
+// Every RESULT and card line, kept so the summary can be printed again after the run.
+// A reset re-enumerates the USB Serial/JTAG port and the host's terminal drops, so
+// anything printed before it reconnects is lost.
+#define MAX_LINES 16
+static char s_lines[MAX_LINES][320];
+static int s_nlines;
+
+static void record(const char *fmt, ...)
+{
+    if (s_nlines >= MAX_LINES) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(s_lines[s_nlines], sizeof(s_lines[0]), fmt, ap);
+    va_end(ap);
+    printf("%s\n", s_lines[s_nlines]);
+    s_nlines++;
+}
+
 static double mb_per_s(size_t bytes, int64_t us)
 {
     return us > 0 ? (double)bytes / (double)us : 0.0;  // bytes/us == MB/s (10^6)
@@ -115,13 +136,16 @@ static void run_mode(const bench_mode_t *m, const uint8_t *frame)
     sdmmc_card_t *card = NULL;
     esp_err_t err = esp_vfs_fat_sdmmc_mount(MOUNT_POINT, &host, &slot, &mount_config, &card);
     if (err != ESP_OK) {
-        printf("RESULT mode=\"%s\" mount_failed=%s\n", m->name, esp_err_to_name(err));
+        record("RESULT mode=\"%s\" mount_failed=%s", m->name, esp_err_to_name(err));
         sd_pwr_ctrl_del_on_chip_ldo(pwr);
         return;
     }
     sdmmc_card_print_info(stdout, card);
     // is_uhs1 and is_ddr are what the card supports; real_freq_khz is the clock in use.
-    printf("card: real_freq_khz=%d card_supports_uhs1=%d card_supports_ddr=%d\n",
+    record("card: mode=\"%s\" name=%s capacity_MB=%llu real_freq_khz=%d "
+           "card_supports_uhs1=%d card_supports_ddr=%d",
+           m->name, card->cid.name,
+           (unsigned long long)card->csd.capacity * card->csd.sector_size / (1024 * 1024),
            card->real_freq_khz, card->is_uhs1, card->is_ddr);
 
     int64_t total_us = 0;
@@ -135,7 +159,7 @@ static void run_mode(const bench_mode_t *m, const uint8_t *frame)
         int64_t t0 = esp_timer_get_time();
         int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd < 0) {
-            printf("RESULT mode=\"%s\" open_failed=%s\n", m->name, path);
+            record("RESULT mode=\"%s\" open_failed=%s", m->name, path);
             break;
         }
         size_t off = 0;
@@ -146,7 +170,7 @@ static void run_mode(const bench_mode_t *m, const uint8_t *frame)
             ssize_t n = write(fd, frame + off, len);
             int64_t c_us = esp_timer_get_time() - c0;
             if (n != (ssize_t)len) {
-                printf("RESULT mode=\"%s\" write_failed file=%s offset=%u\n", m->name, path,
+                record("RESULT mode=\"%s\" write_failed file=%s offset=%u", m->name, path,
                        (unsigned)off);
                 ok = false;
                 break;
@@ -171,9 +195,9 @@ static void run_mode(const bench_mode_t *m, const uint8_t *frame)
     }
 
     if (written > 0) {
-        printf("RESULT mode=\"%s\" real_freq_khz=%d files=%d "
+        record("RESULT mode=\"%s\" real_freq_khz=%d files=%d "
                "sustained_MBps=%.2f slowest_file_MBps=%.2f fastest_file_MBps=%.2f "
-               "worst_1MiB_write_ms=%.1f\n",
+               "worst_1MiB_write_ms=%.1f",
                m->name, card->real_freq_khz, written,
                mb_per_s((size_t)written * FRAME_BYTES, total_us), slowest_file, fastest_file,
                worst_chunk_us / 1000.0);
@@ -211,5 +235,13 @@ void app_main(void)
         run_mode(&MODES[i], frame);
     }
     card_power(false);
-    printf("\nsd_bench: done\n");
+
+    // Repeat the summary forever, so a terminal connected any time after the run sees it.
+    for (unsigned n = 1;; n++) {
+        printf("\n--- sd_bench summary (done; repeat %u, every 5 s) ---\n", n);
+        for (int i = 0; i < s_nlines; i++) {
+            printf("%s\n", s_lines[i]);
+        }
+        vTaskDelay(pdMS_TO_TICKS(5000));
+    }
 }
