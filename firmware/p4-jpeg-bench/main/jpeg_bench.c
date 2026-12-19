@@ -264,9 +264,9 @@ static bool write_file(const char *path, const uint8_t *data, size_t len)
 //  - FRAME_FILE: one file a frame, its four planes in a row, one fsync;
 //  - STREAM: one file for the whole run, allocated on the card before it starts, planes
 //    written into it in order with no FAT update until the end.
-// In FRAME_FILE and STREAM each plane is a 128-byte header ("P4PL", then frame, plane and
-// JPEG length as little-endian uint32, zero-filled), its JPEG, and padding to the next
-// 512-byte boundary, so the file can be walked without an index.
+// In FRAME_FILE and STREAM each plane is a 128-byte header, its JPEG and padding to the next
+// 512-byte boundary, and a stream ends with an end record: README.md, "The stream format",
+// and split_stream.py, which reads one.
 typedef enum { WRITE_FILES, WRITE_FRAME_FILE, WRITE_STREAM } write_mode_t;
 static const char *WRITE_MODE_NAMES[] = {"four files a frame", "one file a frame",
                                          "one preallocated stream"};
@@ -571,6 +571,17 @@ static void run_phase(const phase_t *ph, jpeg_encoder_handle_t enc, jpeg_encode_
     xQueueSend(s_rec_q, &stop, portMAX_DELAY);
     xSemaphoreTake(s_writer_done, portMAX_DELAY);
     int64_t run_us = esp_timer_get_time() - t_start;
+    if (s_fd >= 0 && s_mode == WRITE_STREAM) {
+        // End record: a header with magic "P4EN" and the frame count, padded to 512 bytes.
+        // The preallocated clusters past it can hold an earlier run's planes, headers and all.
+        static uint32_t end_rec[RING_ALIGN / 4];
+        memset(end_rec, 0, sizeof(end_rec));
+        memcpy(end_rec, "P4EN", 4);
+        end_rec[1] = (uint32_t)s_frames_written;
+        if (write(s_fd, end_rec, sizeof(end_rec)) != (ssize_t)sizeof(end_rec)) {
+            s_write_failure = "write";
+        }
+    }
     if (s_fd >= 0) {
         fsync(s_fd);
         close(s_fd);
@@ -692,8 +703,9 @@ void app_main(void)
             while (xSemaphoreTake(s_space, 0) == pdTRUE) {
             }
         }
-        // Frame a000's four planes stay on the card (p4run/a000_R.jpg ...) to be looked at.
-        clean_run_dir("a000_");
+        // Phase a's files stay on the card to be looked at (split_stream.py reads a stream);
+        // the other phases' are deleted.
+        clean_run_dir("a");
         esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
     }
 
