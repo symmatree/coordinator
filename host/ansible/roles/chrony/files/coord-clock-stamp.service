@@ -5,11 +5,14 @@ Documentation=https://github.com/symmatree/coordinator/issues/889
 # At boot, PID 1 sets the clock forward to the mtime of /usr/lib/clock-epoch when that is later
 # than its built-in epoch (systemd's clock_apply_epoch, which stat()s it, so a symlink counts).
 # roles/chrony links that path to /etc/coord/clock-stamp, on the root subvolume the initramfs
-# mounts, and this unit touches the file once per boot. docs/time-base.md, "The clock at boot",
-# says why the journals need it and why not timesyncd's file on /var.
+# mounts, and this unit touches the file. docs/time-base.md, "The clock at boot", says why the
+# journals need it and why not timesyncd's file on /var.
 #
-# Once is enough: a time saved just after this boot synchronised is later than anything an
-# earlier boot wrote, which is all the next boot's ordering needs. It is not a clock.
+# It runs just after this boot synchronises and then every 5 minutes (coord-clock-stamp.timer),
+# so the next boot starts near this boot's power-off. Once per boot was not enough: the next
+# boot then starts at this boot's start, earlier than everything this boot wrote after it, and
+# after a 41-hour powered boot the pps journal's vacuum took the next boot's file as the
+# oldest and deleted the flight (2026-12-19). It is not a clock.
 #
 # After chrony-wait.service, which waits up to 180 s for synchronisation, and pulled in by
 # it rather than by a boot target, so nothing waits on this unit.

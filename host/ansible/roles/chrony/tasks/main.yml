@@ -135,16 +135,19 @@
     enabled: true
     daemon_reload: true
 
-# The unit first shipped with a once-a-minute timer, a write per minute that ordering does
-# not need. These remove it wherever a converge installed it; a running one stops at the
-# next boot and does not come back.
-- name: Remove the clock stamp timer
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/systemd/system/timers.target.wants/coord-clock-stamp.timer
-    - /etc/systemd/system/coord-clock-stamp.timer
+# Re-runs the stamp every 5 minutes, so the next boot starts near this one's power-off; the
+# timer says why once per boot was not enough.
+- name: Install the clock stamp timer
+  ansible.builtin.copy:
+    src: coord-clock-stamp.timer
+    dest: /etc/systemd/system/coord-clock-stamp.timer
+    mode: "0644"
+
+- name: Enable the clock stamp timer
+  ansible.builtin.systemd:
+    name: coord-clock-stamp.timer
+    enabled: true
+    daemon_reload: true
 
 - name: Enable the DS3234 feed
   ansible.builtin.systemd:
