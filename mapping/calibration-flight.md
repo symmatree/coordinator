@@ -14,8 +14,12 @@ From photogrammetry on a calibration flight flown for it, we can recover:
    frame, corners included;
 2. **the cameras' mounts relative to each other**: rotations and positions;
 3. **the cameras relative to the FC**: where the camera group sits against the FC's position
-   reference, and the offset between a still's time on the FC clock and the moment its pose belongs
-   to.
+   reference.
+
+The calibration uses only stills taken with the vehicle stationary, in rotation and in translation
+(Seth, 2026-12-19). A calibration flight can stop for every still, as a mapping flight cannot, so a
+still's timing and rolling shutter move nothing in it. With the offsets fixed by calibration, what a
+mapping flight's legs still show against their priors along track measures its timing.
 
 Below, each part has the theory of what determines it, the evidence so far, and the next test. The
 claim stands when each part comes out of a flight with an uncertainty small enough to use as a prior
@@ -31,9 +35,8 @@ Flown at the walkway and driveway, at a height of about 3 m:
    `ardupilot/stepped-rotation.waypoints` ([`ardupilot/missions.md`](../ardupilot/missions.md)): 36
    steps of 10 deg with a 6 s hold after each, about 217 s in SITL. It uses the position and height
    where Auto is entered.
-3. **A box, flown by hand, with the heading held fixed.** The four sides are flown forward,
-   sideways one way, backward and sideways the other way, relative to the nose, each over different
-   ground.
+3. **A box, flown by hand, with the heading held fixed,** stopping at each corner and about halfway
+   along each side. Each side covers different ground.
 4. **Optionally, a second stepped rotation**, at the junction or at the box's far corner.
 5. **Land on the walkway.**
 
@@ -53,15 +56,13 @@ In order, with what each step produces. Runs go on lancer through the tiles `map
 1. **Collect and run the flight-analysis runner** ([`docs/post-flight-collection.md`](../docs/post-flight-collection.md),
    [`analysis/runner.py`](../analysis/runner.py)): the flight's `derived/`, including
    `time-sync-fc-map.csv` (each still on FC time) and `image-sharpness-vs-motion-<pod>.json`.
-2. **Choose the stills** with [`select-stills.ipynb`](select-stills.ipynb): body rate and speed
-   over each still's readout, takeoff and landing out. A list per phase (the rotation, the box) and
-   one for the whole flight.
+2. **Choose the stills** with [`select-stills.ipynb`](select-stills.ipynb): stationary, with body
+   rate and speed near zero over each still's readout and settled before it; takeoff and landing out.
+   A list per phase (the rotation, the box's stops) and one for the whole flight.
 3. **A free run**: the tiles `flight` workflow with `rig=no`, to the end of OpenSfM. Each still's pose
    is solved independently, with its own GPS prior.
-4. **A rig run**: the same with `rig=yes` (mounts from [`rigs/rekon10.yaml`](rigs/rekon10.yaml) under
-   OpenSfM's rig priors) and `--rolling-shutter --rolling-shutter-readout 68.1`. Each still's EKF
-   velocity reaches ODM as XMP speed tags (`flight_priors.py` writes them to `stills-meta.json`; the
-   template writes them into the stills).
+4. **A rig run**: the same with `rig=yes`, mounts from [`rigs/rekon10.yaml`](rigs/rekon10.yaml)
+   under OpenSfM's rig priors.
 5. **Judge the solves:**
    - [`reconstruction-review.ipynb`](reconstruction-review.ipynb): residuals, badly placed points,
      what each still holds on.
@@ -108,7 +109,7 @@ the height: 15-21 m at 3 m, which the walkway and the driveway each reach from t
 
 **Points need 3D positions.** Each pod sits about 11 cm off the yaw axis, so in a rotation each camera
 moves on a circle: a point 25 m away shifts about 0.25 deg (about 9 px) over a revolution. The box's
-sides give the baselines that place points.
+stops give the baselines that place points.
 
 **ODM drops the outer lens.** OpenSfM rejects observations with large residuals, and the outer lens
 carries the most error from distortion, rolling shutter and angle. The outer zone can be measured in
@@ -128,16 +129,15 @@ cameras is an independent check, and a constraint if the flight cannot pin them.
 
 ### The cameras relative to the FC
 
-**Position.** What fixes the camera group against the FC's position reference is motion whose
-direction changes in the body frame:
+**Position.** With the vehicle stationary, the camera group's horizontal offset from the FC's
+position reference is fixed by heading: in a rotation it traces a circle around the FC's position,
+which the solved camera positions measure against GPS. The box's stops spread the positions in two
+directions, which pins the solve's frame (a solve whose positions lie on one line is free to tilt
+about it) and gives the baselines.
 
-- in a rotation, the group's offset traces a circle around the FC's position while a time offset does
-  nothing;
-- on the box at fixed heading, an offset along the body's forward axis stays along the heading on
-  every side, while a time offset follows each side's direction of travel: it reverses on the
-  backward side and lies across the heading on the sideways ones.
-
-On survey legs flown nose-first the two produce the same displacement and cannot be separated.
+On survey legs flown nose-first, a forward offset of the group and a time offset give the same
+displacement along track. Calibrating from stationary stills measures the first with no timing in
+it; what remains on a mapping flight is the second.
 
 **In OpenSfM's rig model**, each capture's GPS prior goes on the rig instance's origin, at the
 average of its stills' GPS positions (`ba_helpers.cc`, the rig instance position priors in all three
@@ -148,19 +148,20 @@ accuracy, so there the offsets come from the priors, not from the images.
 **Height** against the FC's sources is [`height-sources.ipynb`](height-sources.ipynb)'s; the
 rangefinder pins it to centimetres in a hover (2026-12-06).
 
-### Rolling shutter
+### Motion during a still
 
-The sensor reads out over 68.1 ms, top row first. By arithmetic:
+The sensor reads out over 68.1 ms, top row first. By arithmetic, what motion left in a "stationary"
+still does:
 
 - **translation:** v x 68.1 ms of travel during readout; at range d that is about 143 v / d px, so
-  0.3 m/s is about 14 px at 3 m and 1.4 px at 30 m;
+  0.05 m/s is about 2.4 px at 3 m;
 - **rotation:** about 2.4 px per deg/s of body rate.
 
-ODM's `--rolling-shutter` corrects the translation term only (`opensfm/actions/rs_correct.py`): it
-moves each observation's camera by the still's velocity x readout x its row's offset from the middle
-row, reprojects, then matches and reconstructs again from the features the first reconstruction used.
-It needs each still's velocity in its metadata. The rotation term is kept small by flying: the
-rotation's holds, and the body-rate filter on the stills.
+At 3 m translation matters about ten times as much as at 30 m, so the selection's speed limit sets
+how far the stationary stills are from still. Wind is what holds the vehicle off zero: on
+2026-12-13-autocal's hovers the airborne stills' median body rate was 2.0 deg/s and median speed
+0.07 m/s (coordinator#922). ODM's `--rolling-shutter` corrects only the translation term, from each
+still's velocity (`opensfm/actions/rs_correct.py`); it is for mapping flights.
 
 ## Evidence and next test
 
@@ -196,8 +197,8 @@ rotation's holds, and the body-rate filter on the stills.
   moved 7-10 cm, mostly together, and every pod sits 6-10 cm behind its prior along track on every leg
   (per leg, 6-11 cm). The translation term of rolling shutter, as ODM corrects it, is not what holds
   them there. On these legs, flown nose-first, a forward offset of the camera group from the FC's
-  position reference and a time offset of about 20-35 ms give the same displacement; part 3 is the
-  test that separates them.
+  position reference and a time offset of about 20-35 ms give the same displacement; the stationary
+  calibration (part 3) fixes the first.
 - **Next test.** The flight's rotation and box at 3 m; a tape measure between the cameras.
 
 ### 3. The cameras relative to the FC
@@ -210,8 +211,8 @@ rotation's holds, and the body-rate filter on the stills.
   the camera group sits 6-10 cm behind its GPS priors along track on every leg, with and without
   rolling-shutter correction (part 2). On map attempt 2's free run the mounts against the FC's 25 Hz
   attitude scatter a median 0.37-0.39 deg per still, best lag 0.00 s at a 0.02 s step.
-- **Not built.** No fit has a time offset as a parameter: `rig-extrinsics.ipynb` scans a lag for
-  orientation only, and `rig_calibration.py` has none.
-- **Next test.** The box's four sides at fixed heading, against a fit with the group's offset and a
-  time offset as parameters. Before the flight, the synthetic rig test with noise on this pattern
-  (rotation at one corner or two, one box or two) shows which quantities it pins and how well.
+- **Next test.** `rig-calibration.ipynb` on the flight's stationary stills: the mounts and lever arms
+  against the FC's pose, with the rangefinder's height. Before the flight, the synthetic rig test
+  with noise on this pattern (rotation at one corner or two, how many box stops) shows which
+  quantities it pins and how well. After it, map attempt 2's legs with the calibrated offsets held:
+  what still sits off its prior along track is that flight's timing.
