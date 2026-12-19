@@ -14,7 +14,7 @@
 
 # Declared before the first FROM so it is a GLOBAL arg: an ARG after a FROM
 # belongs to that stage only, and the final `FROM ${BASE_IMAGE}` could not see it.
-ARG BASE_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ARG BASE_IMAGE=debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 
 # The accelerometer reader is Go, not Python, because it needs to build a proper
 # multi-transfer SPI message with explicit inter-transfer delays -- which py-spidev
@@ -27,7 +27,7 @@ ARG BASE_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e743
 #
 # --platform=$BUILDPLATFORM so the compile and the tests run natively on the
 # builder instead of under QEMU; only the output is arm64.
-FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS accel-build
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:7431b4b97b9492df0caa432bb1ea7f2c82c7018d2f7a19ae682695d521b74ac2 AS accel-build
 WORKDIR /src
 COPY campod-camera/accel/ ./
 # Hardware-free: a fake SPI part covers the register protocol, the signed decode

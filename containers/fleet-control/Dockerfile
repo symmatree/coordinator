@@ -9,7 +9,7 @@
 # Carries ansible-core because the workflow step runs in this image. It does not carry the
 # playbooks: the step fetches the published artifact at run time.
 
-FROM node:26-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b AS build
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
 COPY containers/fleet-control/package.json containers/fleet-control/package-lock.json ./
 RUN npm ci
@@ -17,7 +17,7 @@ COPY containers/fleet-control/tsconfig.json ./
 COPY containers/fleet-control/src ./src
 RUN npm run build && npm prune --omit=dev
 
-FROM node:26-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 ENV NODE_ENV=production
 WORKDIR /app
 
