@@ -24,6 +24,8 @@
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "sdmmc_cmd.h"
 #include "soc/sdmmc_struct.h"
@@ -45,7 +47,6 @@ static const char *TAG = "jpeg_bench";
 #define PLANE_BYTES (PLANE_W * PLANE_H)        // 2,985,984
 #define RAW10_FRAME_BYTES (WIDTH * HEIGHT * 10u / 8u)
 #define HEADER_BYTES 16
-#define FRAMES 10
 #define RUN_QUALITY 90
 
 static const char *PLANE_NAMES[4] = {"R", "Gr", "Gb", "B"};
@@ -107,12 +108,17 @@ static bool load_mosaic(uint8_t *mosaic)
 static uint32_t s_line[WIDTH / 4];
 static uint32_t s_even[PLANE_W / 4];
 static uint32_t s_odd[PLANE_W / 4];
+// Where split_pair's time goes: the row copy in from PSRAM, the de-interleave in SRAM, and
+// the two plane rows copied out to PSRAM.
+static int64_t s_split_in_us, s_split_deint_us, s_split_out_us;
 
 static void split_pair(const uint8_t *mosaic, uint8_t *even_plane, uint8_t *odd_plane,
                        unsigned parity)
 {
     for (unsigned y = 0; y < PLANE_H; y++) {
+        int64_t t0 = esp_timer_get_time();
         memcpy(s_line, mosaic + (2u * y + parity) * WIDTH, WIDTH);
+        int64_t t1 = esp_timer_get_time();
         for (unsigned x = 0; x < PLANE_W / 4; x++) {
             uint32_t w0 = s_line[2 * x], w1 = s_line[2 * x + 1];  // bytes 0-3, 4-7
             s_even[x] = (w0 & 0xffu) | ((w0 >> 8) & 0xff00u) | ((w1 & 0xffu) << 16) |
@@ -120,8 +126,12 @@ static void split_pair(const uint8_t *mosaic, uint8_t *even_plane, uint8_t *odd_
             s_odd[x] = ((w0 >> 8) & 0xffu) | ((w0 >> 16) & 0xff00u) | ((w1 << 8) & 0xff0000u) |
                        (w1 & 0xff000000u);
         }
+        int64_t t2 = esp_timer_get_time();
         memcpy(even_plane + y * PLANE_W, s_even, PLANE_W);
         memcpy(odd_plane + y * PLANE_W, s_odd, PLANE_W);
+        s_split_in_us += t1 - t0;
+        s_split_deint_us += t2 - t1;
+        s_split_out_us += esp_timer_get_time() - t2;
     }
 }
 
@@ -241,6 +251,59 @@ static bool write_file(const char *path, const uint8_t *data, size_t len)
     return ok;
 }
 
+// The pipeline: SLOTS frame buffers, each holding a frame's four encoded planes, passed
+// from the encoding core to a writer task on the other core through two queues.
+#define SLOTS 2
+#define SLOT_BYTES (5500u * 1024u)  // a quality-90 frame was 4.8 MB on 2026-12-19
+#define SLOT_ALIGN 128u             // each plane's JPEG starts on a cache line
+#define RUN_FRAMES 30
+
+typedef struct {
+    uint8_t *buf;
+    size_t cap;
+    int frame;
+    size_t off[4];
+    uint32_t len[4];
+} slot_t;
+
+static slot_t s_slots[SLOTS];
+static QueueHandle_t s_free_q, s_full_q;
+static SemaphoreHandle_t s_writer_done;
+static int64_t s_write_us, s_worst_write_us;
+static uint64_t s_bytes_written;
+static int s_frames_written;
+static const char *s_write_failure;
+
+static void writer_task(void *arg)
+{
+    (void)arg;
+    char path[40];
+    for (;;) {
+        int i;
+        xQueueReceive(s_full_q, &i, portMAX_DELAY);
+        if (i < 0) {
+            break;
+        }
+        slot_t *sl = &s_slots[i];
+        int64_t t0 = esp_timer_get_time();
+        for (int p = 0; p < 4 && !s_write_failure; p++) {
+            snprintf(path, sizeof(path), MOUNT_POINT "/f%02d_%s.jpg", sl->frame, PLANE_NAMES[p]);
+            if (!write_file(path, sl->buf + sl->off[p], sl->len[p])) {
+                s_write_failure = "write";
+            }
+            s_bytes_written += sl->len[p];
+        }
+        int64_t w_us = esp_timer_get_time() - t0;
+        printf("  frame %02d written in %.1f ms\n", sl->frame, w_us / 1000.0);
+        s_write_us += w_us;
+        s_worst_write_us = w_us > s_worst_write_us ? w_us : s_worst_write_us;
+        s_frames_written++;
+        xQueueSend(s_free_q, &i, portMAX_DELAY);
+    }
+    xSemaphoreGive(s_writer_done);
+    vTaskDelete(NULL);
+}
+
 void app_main(void)
 {
     sd_pwr_ctrl_ldo_config_t ldo_config = {.ldo_chan_id = SD_IO_LDO_CHAN};
@@ -308,67 +371,98 @@ void app_main(void)
                (double)RAW10_FRAME_BYTES / total, split_us / 1000.0, enc_us / 1000.0);
     }
     record("RESULT test=\"split check\" sampled_pixels_wrong=%u", split_bad);
+    // Four sweep frames were split; per frame:
+    record("RESULT test=\"split breakdown, per frame\" copy_in_ms=%.1f deinterleave_ms=%.1f "
+           "copy_out_ms=%.1f",
+           s_split_in_us / 4000.0, s_split_deint_us / 4000.0, s_split_out_us / 4000.0);
 
-    // Ten frames at RUN_QUALITY, split + encode + write each plane to SD, timed end to end.
+    // RUN_FRAMES frames at RUN_QUALITY, pipelined: this core splits and encodes a frame into a
+    // free slot while a writer task on the other core writes the previous one's four planes to
+    // SD. Two slots is what PSRAM holds beside the mosaic and the two plane buffers. The
+    // serial version spent 422 ms splitting, 81 encoding and ~300 writing a clean frame, and
+    // one card stall (2.7 s, then 1.8 s) took ten frames to 0.91 fps.
     sdmmc_card_t *card = mount_sdr50(pwr);
     if (card) {
+        heap_caps_free(out);
+        jpeg_encode_memory_alloc_cfg_t slot_cfg = {.buffer_direction = JPEG_ENC_ALLOC_OUTPUT_BUFFER};
+        for (int i = 0; i < SLOTS; i++) {
+            size_t cap = 0;
+            s_slots[i].buf = jpeg_alloc_encoder_mem(SLOT_BYTES, &slot_cfg, &cap);
+            s_slots[i].cap = cap;
+            if (!s_slots[i].buf) {
+                record("RESULT test=\"pipeline\" failed=\"no PSRAM for slot %d\"", i);
+                card = NULL;
+            }
+        }
+    }
+    if (card) {
         cfg.image_quality = RUN_QUALITY;
-        int64_t total_us = 0, worst_us = 0, best_us = INT64_MAX;
-        int64_t split_us = 0, enc_us = 0, write_us = 0;
-        uint64_t bytes = 0;
-        int frames = 0;
+        s_free_q = xQueueCreate(SLOTS, sizeof(int));
+        s_full_q = xQueueCreate(SLOTS, sizeof(int));
+        s_writer_done = xSemaphoreCreateBinary();
+        for (int i = 0; i < SLOTS; i++) {
+            xQueueSend(s_free_q, &i, 0);
+        }
+        xTaskCreatePinnedToCore(writer_task, "sd_writer", 6144, NULL, 5, NULL, 1);
+
+        int64_t run0 = esp_timer_get_time();
+        int64_t wait_us = 0, compute_us = 0, worst_compute_us = 0;
         const char *failure = NULL;
-        char path[40];
-        for (int f = 0; f < FRAMES && !failure; f++) {
-            int64_t f0 = esp_timer_get_time();
+        int frames = 0;
+        for (int f = 0; f < RUN_FRAMES && !failure; f++) {
+            int i;
+            int64_t w0 = esp_timer_get_time();
+            xQueueReceive(s_free_q, &i, portMAX_DELAY);
+            int64_t c0 = esp_timer_get_time();
+            wait_us += c0 - w0;
+            slot_t *sl = &s_slots[i];
+            sl->frame = f;
+            size_t off = 0;
             for (unsigned parity = 0; parity < 2 && !failure; parity++) {
-                int64_t t0 = esp_timer_get_time();
                 split_pair(mosaic, planes[0], planes[1], parity);
-                split_us += esp_timer_get_time() - t0;
                 for (unsigned c = 0; c < 2; c++) {
                     int p = 2 * parity + c;
-                    int64_t t1 = esp_timer_get_time();
                     uint32_t size = 0;
-                    if (jpeg_encoder_process(enc, &cfg, planes[c], PLANE_BYTES, out, out_cap,
-                                             &size) != ESP_OK) {
-                        failure = "encode";
+                    if (off >= sl->cap ||
+                        jpeg_encoder_process(enc, &cfg, planes[c], PLANE_BYTES, sl->buf + off,
+                                             sl->cap - off, &size) != ESP_OK) {
+                        failure = "encode (or the slot is full)";
                         break;
                     }
-                    int64_t t2 = esp_timer_get_time();
-                    snprintf(path, sizeof(path), MOUNT_POINT "/f%02d_%s.jpg", f, PLANE_NAMES[p]);
-                    if (!write_file(path, out, size)) {
-                        failure = "write";
-                        break;
-                    }
-                    int64_t t3 = esp_timer_get_time();
-                    enc_us += t2 - t1;
-                    write_us += t3 - t2;
-                    bytes += size;
+                    sl->off[p] = off;
+                    sl->len[p] = size;
+                    off = (off + size + SLOT_ALIGN - 1) / SLOT_ALIGN * SLOT_ALIGN;
                 }
             }
+            int64_t c_us = esp_timer_get_time() - c0;
+            compute_us += c_us;
+            worst_compute_us = c_us > worst_compute_us ? c_us : worst_compute_us;
             if (failure) {
                 break;
             }
-            int64_t frame_us = esp_timer_get_time() - f0;
-            printf("  frame %02d: %.1f ms\n", f, frame_us / 1000.0);
-            total_us += frame_us;
-            worst_us = frame_us > worst_us ? frame_us : worst_us;
-            best_us = frame_us < best_us ? frame_us : best_us;
+            xQueueSend(s_full_q, &i, portMAX_DELAY);
             frames++;
         }
-        if (failure) {
-            record("RESULT test=\"run\" frames=%d failed=%s", frames, failure);
+        int stop = -1;
+        xQueueSend(s_full_q, &stop, portMAX_DELAY);
+        xSemaphoreTake(s_writer_done, portMAX_DELAY);
+        int64_t run_us = esp_timer_get_time() - run0;
+
+        if (failure || s_write_failure) {
+            record("RESULT test=\"pipeline\" frames=%d failed=%s", frames,
+                   failure ? failure : s_write_failure);
         }
         if (frames > 0) {
-            record("RESULT test=\"run, quality %d, split+encode+write to SD\" frames=%d "
-                   "mean_frame_ms=%.1f fastest_frame_ms=%.1f slowest_frame_ms=%.1f fps=%.2f "
-                   "bytes_per_frame=%llu split_ms=%.1f encode_ms=%.1f write_ms=%.1f (per frame)",
-                   RUN_QUALITY, frames, total_us / 1000.0 / frames, best_us / 1000.0,
-                   worst_us / 1000.0, 1e6 * frames / total_us,
-                   (unsigned long long)(bytes / frames), split_us / 1000.0 / frames,
-                   enc_us / 1000.0 / frames, write_us / 1000.0 / frames);
+            record("RESULT test=\"pipelined run, quality %d\" frames=%d fps=%.2f "
+                   "compute_ms_mean=%.1f compute_ms_max=%.1f wait_for_slot_ms_total=%.0f "
+                   "write_ms_mean=%.1f write_ms_max=%.1f bytes_per_frame=%llu",
+                   RUN_QUALITY, frames, 1e6 * frames / run_us, compute_us / 1000.0 / frames,
+                   worst_compute_us / 1000.0, wait_us / 1000.0,
+                   s_write_us / 1000.0 / s_frames_written, s_worst_write_us / 1000.0,
+                   (unsigned long long)(s_bytes_written / (s_frames_written ? s_frames_written : 1)));
         }
         // Frame 0's four planes stay on the card (f00_R.jpg ... f00_B.jpg) to be looked at.
+        char path[40];
         for (int f = 1; f < frames; f++) {
             for (int p = 0; p < 4; p++) {
                 snprintf(path, sizeof(path), MOUNT_POINT "/f%02d_%s.jpg", f, PLANE_NAMES[p]);

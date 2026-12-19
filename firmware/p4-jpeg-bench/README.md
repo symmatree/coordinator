@@ -12,9 +12,10 @@ what the stills are for.
    or makes a synthetic one if the partition is empty (its sizes mean nothing).
 2. **Quality sweep, one frame** (95, 90, 85, 75): each plane split out on the CPU and encoded
    as GRAY; per-plane bytes, split time and encode time.
-3. **Ten frames at quality 90**, each plane split, encoded and written to the SD card through
-   FAT at UHS-I SDR50, timed end to end: mean, fastest and slowest frame, frames per second,
-   and how the time divides between split, encode and write.
+3. **Thirty frames at quality 90, pipelined**: one core splits and encodes a frame into one of
+   two slots while a writer task on the other core writes the previous one to the SD card through
+   FAT at UHS-I SDR50 with a 16-beat SD burst: frames per second end to end, compute and
+   write times per frame, and how long the encoder waited for a free slot.
 
 Frame 0's four planes are left on the card as `f00_R.jpg` ... `f00_B.jpg`; the rest are
 deleted. The card is power-cycled at boot as in `../p4-sd-bench` (VO4 to 3.3 V, then 1 s off
@@ -57,3 +58,7 @@ The hardware encoder took 84 ms for all four planes at every quality. Ten frames
 split 613 ms, encode 84 ms, write 365 ms. The split, one plane per pass with byte-wise
 stride-2 reads from PSRAM, is the bottleneck; it is now one pass per row pair through an
 internal-SRAM line buffer.
+
+The row-pair split (dff07b9) took 422 ms a frame, with no sampled pixel wrong. Ten serial
+frames averaged 1096 ms (0.91 fps): clean frames 760-850 ms, but one card stall (2674 ms,
+then 1791 ms) landed in the run. The run is now pipelined.
