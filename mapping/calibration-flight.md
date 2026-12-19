@@ -190,9 +190,14 @@ rotation's holds, and the body-rate filter on the stills.
   (`runs/flight-2026-12-13-map-attempt-2-legs-rig-27d4bd9`), the camera centres moved 7-13 cm from
   the model: the front pair 4-7 cm lower and the rear pair 5-6 cm higher than their priors, and every pod 4-11 cm
   behind its prior along track, on every leg. The pods are fixed about 20 cm apart, so this is not their
-  geometry. The 2026-12-13-map-attempt-2 legs-rig run with `--rolling-shutter`
-  (`runs/flight-2026-12-13-map-attempt-2-legs-rig-rs-94da275`) tests whether rolling shutter is what
-  they absorbed.
+  geometry. With `--rolling-shutter` and the same freedom
+  (`runs/flight-2026-12-13-map-attempt-2-legs-rig-rs-94da275`), reprojection error fell from 1.53 to
+  1.43 px and the mounts' rotations moved 0.05-0.09 deg instead of 0.53-0.61, but the centres still
+  moved 6-10 cm, mostly together, and every pod sits 6-10 cm behind its prior along track on every leg
+  (per leg, 6-11 cm). The translation term of rolling shutter, as ODM corrects it, is not what holds
+  them there. On these legs, flown nose-first, a forward offset of the camera group from the FC's
+  position reference and a time offset of about 20-35 ms give the same displacement; part 3 is the
+  test that separates them.
 - **Next test.** The flight's rotation and box at 3 m; a tape measure between the cameras.
 
 ### 3. The cameras relative to the FC
@@ -201,7 +206,9 @@ rotation's holds, and the body-rate filter on the stills.
   the horizontal lever arms but holds a rotation of all mounts about the vertical only to 0.74 deg; a
   lateral leg of 10 m brings it to 0.05 deg (`test_mapping.py`, two seeds; table in coordinator#922). A
   solve whose positions lie on one line is free to tilt about it: 2026-12-13-autocal's two hovers 5 m
-  apart left its solve tilted 24 deg. On map attempt 2's free run the mounts against the FC's 25 Hz
+  apart left its solve tilted 24 deg. On map attempt 2's survey legs, with the mounts free in the rig,
+  the camera group sits 6-10 cm behind its GPS priors along track on every leg, with and without
+  rolling-shutter correction (part 2). On map attempt 2's free run the mounts against the FC's 25 Hz
   attitude scatter a median 0.37-0.39 deg per still, best lag 0.00 s at a 0.02 s step.
 - **Not built.** No fit has a time offset as a parameter: `rig-extrinsics.ipynb` scans a lag for
   orientation only, and `rig_calibration.py` has none.
