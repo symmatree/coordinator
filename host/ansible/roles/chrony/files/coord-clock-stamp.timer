@@ -1,0 +1,15 @@
+[Unit]
+Description=Save the synchronised time every 5 minutes (coordinator#889)
+Documentation=https://github.com/symmatree/coordinator/issues/889
+
+# The service runs once just after chrony synchronises; this re-runs it every 5 minutes, so
+# the next boot starts at most about 5 minutes behind this boot's power-off rather than at
+# this boot's start. A boot left powered for 41 hours made the next one start 41 hours early,
+# and the pps journal's vacuum deleted the flight that followed (2026-12-19).
+# docs/time-base.md, "The clock at boot".
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

@@ -305,12 +305,18 @@ systemd `src/core/clock-warp.c`), and it does so before fstab is mounted. On the
 `/var` is its own btrfs subvolume, mounted about 2 s later, so timesyncd's file is never seen
 there. `/usr` is mounted by then (PID 1 runs from it), and `stat()` follows a symlink, so
 roles/chrony links `/usr/lib/clock-epoch` to `/etc/coord/clock-stamp` on the root subvolume,
-which the initramfs mounts. `coord-clock-stamp.service` touches that file once per boot, after
-`chrony-wait.service`, if chrony reports the clock synchronised. A boot therefore starts at
-the time its predecessor synchronised -- later than anything written in the boots before that
-one -- and chrony steps it forward from there. A boot that never synchronised saves nothing,
-and the next starts from the last boot that did. The check is the journal's first clock line:
+which the initramfs mounts. `coord-clock-stamp.service` touches that file after
+`chrony-wait.service`, and `coord-clock-stamp.timer` runs it again every 5 minutes, each time
+only if chrony reports the clock synchronised. A boot therefore starts at most about 5 minutes
+behind its predecessor's power-off -- later than nearly everything the boots before it wrote
+-- and chrony steps it forward from there. A boot that never synchronised saves nothing, and
+the next starts from the last time one did. The check is the journal's first clock line:
 "System time advanced to timestamp on /usr/lib/clock-epoch".
+
+Saving once per boot was not enough. A boot then starts at its predecessor's start, so a
+predecessor left powered for 41 hours (2026-12-17 to 19, on wall power) put the next boot 41
+hours back, behind all eleven of the pps archives it had written; that boot was the flight,
+and the vacuum below deleted its pps records first (coordinator#889).
 
 Without it, every boot started on the same built-in epoch -- "System time advanced to
 built-in epoch: Mon 2026-04-13 15:38:05" on every campod boot -- and journald broke on it.
