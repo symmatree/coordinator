@@ -11,15 +11,26 @@ what the stills are for.
 1. Loads an 8-bit RGGB 4608x2592 mosaic from the `mosaic` flash partition (`make_mosaic.py`),
    or makes a synthetic one if the partition is empty (its sizes mean nothing).
 2. **Quality sweep, one frame** (95, 90, 85, 75): each plane split out on the CPU and encoded
-   as GRAY; per-plane bytes, split time and encode time.
-3. **Thirty frames at quality 90, pipelined**: one core splits and encodes a frame into one of
-   two slots while a writer task on the other core writes the previous one to the SD card through
-   FAT at UHS-I SDR50 with a 16-beat SD burst: frames per second end to end, compute and
-   write times per frame, and how long the encoder waited for a free slot.
+   as GRAY; per-plane bytes, split time (and where it goes) and encode time.
+3. **Capture against a simulated camera, at quality 90**: frames arrive at a fixed period
+   into the one mosaic buffer. One core splits each frame a plane at a time into one plane
+   buffer and encodes it into a ring of encoded bytes, which takes the PSRAM left over; a
+   task on the other core writes the ring to the SD card at UHS-I SDR50 through FAT. A frame
+   is *dropped* if it cannot start before the next one lands, and *overrun* if its last plane
+   is not split by then (the next frame would overwrite it). Each phase sets the period, the
+   frame count and the writer mode:
+   - four files a frame, one JPEG each, each closed with an fsync;
+   - one file a frame;
+   - one stream for the run, allocated on the card first by writing its last byte.
 
-Frame 0's four planes are left on the card as `f00_R.jpg` ... `f00_B.jpg`; the rest are
-deleted. The card is power-cycled at boot as in `../p4-sd-bench` (VO4 to 3.3 V, then 1 s off
-with the lines driven low).
+   In the last two, each plane is a 128-byte header (`P4PL`, then frame, plane and JPEG
+   length as little-endian uint32, zero-filled), its JPEG, and padding to the next 512-byte
+   boundary, so the file can be walked without an index. The phases in `PHASES` are what the
+   last run used.
+
+Files go in `p4run/` on the card; frame `a000`'s are kept, the rest deleted at the end. The
+card is power-cycled at boot as in `../p4-sd-bench` (VO4 to 3.3 V, then 1 s off with the lines
+driven low).
 
 ## The test mosaic
 
@@ -74,3 +85,29 @@ wait more than one period (p4-local): at 1 fps, two slots lose one frame of the 
 three lose none; at one every 0.8 s, three slots lose one and four none. The mosaic, two plane
 buffers and three 5 MB slots come to about 33 MB, over the 32 MB of PSRAM; a third slot needs
 one plane buffer instead of two.
+
+### Camera-paced capture (p4-local, local builds of this directory's Dockerfile)
+
+One plane buffer instead of two, so a third frame fits: the split reads each mosaic row
+twice, 658 ms a frame at the default -Og (copy in 234, de-interleave 304, copy out 117) and
+510 ms at -O2 (de-interleave 153), which `sdkconfig.defaults` now sets. The ring is 14.9 MB.
+
+Four files a frame was the slow part. With the camera every 2.5 s, so that nothing else
+runs while a frame is written, it took 762 ms a frame to write; with the camera every 1 s,
+881 ms, and over 300 frames the mean climbed from 831 to 970 ms as the directory grew. One
+stream, preallocated, with 512-byte-aligned plane records: 339 ms and 319 ms in the same two
+phases. Unpadded, the stream and one file a frame were slower than four files (1.2-1.3 s a
+frame): a write that starts part-way into a sector costs FatFs a sector read and rewrite,
+and hands the SD host the rest from an address that is not cache-line aligned.
+
+The stream, long runs (c630aab):
+
+| Camera every | Frames | Dropped | Overrun | Write a frame, median / p90 / max | Over 1 s | Ring peak |
+|---|---|---|---|---|---|---|
+| 1000 ms | 300 | 0 | 0 | 253 / 482 / 3098 ms | 23 | 13.8 MB, 4 frames |
+| 750 ms | 200 | 0 | 6 | 250 / 286 / 2528 ms | 10 | 13.7 MB, 4 frames |
+
+The six overruns at 750 ms are frames 3-8, behind a 2.5 s stall on the first frame written
+just after the 1.2 GB preallocation. Compute (split and encode) was 647 ms a frame. The ring
+peaked at 13.8 MB of 14.9 with frames of 4.8 MB; sensor planes will compress worse than the
+still's, and so take more of it.
