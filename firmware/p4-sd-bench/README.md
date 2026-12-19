@@ -7,29 +7,46 @@ about 15 MB/s sustained.
 
 ## What it does
 
-At UHS-I SDR50 (100 MHz, 1.8 V) it writes ten frames from one buffer in PSRAM, four ways:
+At UHS-I SDR50 (100 MHz, 1.8 V) it moves ten frames between one buffer in PSRAM and the
+card's last GiB, bypassing FAT, with one command per frame unless stated:
 
-1. **Through FAT:** one file per frame in 1 MiB `write()` calls, with `fsync` and `close`
-   counted. FatFs splits every direct write at a cluster boundary (`f_write` in
-   `components/fatfs/src/ff.c`), so this is one card write command per cluster.
-2. **Raw, one command per cluster:** the same command size, with FAT taken out.
-3. **Raw, one command per MiB.**
-4. **Raw, one command per frame:** a single multi-block write of 14.9 MB.
+1. **Raw read.** Reads have no programming time, so this is the host path's ceiling.
+2. **Raw write, each frame on an allocation-unit boundary** (the AU size the card reports in
+   its SD Status register).
+3. **Erase of that region**, timed.
+4. **The same writes into the erased region.**
+5. **The same writes, one command per MiB**, after that pass.
 
-The raw writes go to the card's last GiB, which FAT32 fills last, so the filesystem is left
-intact on a card that is not nearly full; anything stored there is overwritten. Each test
-prints one line:
+The card's last GiB is filled last by FAT32, so the filesystem is left intact on a card that
+is not nearly full; anything stored there is overwritten. Each test prints one line:
 
 ```
-RESULT test="raw, one command per MiB" frames=10 sustained_MBps=... slowest_frame_MBps=... fastest_frame_MBps=... slowest_call_ms=...
+RESULT test="raw read, one command per frame" frames=10 sustained_MBps=... slowest_frame_MBps=... fastest_frame_MBps=... slowest_call_ms=...
 ```
 
-and the card line gives the clock in use and the FAT cluster size.
+and the card lines give the clock in use, the FAT cluster size and the card's AU size.
 
-On 2026-12-19 a PNY Elite-X 64 GB (U3, V30, A1) wrote through FAT at 5.95-8.42 MB/s at every
-bus mode from 20 to 100 MHz, the fastest file never above 9.4 MB/s; V30 rates the card for
-30 MB/s of sustained sequential writing. DDR50 was dropped: after an SDR50 run the card came
-back without UHS-I, so the mode ran at 50 MHz and 3.3 V.
+Before power returns, the card is held off for 1 s with its bus lines driven low. A chip
+reset leaves it powered, and with the lines only released, their pull-ups kept a card that
+had switched to 1.8 V in that state through a 1 s off, so it failed identification.
+
+### Measured, 2026-12-19, PNY Elite-X 64 GB (U3, V30, A1), FAT32 with 32 KiB clusters
+
+V30 rates the card for 30 MB/s of sustained sequential writing.
+
+- **Through FAT, 1 MiB `write()` calls, every bus mode:** 5.95-8.42 MB/s sustained, the
+  fastest file never above 9.4 MB/s from 40 to 100 MHz. DDR50 was dropped: it came back
+  without UHS-I after the SDR50 mode (the power cycle above), so it ran at 50 MHz and 3.3 V.
+- **At SDR50, sustained (fastest frame):**
+
+  | Write | MB/s |
+  |---|---|
+  | FAT, 1 MiB `write()` calls | 7.36 (9.22) |
+  | Raw, one command per 32 KiB cluster | 6.70 (9.73) |
+  | Raw, one command per MiB | 8.46 (11.20) |
+  | Raw, one command per frame | 8.61 (11.25) |
+
+  FAT is not the limit; a single 14.9 MB command peaks at 11.25 MB/s.
 
 Board specifics, from the Rev F schematic: GPIO45 switches the card's power (a P-channel FET,
 low = on), and the SD lines' pull-ups run from the on-chip LDO channel 4, which is what lets
