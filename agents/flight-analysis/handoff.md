@@ -21,8 +21,8 @@ observes, surfaces and confirms with analysis; it does not take those problems o
 
 ## The charge on this file
 
-Update it at the END of a session, not during. A working period is not a place for small
-edits to a handoff.
+Keep one running PR for it through a session and update that PR as work lands (Seth,
+2026-12-19), so the handoff never waits on the session's end to be written.
 
 Two subtractions keep it honest. When something here becomes a durable fact about the system
 it graduates to a real doc -- `docs/flight-data-interpretation.md` is where most of this
