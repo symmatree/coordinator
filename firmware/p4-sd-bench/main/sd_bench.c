@@ -12,7 +12,6 @@
 #include <string.h>
 #include <sys/unistd.h>
 
-#include "diskio_sdmmc.h"
 #include "driver/gpio.h"
 #include "driver/sdmmc_host.h"
 #include "esp_cache.h"
@@ -21,6 +20,8 @@
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "ff.h"
+// After ff.h: it uses FatFs's BYTE without including ff.h itself.
+#include "diskio_sdmmc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
