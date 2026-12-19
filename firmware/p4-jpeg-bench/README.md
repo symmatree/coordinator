@@ -126,9 +126,12 @@ The stream, long runs (c630aab):
 |---|---|---|---|---|---|---|
 | 1000 ms | 300 | 0 | 0 | 253 / 482 / 3098 ms | 23 | 13.8 MB, 4 frames |
 | 750 ms | 200 | 0 | 6 | 250 / 286 / 2528 ms | 10 | 13.7 MB, 4 frames |
+| 1000 ms, again (6c84a83) | 300 | 0 | 2 | 252 / 364 / 3017 ms | 18 | 13.8 MB, 4 frames |
+| 750 ms, again (6c84a83) | 200 | 0 | 85 | 258 / 471 / 3026 ms | 17 | 13.8 MB, 4 frames |
 
 The six overruns at 750 ms are frames 3-8. The first frame of that phase, the first written
 after its 1.2 GB preallocation, took 2528 ms to write and frame 2 1417 ms. The phase's encoder waited 387 ms
-in all for ring space, at most 222 ms at a time. Compute (split and encode) was 647 ms a frame. The ring
+in all for ring space, at most 222 ms at a time. Compute (split and encode) was 647 ms a frame. The repeat, on the same card, overran two frames at 1 s (frames 61-62) and 85 of 200 at 750 ms:
+1 fps holds with a little to spare on this card, 750 ms does not. The ring
 peaked at 13.8 MB of 14.9 with frames of 4.8 MB; sensor planes will compress worse than the
 still's, and so take more of it.
