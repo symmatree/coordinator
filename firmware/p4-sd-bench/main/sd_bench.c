@@ -50,7 +50,7 @@ static const char *TAG = "sd_bench";
 // Every RESULT and card line, kept so the summary can be printed again after the run.
 // A reset re-enumerates the USB Serial/JTAG port and the host's terminal drops, so
 // anything printed before it reconnects is lost.
-#define MAX_LINES 16
+#define MAX_LINES 24
 static char s_lines[MAX_LINES][320];
 static int s_nlines;
 
@@ -294,6 +294,20 @@ void app_main(void)
                  "raw write, one command per frame, AU-aligned, region erased first");
         test_raw(card, frame, au_base, au_stride, MIB / SECTOR, false,
                  "raw write, one command per MiB, AU-aligned, after the erased pass");
+
+        // V30 promises its 30 MB/s under Speed Class Control: CMD20 SPEED_CLASS_CONTROL,
+        // argument bits 31:28 = 0 ("start recording"), R1b, then sequential writes through
+        // AUs. IDF has no call for it, so it goes through the host's transaction hook.
+        sdmmc_command_t cmd20 = {
+            .opcode = 20,
+            .arg = 0,
+            .flags = SCF_CMD_AC | SCF_RSP_R1B,
+        };
+        err = card->host.do_transaction(card->host.slot, &cmd20);
+        record("RESULT test=\"CMD20 start recording\" err=%s r1=0x%08lx",
+               esp_err_to_name(err), (unsigned long)cmd20.response[0]);
+        test_raw(card, frame, au_base, au_stride, FRAME_SECTORS, false,
+                 "raw write, one command per frame, AU-aligned, after CMD20");
 
         esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
     }

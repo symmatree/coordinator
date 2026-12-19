@@ -50,6 +50,19 @@ V30 rates the card for 30 MB/s of sustained sequential writing.
   | Raw, one command per frame | 8.61 (11.25) |
 
   FAT is not the limit; a single 14.9 MB command peaks at 11.25 MB/s.
+- **Raw, one command per frame, at SDR50 (4d9a85d, warm boot):**
+
+  | Test | Sustained MB/s | Fastest frame | Slowest frame |
+  |---|---|---|---|
+  | Read | 32.83 | 32.90 | 32.81 |
+  | Write, each frame on a 4 MiB AU boundary | 9.55 | 11.22 | 6.17 |
+  | The same after erasing the region | 9.61 | 11.20 | 6.14 |
+  | The same, one command per MiB | 8.33 | 11.13 | 5.31 |
+
+  The host path carries 32.8 MB/s; the limit is this card's writing, about 11.2 MB/s with
+  stalls of up to 2.4 s a frame on top. The card reports a 4 MiB AU. The erase took 54 ms for
+  168 MB, so it marks blocks rather than erasing them. V30's 30 MB/s is promised under Speed
+  Class Control (CMD20), which this does not send.
 
 Board specifics, from the Rev F schematic: GPIO45 switches the card's power (a P-channel FET,
 low = on), and the SD lines' pull-ups run from the on-chip LDO channel 4, which is what lets
