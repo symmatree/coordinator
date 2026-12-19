@@ -277,6 +277,7 @@ argued from that; the gravity vector showed they were swapped.
 is a link into the coordinator checkout, which starts on `main`. On 2026-12-14 the previous
 session's handoff (coordinator#826) was unmerged, and I started from the 2026-11-29 copy.
 
-**Cross-session messages are unreliable.** Four messages to another session's socket expired
-undelivered with no prompt shown to him, and he was attached at the time. A finding that needs
-to survive belongs in the repo, not in a message.
+**Message the live session of a role.** Each role is a series of sessions under one name, so
+`ListAgents` shows several rows per role, most of them offline. Send to the one that is not
+offline, by its `[ref]`. Four messages once expired undelivered, most likely sent to an old
+session of the series.
