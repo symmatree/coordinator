@@ -160,6 +160,12 @@ weakest from about 6 to 18 m above home and near the ceiling above about 20 m. S
 height dependence from the house's structure, possibly a conductor at that angle. One flight,
 mostly small bins; an observation.
 
+**2026-12-19-calibration** (stepped rotation, then a box flown by hand; nw and se collected, sw
+not yet, ne did not fly): the runner ran it, but neither pod bundle has `pps.log`, so the pods do
+not map to FC time and `image-sharpness-vs-motion` / `vibration-spectrogram` did not run (sent to
+flight-platform). The longest flight yet: 886 s armed, 6153 mAh, lowest loaded 18.63 V. RTK went
+from fixed to float about 757 s into the log and stayed float to landing.
+
 **The mapping role** (`agents/mapping/`) covers photogrammetry and the world observations; this
 role covers the flight, the capture mechanics and the vehicle.
 
