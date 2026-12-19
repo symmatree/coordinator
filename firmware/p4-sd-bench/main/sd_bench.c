@@ -182,18 +182,27 @@ void app_main(void)
 {
     // Power-cycle the card at every boot. A chip reset leaves it powered (R11 holds the
     // switch on), and a card left in 1.8 V UHS-I signalling by the last run fails
-    // identification at 3.3 V (send_scr: ESP_ERR_INVALID_CRC). The bus lines are released
-    // first so they do not hold the card up through its pins.
+    // identification (send_scr: ESP_ERR_INVALID_CRC). Switching GPIO45 off with the bus
+    // lines released did not clear it (2026-12-19, 1 s off): the lines' pull-ups, from LDO
+    // VO4, can keep the card alive through its pins. So the lines are driven low while the
+    // card is off, then released before it comes back.
     static const gpio_num_t sd_pins[] = {GPIO_NUM_43, GPIO_NUM_44, GPIO_NUM_39,
                                          GPIO_NUM_40, GPIO_NUM_41, GPIO_NUM_42};
-    for (size_t i = 0; i < sizeof(sd_pins) / sizeof(sd_pins[0]); i++) {
-        gpio_reset_pin(sd_pins[i]);
-        gpio_pullup_dis(sd_pins[i]);
-    }
+    const size_t n_sd_pins = sizeof(sd_pins) / sizeof(sd_pins[0]);
     gpio_reset_pin(PIN_CARD_PWR);
     gpio_set_direction(PIN_CARD_PWR, GPIO_MODE_OUTPUT);
     gpio_set_level(PIN_CARD_PWR, 1);
+    for (size_t i = 0; i < n_sd_pins; i++) {
+        gpio_reset_pin(sd_pins[i]);
+        gpio_pullup_dis(sd_pins[i]);
+        gpio_set_direction(sd_pins[i], GPIO_MODE_OUTPUT);
+        gpio_set_level(sd_pins[i], 0);
+    }
     vTaskDelay(pdMS_TO_TICKS(1000));
+    for (size_t i = 0; i < n_sd_pins; i++) {
+        gpio_reset_pin(sd_pins[i]);
+        gpio_pullup_dis(sd_pins[i]);
+    }
     gpio_set_level(PIN_CARD_PWR, 0);
     vTaskDelay(pdMS_TO_TICKS(100));
 
