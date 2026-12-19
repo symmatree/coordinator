@@ -330,6 +330,26 @@ def test_still_xmp_lands_where_odm_reads_it() -> None:
         raise AssertionError("a second XMP segment was written")
 
 
+def test_calibration_sim_pattern_pins_rig_and_lens() -> None:
+    """`calibration_sim` on a thinned site (fewer points, two stills a hold): the stepped rotation
+    with the box brings back every pod's lens r(theta) within 0.5 px out to 65 deg, the pods' mounts
+    relative to each other within 0.02 deg, the common part against the FC's reported frame within
+    0.3 deg and the horizontal lever arms within 15 mm, from a start 2 deg, 2 cm and 3% in focal
+    length out."""
+    from mapping import calibration_sim as cs
+    from mapping import rig_calibration as rc
+
+    site = cs.Site(walkway_density=8.0, driveway_density=8.0, ground_density=0.3, radius_m=30.0)
+    q, truth = cs.simulate(cs.Pattern(stills_per_hold=2), cs.Noise(), site, seed=1)
+    r = cs.score(rc.adjust(q, mode="individual"), truth)
+    for p in cs.PODS:
+        lens = dict(zip(cs.ANGLES_DEG, r["lens_r_err_px"][p]))
+        assert all(abs(lens[a]) < 0.5 for a in cs.ANGLES_DEG if a <= 65), (p, lens)
+        assert r["mount_relative_deg"][p] < 0.02, (p, r["mount_relative_deg"])
+        assert max(abs(v) for v in r["lever_err_mm"][p][:2]) < 15, (p, r["lever_err_mm"][p])
+    assert r["mount_common_vs_fc_frame_deg"] < 0.3, r["mount_common_vs_fc_frame_deg"]
+
+
 def main() -> None:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
