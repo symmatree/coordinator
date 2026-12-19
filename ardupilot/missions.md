@@ -92,7 +92,7 @@ markers captures nothing.
 | file | what |
 |---|---|
 | `map-test.waypoints`, `map-test-1.waypoints`, `map-test-2.waypoints` | survey lines over the yard at 30-40 m, 3 m/s, ending in RTL. Collect markers around each survey leg: not the positioning run before the first, the caps between them or the RTL. |
-| `stepped-rotation.waypoints` | a full turn in place in 10 deg steps for camera calibration over the walkway: hold 6 s, then 36 times turn 10 deg clockwise at 10 deg/s and hold 6 s (about 4.7 s still after each turn); 217 s in SITL. Runs wherever Auto is entered (every item uses the current position and height) and ends hovering for the pilot. Collect on before the first hold, off after the last. Made by `rotation_mission.py`. |
+| `stepped-rotation.waypoints` | a full turn in place in 10 deg steps for camera calibration over the walkway: hold 6 s, then 36 times turn 10 deg clockwise at 10 deg/s and hold 6 s (about 4.7 s still after each turn); 217 s in SITL. Runs wherever Auto is entered (every item uses the current position and height) and ends hovering for the pilot. Collect on before the first hold, and left on for what the pilot flies next (a calibration flight's box, `mapping/calibration-flight.md`); it ends with `coord collect stop` or another mission's off marker. Made by `rotation_mission.py`. |
 
 ## Checking a mission in SITL
 
