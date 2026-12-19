@@ -2,7 +2,7 @@
 
 The vehicle holds its position and height for `--hold-s`, then repeatedly turns `--step-deg`
 clockwise at `--yaw-rate` deg/s and holds again, until it has turned a full circle; at the end it
-stops and hovers for the pilot. Every item takes its position and height as "current" (lat, lon and
+stops and hovers for the pilot. It turns collection on and leaves it on. Every item takes its position and height as "current" (lat, lon and
 alt 0), so the mission runs wherever Auto is entered. How the items behave: `missions.md`. The file
 is written by `coord fc-mission`'s own writer, so it is in the format that tool reads back.
 
@@ -41,13 +41,14 @@ def mission(step_deg: float, hold_s: int, yaw_rate: float) -> str:
     # A CONDITION_YAW runs during the NAV item after it, and that item's timer includes the turn.
     # param3 1: the FC keeps a loiter's param3 only as its direction and reads a 0 back as 1, so 1
     # is what round-trips through `coord fc-mission push` (missions.md, NAV_LOITER_TIME).
-    # The whole rotation is collection: on before the first hold, off after the last.
+    # Collection goes on before the first hold and is left on: the stills of whatever the pilot flies
+    # next (a calibration flight's box) are kept too. It ends with a stop from another mission or the
+    # coordinator (`coord collect stop`), as for any mission left with collection on (missions.md).
     item(DO_SEND_SCRIPT_MESSAGE, COLLECT_SCRIPT_ID, 1)
     item(NAV_LOITER_TIME, hold_s, 0, 1)
     for _ in range(n):
         item(CONDITION_YAW, step_deg, yaw_rate, 1, 1)  # relative, clockwise
         item(NAV_LOITER_TIME, hold_s, 0, 1)
-    item(DO_SEND_SCRIPT_MESSAGE, COLLECT_SCRIPT_ID, 0)
     return fc_mission.write_waypoints(items)
 
 
