@@ -26,6 +26,7 @@ captures show.
 | [`rig-extrinsics.ipynb`](rig-extrinsics.ipynb) | a free-floating flight run (no rig constraint) -> each pod's mount relative to the FC body as the FC reports it, over a window of FC time: azimuth, depression and roll in `sim/rig.py`'s convention, their spread per still against the EKF attitude at 25 Hz and at the PPS edges, with a lag scan; each pod pair's relative rotation per capture, which involves neither the FC nor the world frame, against a second run's; lever arms in the body frame. Emits `rig.yaml` (the model rig with the measured mount angles) and `rig-extrinsics.json` into `rig-extrinsics/` beside the run. |
 | [`run_record.py`](run_record.py) | a cluster workflow -> what the services recorded of it, stored as received: the Argo Workflow object, Mimir `query_range` responses (CPU, memory, disk and network per pod, and every pod on the same nodes) and Loki log responses per pod. Run by the tiles `mapping` workflows' exit handler into the run's `run-record/<workflow>/`, or by hand while Mimir and Loki still hold the window. |
 | [`run-record.ipynb`](run-record.ipynb) | a `run_record.py` capture -> the workflow's steps; ODM's stages and the commands within them, timed by their log lines, with each one's peak memory and CPU; CPU and memory over time against request and limit; and every other pod on the nodes over the window. Reads only the capture; emits `run-record.json` and `figures/` beside it. |
+| [`calibration-flight.md`](calibration-flight.md) | the calibration flight: what it is claimed to recover (lenses, mounts, the cameras against the FC), the pattern flown, the processing and what each tool produces, the theory of what determines each quantity, and the evidence and next test for each. |
 | [`test_mapping.py`](test_mapping.py) | tests for the lens model and the lens fit (a known lens recovered within its error bars; a direction the data cannot see reported as such), run by `test.sh`. |
 
 ## Calibration and mapping (Seth, 2026-12-14)
@@ -38,7 +39,7 @@ flight's run solves the camera positions, the rig and the lenses together, with 
 not. Flight runs use the rig, under its loose priors, by default.
 
 There are still calibration flights. For a new camera module or mount configuration, a calibration
-mission (today: the stepped rotation with an L-shaped lateral leg, coordinator#922) is flown and run
+mission ([`calibration-flight.md`](calibration-flight.md), coordinator#922) is flown and run
 the same way; its solve sets that configuration's rig prior and each module's lens prior, checked
 against the module's earlier intrinsics where there are any. Mapping flights then start from those
 priors and do not need easily tracked targets to stay calibrated.
