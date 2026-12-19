@@ -39,3 +39,21 @@ quality 95, 4.8 at 90, 3.9 at 85 and 3.0 at 75.
 CI builds it (`build-firmware`, artifact `p4-jpeg-bench-firmware`): `p4-jpeg-bench-rev3.bin`
 for chip revision v3.x, `p4-jpeg-bench-rev-lt3.bin` below v3.0. Flash at 0x0 as for
 p4-sd-bench. When the run ends it prints a summary of the `RESULT` lines every 5 seconds.
+
+## Measured, 2026-12-19, PNY Elite-X 64 GB, SDR50 with a 16-beat SD burst
+
+On the board (21bb6f3), with the mosaic made from
+`2026-12-13-map-attempt-2/captures/campod-se/.../campod-se_00000199_20261213T202028_584624Z.jpg`:
+
+| Quality | Bytes a frame (four planes) | Smaller than RAW10 |
+|---|---|---|
+| 95 | 6,556,387 | 2.28x |
+| 90 | 4,807,859 | 3.11x |
+| 85 | 3,902,585 | 3.83x |
+| 75 | 2,949,876 | 5.06x |
+
+The hardware encoder took 84 ms for all four planes at every quality. Ten frames at quality
+90, split, encoded and written to SD as four files each, averaged 1062 ms a frame (0.94 fps):
+split 613 ms, encode 84 ms, write 365 ms. The split, one plane per pass with byte-wise
+stride-2 reads from PSRAM, is the bottleneck; it is now one pass per row pair through an
+internal-SRAM line buffer.

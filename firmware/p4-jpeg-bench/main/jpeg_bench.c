@@ -49,8 +49,6 @@ static const char *TAG = "jpeg_bench";
 #define RUN_QUALITY 90
 
 static const char *PLANE_NAMES[4] = {"R", "Gr", "Gb", "B"};
-static const unsigned PLANE_DY[4] = {0, 0, 1, 1};
-static const unsigned PLANE_DX[4] = {0, 1, 0, 1};
 
 // Every RESULT line, kept so the summary can be printed again after the run: a reset
 // re-enumerates the USB Serial/JTAG port and the host's terminal drops.
@@ -101,15 +99,45 @@ static bool load_mosaic(uint8_t *mosaic)
     return false;
 }
 
-static void split_plane(const uint8_t *mosaic, uint8_t *plane, int p)
+// Split one row parity of the mosaic into its two planes in one pass: parity 0 gives R (even
+// columns) and Gr (odd), parity 1 gives Gb and B. Each row is copied to an internal-SRAM line
+// buffer, de-interleaved there 8 bytes at a time, and copied out as two plane rows, so PSRAM
+// sees only sequential bursts. The first version (one plane per pass, byte-wise stride-2
+// reads straight from PSRAM) took 613 ms a frame on 2026-12-19, against 84 ms to encode.
+static uint32_t s_line[WIDTH / 4];
+static uint32_t s_even[PLANE_W / 4];
+static uint32_t s_odd[PLANE_W / 4];
+
+static void split_pair(const uint8_t *mosaic, uint8_t *even_plane, uint8_t *odd_plane,
+                       unsigned parity)
 {
     for (unsigned y = 0; y < PLANE_H; y++) {
-        const uint8_t *src = mosaic + (2u * y + PLANE_DY[p]) * WIDTH + PLANE_DX[p];
-        uint8_t *dst = plane + y * PLANE_W;
-        for (unsigned x = 0; x < PLANE_W; x++) {
-            dst[x] = src[2u * x];
+        memcpy(s_line, mosaic + (2u * y + parity) * WIDTH, WIDTH);
+        for (unsigned x = 0; x < PLANE_W / 4; x++) {
+            uint32_t w0 = s_line[2 * x], w1 = s_line[2 * x + 1];  // bytes 0-3, 4-7
+            s_even[x] = (w0 & 0xffu) | ((w0 >> 8) & 0xff00u) | ((w1 & 0xffu) << 16) |
+                        ((w1 << 8) & 0xff000000u);
+            s_odd[x] = ((w0 >> 8) & 0xffu) | ((w0 >> 16) & 0xff00u) | ((w1 << 8) & 0xff0000u) |
+                       (w1 & 0xff000000u);
         }
+        memcpy(even_plane + y * PLANE_W, s_even, PLANE_W);
+        memcpy(odd_plane + y * PLANE_W, s_odd, PLANE_W);
     }
+}
+
+// Count plane pixels that do not match the mosaic, sampling every 97th, as a check on the
+// de-interleave.
+static unsigned check_pair(const uint8_t *mosaic, const uint8_t *even_plane,
+                           const uint8_t *odd_plane, unsigned parity)
+{
+    unsigned bad = 0;
+    for (size_t i = 0; i < PLANE_BYTES; i += 97) {
+        size_t y = i / PLANE_W, x = i % PLANE_W;
+        const uint8_t *row = mosaic + (2u * y + parity) * WIDTH;
+        bad += even_plane[i] != row[2 * x];
+        bad += odd_plane[i] != row[2 * x + 1];
+    }
+    return bad;
 }
 
 // Switch the card on gently. Turning FET1 fully on at once into an uncharged card tripped
@@ -224,9 +252,10 @@ void app_main(void)
     jpeg_encode_memory_alloc_cfg_t in_cfg = {.buffer_direction = JPEG_ENC_ALLOC_INPUT_BUFFER};
     jpeg_encode_memory_alloc_cfg_t out_cfg = {.buffer_direction = JPEG_ENC_ALLOC_OUTPUT_BUFFER};
     size_t plane_cap = 0, out_cap = 0;
-    uint8_t *plane = jpeg_alloc_encoder_mem(PLANE_BYTES, &in_cfg, &plane_cap);
+    uint8_t *planes[2] = {jpeg_alloc_encoder_mem(PLANE_BYTES, &in_cfg, &plane_cap),
+                          jpeg_alloc_encoder_mem(PLANE_BYTES, &in_cfg, &plane_cap)};
     uint8_t *out = jpeg_alloc_encoder_mem(PLANE_BYTES, &out_cfg, &out_cap);
-    if (!mosaic || !plane || !out) {
+    if (!mosaic || !planes[0] || !planes[1] || !out) {
         ESP_LOGE(TAG, "no PSRAM for the mosaic, a plane and its JPEG");
         return;
     }
@@ -246,18 +275,25 @@ void app_main(void)
 
     // Quality sweep, one frame: per-plane sizes, split and encode times.
     static const int qualities[] = {95, 90, 85, 75};
+    unsigned split_bad = 0;
     for (size_t qi = 0; qi < sizeof(qualities) / sizeof(qualities[0]); qi++) {
         cfg.image_quality = qualities[qi];
         uint32_t sizes[4] = {0};
         int64_t split_us = 0, enc_us = 0;
         esp_err_t err = ESP_OK;
-        for (int p = 0; p < 4 && err == ESP_OK; p++) {
+        for (unsigned parity = 0; parity < 2 && err == ESP_OK; parity++) {
             int64_t t0 = esp_timer_get_time();
-            split_plane(mosaic, plane, p);
-            int64_t t1 = esp_timer_get_time();
-            err = jpeg_encoder_process(enc, &cfg, plane, PLANE_BYTES, out, out_cap, &sizes[p]);
-            split_us += t1 - t0;
-            enc_us += esp_timer_get_time() - t1;
+            split_pair(mosaic, planes[0], planes[1], parity);
+            split_us += esp_timer_get_time() - t0;
+            if (qi == 0) {
+                split_bad += check_pair(mosaic, planes[0], planes[1], parity);
+            }
+            for (unsigned c = 0; c < 2 && err == ESP_OK; c++) {
+                int64_t t1 = esp_timer_get_time();
+                err = jpeg_encoder_process(enc, &cfg, planes[c], PLANE_BYTES, out, out_cap,
+                                           &sizes[2 * parity + c]);
+                enc_us += esp_timer_get_time() - t1;
+            }
         }
         if (err != ESP_OK) {
             record("RESULT test=\"quality %d\" encode_failed=%s", qualities[qi],
@@ -271,6 +307,7 @@ void app_main(void)
                (unsigned long)sizes[2], (unsigned long)sizes[3], (unsigned long)total,
                (double)RAW10_FRAME_BYTES / total, split_us / 1000.0, enc_us / 1000.0);
     }
+    record("RESULT test=\"split check\" sampled_pixels_wrong=%u", split_bad);
 
     // Ten frames at RUN_QUALITY, split + encode + write each plane to SD, timed end to end.
     sdmmc_card_t *card = mount_sdr50(pwr);
@@ -284,27 +321,30 @@ void app_main(void)
         char path[40];
         for (int f = 0; f < FRAMES && !failure; f++) {
             int64_t f0 = esp_timer_get_time();
-            for (int p = 0; p < 4; p++) {
+            for (unsigned parity = 0; parity < 2 && !failure; parity++) {
                 int64_t t0 = esp_timer_get_time();
-                split_plane(mosaic, plane, p);
-                int64_t t1 = esp_timer_get_time();
-                uint32_t size = 0;
-                if (jpeg_encoder_process(enc, &cfg, plane, PLANE_BYTES, out, out_cap, &size) !=
-                    ESP_OK) {
-                    failure = "encode";
-                    break;
+                split_pair(mosaic, planes[0], planes[1], parity);
+                split_us += esp_timer_get_time() - t0;
+                for (unsigned c = 0; c < 2; c++) {
+                    int p = 2 * parity + c;
+                    int64_t t1 = esp_timer_get_time();
+                    uint32_t size = 0;
+                    if (jpeg_encoder_process(enc, &cfg, planes[c], PLANE_BYTES, out, out_cap,
+                                             &size) != ESP_OK) {
+                        failure = "encode";
+                        break;
+                    }
+                    int64_t t2 = esp_timer_get_time();
+                    snprintf(path, sizeof(path), MOUNT_POINT "/f%02d_%s.jpg", f, PLANE_NAMES[p]);
+                    if (!write_file(path, out, size)) {
+                        failure = "write";
+                        break;
+                    }
+                    int64_t t3 = esp_timer_get_time();
+                    enc_us += t2 - t1;
+                    write_us += t3 - t2;
+                    bytes += size;
                 }
-                int64_t t2 = esp_timer_get_time();
-                snprintf(path, sizeof(path), MOUNT_POINT "/f%02d_%s.jpg", f, PLANE_NAMES[p]);
-                if (!write_file(path, out, size)) {
-                    failure = "write";
-                    break;
-                }
-                int64_t t3 = esp_timer_get_time();
-                split_us += t1 - t0;
-                enc_us += t2 - t1;
-                write_us += t3 - t2;
-                bytes += size;
             }
             if (failure) {
                 break;
