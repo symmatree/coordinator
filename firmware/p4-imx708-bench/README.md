@@ -96,17 +96,19 @@ takes one frame a second, set by a longer frame length or by locking frame start
 ## Open (2026-12-19)
 
 - **Getting a real frame off the board.** The last step captures with the test pattern off,
-  at the longest exposure the frame length allows and the highest analog gain, and sends
-  the middle 256 rows over the console as base64 between `P4FRAME BEGIN` and `P4FRAME END`
-  (`get_frame.py` takes them out of a capture of the console and checks the length and
-  CRC-32). The first tries reset the board part-way: the line buffer was sized for a third
-  of each line (fixed). After that, the default console busy-waited on the port at about
-  11 KB/s and starved the idle task into the task watchdog. Through the USB Serial/JTAG driver,
-  with a 32 KB transmit ring, the 1.47 MB strip arrives intact in seconds; a whole frame
-  should take under a minute that way.
-  The first strip (23:40 local, the camera wherever it lay on the bench) was at the black
-  level, 64 +/- 2 in every channel at the default exposure; at 2602 lines and gain 960 the
-  spread widened to 54-90 (red p99 79), so exposure and gain act, and the scene was dark.
+  at the driver's default exposure (0x640 lines, 42 ms) and gains, and sends the whole frame
+  over the console as base64 between `P4FRAME BEGIN` and `P4FRAME END`. `get_frame.py` takes it
+  out of a capture of the console and checks the length and CRC-32. Through the USB Serial/JTAG
+  driver, with a 32 KB transmit ring, the 14.9 MB frame took 39 s. Along the way: the dump's
+  line buffer was a third of its size, which reset the board mid-dump (fixed); and the default
+  console busy-waits on the port at about 11 KB/s, which starved the idle task into the task
+  watchdog.
+  The first strips (2026-12-19, 23:40, dark room) were at the black level (64 +/- 2); at 2602
+  lines and gain 960 they spread to 54-90, so exposure and gain act. The first full frame
+  (2026-12-20, daylight, the camera lying by a keyboard, CRC d81c6584) shows the keycaps and
+  their legends. It is overexposed: medians R 366, Gr 843, Gb 842, B 481; 42% of green and
+  11% of blue pixels at 1023. It is also out of focus: the module's focus motor (0x0c) is not
+  driven, so the lens is at rest. Exposure and focus control are for the capture firmware.
 - **A wedged link, cleared only by a power cycle (observation).** After a string of board
   resets while the sensor streamed, a run's software reset and full setup left the sensor
   streaming, but the CSI host flagged errors and no frame completed:

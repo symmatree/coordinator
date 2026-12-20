@@ -349,13 +349,7 @@ static void capture(esp_cam_ctlr_handle_t cam, int pattern)
     if (!sensor_setup()) {
         return;
     }
-    if (pattern == TP_OFF) {
-        // The image: the longest exposure this frame length allows (frame length less the
-        // driver's IMX708_EXPOSURE_OFFSET of 48) at the highest analog gain, so a dim scene
-        // still shows above the black level.
-        write16(REG_EXPOSURE, FRAME_LENGTH - 48);
-        write16(REG_ANALOG_GAIN, 960);
-    }
+    // The image is taken at the driver's default exposure and gains (sensor_setup).
     for (int i = 0; i < 2; i++) {
         memset(s_buf[i], 0xa5, FRAME_BYTES + GUARD_BYTES);
         esp_cache_msync(s_buf[i], FRAME_BYTES + GUARD_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
@@ -422,9 +416,7 @@ static void capture(esp_cam_ctlr_handle_t cam, int pattern)
         check_solid(f);
     }
     if (pattern == TP_OFF) {
-        // The middle 256 rows: a test of the console as a way to get frames off.
-        const unsigned rows = 256, first = HEIGHT / 2 - rows / 2;
-        dump_frame(f + (size_t)first * LINE_BYTES, (size_t)rows * LINE_BYTES, first, rows);
+        dump_frame(f, FRAME_BYTES, 0, HEIGHT);
     }
 }
 
