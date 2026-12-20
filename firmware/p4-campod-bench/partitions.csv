@@ -1,0 +1,7 @@
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000
+phy_init, data, phy,     0xf000,   0x1000
+factory,  app,  factory, 0x10000,  0x200000
+# IMX708 register writes (make_regs.py), flashed on their own; flashing the app does not
+# touch them. 0x400000 on is p4-jpeg-bench's mosaic, left alone.
+regs,     data, 0x41,    0x3F0000, 0x10000

@@ -1,0 +1,730 @@
+// The campod capture path on the Olimex ESP32-P4-DevKit, end to end: the IMX708 at full
+// resolution, one frame a second, each frame split into its four Bayer planes at 8 bits,
+// encoded as grayscale JPEGs by the hardware encoder, and written to the SD card as one
+// preallocated stream. README.md says why and what each number means.
+//
+// Memory: one RAW10 frame buffer (14.9 MB), one plane buffer (3 MB), and a ring of encoded
+// planes in what PSRAM is left. One frame buffer is enough because at one frame a second the
+// sensor sends a frame's lines in about 68 ms and is then silent for the rest of the second:
+// the four planes have to be split out of the buffer before the next frame starts arriving
+// into it. A frame whose split finishes later is counted as overrun.
+
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/unistd.h>
+
+#include "driver/gpio.h"
+#include "driver/i2c_master.h"
+#include "driver/isp.h"
+#include "driver/jpeg_encode.h"
+#include "driver/sdmmc_host.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
+#include "esp_cache.h"
+#include "esp_cam_ctlr.h"
+#include "esp_cam_ctlr_csi.h"
+#include "esp_heap_caps.h"
+#include "esp_ldo_regulator.h"
+#include "esp_log.h"
+#include "esp_partition.h"
+#include "esp_rom_crc.h"
+#include "esp_rom_sys.h"
+#include "esp_timer.h"
+#include "esp_vfs_fat.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "sd_pwr_ctrl_by_on_chip_ldo.h"
+#include "sdmmc_cmd.h"
+#include "soc/isp_struct.h"
+#include "soc/sdmmc_struct.h"
+
+static const char *TAG = "campod_bench";
+
+// Board (Olimex ESP32-P4-DevKit Rev F): ../p4-imx708-bench/README.md for the camera,
+// ../p4-sd-bench/README.md for the card.
+#define CAM_SDA 7
+#define CAM_SCL 8
+#define MIPI_PHY_LDO_CHAN 3
+#define MIPI_PHY_LDO_MV 2500
+#define PIN_CARD_PWR GPIO_NUM_45
+#define SD_IO_LDO_CHAN 4
+#define MOUNT_POINT "/sd"
+
+// Sensor: the Pi driver's full-resolution mode, from the regs partition (make_regs.py in
+// ../p4-imx708-bench), and its control defaults; the frame length stretched to one second.
+#define IMX708_ADDR 0x1A
+#define REG_CHIP_ID 0x0016
+#define REG_FRAME_COUNT 0x0005
+#define REG_MODE_SELECT 0x0100
+#define REG_SW_RESET 0x0103
+#define REG_ORIENTATION 0x0101
+#define REG_EXPOSURE 0x0202
+#define REG_ANALOG_GAIN 0x0204
+#define REG_DIGITAL_GAIN 0x020e
+#define REG_FRAME_LENGTH 0x0340
+#define REG_TEST_PATTERN 0x0600
+#define WIDTH 4608u
+#define HEIGHT 2592u
+#define LINE_BYTES (WIDTH * 10u / 8u)
+#define FRAME_BYTES (LINE_BYTES * HEIGHT)  // 14,929,920
+// A line is line_length_pix 0x3d20 = 15648 pixel clocks at 595.2 MHz, 26.29 us, so a second
+// is 38,037 lines; the 2592 active lines take 68 ms of it.
+#define LINE_NS 26290u
+#define FRAME_LINES_1S 38037u
+#define READOUT_US (HEIGHT * LINE_NS / 1000u)
+#define EXPOSURE_LINES 0x640u
+#define ANALOG_GAIN 112u
+#define DIGITAL_GAIN 0x100u
+#define LANE_MBPS 900
+#define CSI_DT_RAW10 0x2b
+
+// Planes and the capture run.
+#define PLANE_W (WIDTH / 2)
+#define PLANE_H (HEIGHT / 2)
+#define PLANE_BYTES (PLANE_W * PLANE_H)  // 2,985,984
+#define RUN_QUALITY 90
+#define RUN_FRAMES 120
+#define STREAM_BYTES_PER_FRAME (8u * 1024u * 1024u)  // preallocated a frame
+
+#define MAX_LINES 24
+static char s_lines[MAX_LINES][400];
+static int s_nlines;
+
+static void record(const char *fmt, ...)
+{
+    if (s_nlines >= MAX_LINES) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(s_lines[s_nlines], sizeof(s_lines[0]), fmt, ap);
+    va_end(ap);
+    printf("%s\n", s_lines[s_nlines++]);
+}
+
+// Switch the card on gently. Turning FET1 fully on at once into an uncharged card tripped
+// the brownout detector on every warm boot (p4-local, 2026-12-19: 234 resets, one every
+// 2.52 s, at the moment the card came back on). So the gate is pulsed: first the shortest
+// pulses two GPIO writes make, then pulses lengthening to 8 us, each followed by a gap for
+// the 3.3 V rail to recover, about 60 ms in all, before it is held on.
+static void card_soft_on(void)
+{
+    for (unsigned i = 0; i < 2000; i++) {
+        gpio_set_level(PIN_CARD_PWR, 0);
+        gpio_set_level(PIN_CARD_PWR, 1);
+        esp_rom_delay_us(20);
+    }
+    for (unsigned us = 1; us <= 8; us++) {
+        for (unsigned i = 0; i < 50; i++) {
+            gpio_set_level(PIN_CARD_PWR, 0);
+            esp_rom_delay_us(us);
+            gpio_set_level(PIN_CARD_PWR, 1);
+            esp_rom_delay_us(20);
+        }
+    }
+    gpio_set_level(PIN_CARD_PWR, 0);
+}
+
+static void power_cycle_card(sd_pwr_ctrl_handle_t pwr)
+{
+    // VO4 to 3.3 V first, so GPIO45 high really turns the P-FET off; then the card off for
+    // 1 s with its lines driven low.
+    ESP_ERROR_CHECK(sd_pwr_ctrl_set_io_voltage(pwr, 3300));
+    vTaskDelay(pdMS_TO_TICKS(10));
+    static const gpio_num_t sd_pins[] = {GPIO_NUM_43, GPIO_NUM_44, GPIO_NUM_39,
+                                         GPIO_NUM_40, GPIO_NUM_41, GPIO_NUM_42};
+    const size_t n = sizeof(sd_pins) / sizeof(sd_pins[0]);
+    gpio_reset_pin(PIN_CARD_PWR);
+    gpio_set_direction(PIN_CARD_PWR, GPIO_MODE_OUTPUT);
+    gpio_set_level(PIN_CARD_PWR, 1);
+    for (size_t i = 0; i < n; i++) {
+        gpio_reset_pin(sd_pins[i]);
+        gpio_pullup_dis(sd_pins[i]);
+        gpio_set_direction(sd_pins[i], GPIO_MODE_OUTPUT);
+        gpio_set_level(sd_pins[i], 0);
+    }
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    for (size_t i = 0; i < n; i++) {
+        gpio_reset_pin(sd_pins[i]);
+        gpio_pullup_dis(sd_pins[i]);
+    }
+    card_soft_on();
+    vTaskDelay(pdMS_TO_TICKS(100));
+}
+
+// Mount at UHS-I SDR50 (100 MHz, 1.8 V), or with uhs1 false at high speed (40 MHz, 3.3 V).
+static sdmmc_card_t *mount_card(sd_pwr_ctrl_handle_t pwr, bool uhs1)
+{
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.slot = SDMMC_HOST_SLOT_0;
+    host.max_freq_khz = uhs1 ? SDMMC_FREQ_SDR50 : SDMMC_FREQ_HIGHSPEED;
+    // Keep SDMMC_HOST_FLAG_DEINIT_ARG from the default; clear only what is not used.
+    host.flags &= ~(SDMMC_HOST_FLAG_8BIT | SDMMC_HOST_FLAG_DDR);
+    host.pwr_ctrl_handle = pwr;
+
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.width = 4;
+    // The default P4 slot config names GPIO45-48 as data lines 4-7; GPIO45 is card power.
+    slot.d4 = GPIO_NUM_NC;
+    slot.d5 = GPIO_NUM_NC;
+    slot.d6 = GPIO_NUM_NC;
+    slot.d7 = GPIO_NUM_NC;
+    if (uhs1) {
+        slot.flags |= SDMMC_SLOT_FLAG_UHS1;
+    }
+
+    esp_vfs_fat_sdmmc_mount_config_t mount_config = {
+        .format_if_mount_failed = false,
+        .max_files = 2,
+        .allocation_unit_size = 0,
+    };
+    sdmmc_card_t *card = NULL;
+    esp_err_t err = esp_vfs_fat_sdmmc_mount(MOUNT_POINT, &host, &slot, &mount_config, &card);
+    if (err != ESP_OK) {
+        record("RESULT mount_failed=%s mode=%s", esp_err_to_name(err),
+               uhs1 ? "SDR50" : "high speed");
+        return NULL;
+    }
+    // A 16-beat SD DMA burst: IDF's P4 driver leaves FIFOTH at reset (single-beat), which held
+    // writes near 11 MB/s; ../p4-sd-bench/README.md has the measurements.
+    SDMMC.fifoth.tx_wmark = 256;
+    SDMMC.fifoth.dma_multiple_transaction_size = 3;
+    record("card: name=%s real_freq_khz=%d uhs1=%d fifoth=0x%08lx bmod=0x%08lx",
+           card->cid.name, card->real_freq_khz, card->is_uhs1, (unsigned long)SDMMC.fifoth.val,
+           (unsigned long)SDMMC.bmod.val);
+    return card;
+}
+
+#define RING_ALIGN 512u
+#define PLANE_HEADER 128u                      // the plane header, one cache line before it
+#define PLANE_OUT_MIN (PLANE_BYTES * 3u / 4u)  // contiguous room asked for before an encode
+#define RUN_DIR MOUNT_POINT "/p4cap"
+
+typedef struct {
+    int frame;   // -1 stops the writer
+    int plane;
+    size_t off;  // the plane's place in the ring: its header, then its JPEG
+    uint32_t len;  // the JPEG's length
+    size_t end;  // where the ring's free space starts once this plane is written
+    size_t span; // ring bytes this plane holds until then
+} rec_t;
+
+static uint8_t *s_ring;
+static size_t s_ring_cap;
+static size_t s_head;                 // producer only: where the next plane goes
+static size_t s_tail;                 // the start of the oldest plane not yet written
+static int s_in_flight;               // planes encoded and not yet written
+static size_t s_used, s_peak_used;    // ring bytes held, and the most at once
+static int s_frames_held, s_peak_frames_held;
+static portMUX_TYPE s_ring_mux = portMUX_INITIALIZER_UNLOCKED;
+static SemaphoreHandle_t s_space;     // given each time the writer frees a plane
+static QueueHandle_t s_rec_q;
+static SemaphoreHandle_t s_writer_done;
+static int s_fd = -1;  // the run's stream
+
+// Writer statistics, per phase.
+static int64_t s_write_us, s_worst_write_us;
+static uint64_t s_bytes_written;
+static int s_frames_written;
+static const char *s_write_failure;
+
+static void ring_reset(void)
+{
+    s_head = s_tail = 0;
+    s_in_flight = 0;
+    s_used = s_peak_used = 0;
+    s_frames_held = s_peak_frames_held = 0;
+}
+
+// Find room for one plane's JPEG: at least PLANE_OUT_MIN contiguous bytes. Returns the offset
+// and sets *room to the contiguous bytes there; blocks until the writer frees enough.
+static size_t ring_reserve(size_t *room, int64_t *wait_us)
+{
+    for (;;) {
+        size_t off = SIZE_MAX, avail = 0;
+        taskENTER_CRITICAL(&s_ring_mux);
+        if (s_in_flight == 0) {
+            s_head = s_tail = 0;
+            off = 0;
+            avail = s_ring_cap;
+        } else if (s_head > s_tail) {
+            // Held: [tail, head). Free: [head, cap) and [0, tail).
+            if (s_ring_cap - s_head >= PLANE_OUT_MIN) {
+                off = s_head;
+                avail = s_ring_cap - s_head;
+            } else if (s_tail >= PLANE_OUT_MIN) {
+                off = 0;
+                avail = s_tail;
+            }
+        } else if (s_tail - s_head >= PLANE_OUT_MIN) {
+            // Wrapped (or full when head == tail): free is [head, tail).
+            off = s_head;
+            avail = s_tail - s_head;
+        }
+        taskEXIT_CRITICAL(&s_ring_mux);
+        if (off != SIZE_MAX) {
+            *room = avail / RING_ALIGN * RING_ALIGN;
+            return off;
+        }
+        int64_t t0 = esp_timer_get_time();
+        xSemaphoreTake(s_space, portMAX_DELAY);
+        *wait_us += esp_timer_get_time() - t0;
+    }
+}
+
+static void ring_push(rec_t *r, bool first_plane)
+{
+    size_t aligned = (PLANE_HEADER + r->len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
+    r->end = r->off + aligned;
+    taskENTER_CRITICAL(&s_ring_mux);
+    // A plane placed at 0 after a wrap also holds the gap it skipped at the ring's end.
+    r->span = aligned + (r->off < s_head ? s_ring_cap - s_head : 0);
+    s_head = r->end;
+    s_in_flight++;
+    s_used += r->span;
+    s_peak_used = s_used > s_peak_used ? s_used : s_peak_used;
+    if (first_plane) {
+        s_frames_held++;
+        s_peak_frames_held =
+            s_frames_held > s_peak_frames_held ? s_frames_held : s_peak_frames_held;
+    }
+    taskEXIT_CRITICAL(&s_ring_mux);
+    xQueueSend(s_rec_q, r, portMAX_DELAY);
+}
+
+static void ring_free(const rec_t *r)
+{
+    taskENTER_CRITICAL(&s_ring_mux);
+    s_tail = r->end;
+    s_in_flight--;
+    s_used -= r->span;
+    if (r->plane == 3) {
+        s_frames_held--;
+    }
+    taskEXIT_CRITICAL(&s_ring_mux);
+    xSemaphoreGive(s_space);
+}
+
+static i2c_master_dev_handle_t s_cam;
+
+static esp_err_t write8(uint16_t reg, uint8_t val)
+{
+    uint8_t b[3] = {reg >> 8, reg & 0xff, val};
+    return i2c_master_transmit(s_cam, b, sizeof(b), 100);
+}
+
+static esp_err_t write16(uint16_t reg, uint16_t val)
+{
+    uint8_t b[4] = {reg >> 8, reg & 0xff, val >> 8, val & 0xff};
+    return i2c_master_transmit(s_cam, b, sizeof(b), 100);
+}
+
+static esp_err_t read_n(uint16_t reg, uint8_t *val, size_t n)
+{
+    uint8_t r[2] = {reg >> 8, reg & 0xff};
+    return i2c_master_transmit_receive(s_cam, r, sizeof(r), val, n, 100);
+}
+
+// The regs partition: README.md, "The register partition".
+typedef struct __attribute__((packed)) {
+    char magic[8];
+    uint32_t version, count, crc;
+    char source[64];
+} regs_header_t;
+
+typedef struct __attribute__((packed)) {
+    uint16_t addr;
+    uint8_t value, op;
+    uint16_t arg, zero;
+} regs_record_t;
+
+static bool write_reg_partition(void)
+{
+    const esp_partition_t *part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x41, "regs");
+    regs_header_t h;
+    if (!part || esp_partition_read(part, 0, &h, sizeof(h)) != ESP_OK ||
+        memcmp(h.magic, "P4IMXREG", 8) != 0 || h.version != 1 ||
+        sizeof(h) + h.count * sizeof(regs_record_t) > part->size) {
+        record("RESULT test=\"registers\" failed=\"no register image in the regs partition\"");
+        return false;
+    }
+    size_t n = h.count * sizeof(regs_record_t);
+    regs_record_t *recs = malloc(n);
+    if (!recs || esp_partition_read(part, sizeof(h), recs, n) != ESP_OK) {
+        free(recs);
+        record("RESULT test=\"registers\" failed=\"read\"");
+        return false;
+    }
+    // zlib's CRC-32 is the ROM's little-endian CRC-32 with the usual pre- and post-inversion.
+    uint32_t crc = esp_rom_crc32_le(0, (const uint8_t *)recs, n);
+    if (crc != h.crc) {
+        free(recs);
+        record("RESULT test=\"registers\" failed=\"crc 0x%08lx, header says 0x%08lx\"",
+               (unsigned long)crc, (unsigned long)h.crc);
+        return false;
+    }
+    unsigned written = 0, skipped = 0;
+    esp_err_t err = ESP_OK;
+    for (uint32_t i = 0; i < h.count && err == ESP_OK; i++) {
+        const regs_record_t *r = &recs[i];
+        if (r->op == 0) {
+            err = write8(r->addr, r->value);
+            written++;
+        } else if (r->op == 1) {
+            uint8_t v = 0;
+            err = read_n(r->addr, &v, 1);
+            if (err == ESP_OK && v != r->value) {
+                i += r->arg;
+                skipped += r->arg;
+            }
+        } else {
+            err = ESP_ERR_INVALID_ARG;
+        }
+    }
+    free(recs);
+    record("RESULT test=\"registers\" source=\"%.64s\" records=%lu written=%u skipped=%u err=%s",
+           h.source, (unsigned long)h.count, written, skipped, esp_err_to_name(err));
+    return err == ESP_OK;
+}
+
+
+// Software reset (the module's power and reset are not wired to the P4), the register
+// partition, then the controls: one frame a second, the driver's default exposure and gains.
+static bool sensor_setup(void)
+{
+    if (write8(REG_SW_RESET, 1) != ESP_OK) {
+        record("RESULT test=\"sensor\" failed=\"software reset\"");
+        return false;
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
+    if (write8(REG_MODE_SELECT, 0) != ESP_OK || !write_reg_partition()) {
+        return false;
+    }
+    return write16(REG_FRAME_LENGTH, FRAME_LINES_1S) == ESP_OK &&
+           write16(REG_EXPOSURE, EXPOSURE_LINES) == ESP_OK &&
+           write16(REG_ANALOG_GAIN, ANALOG_GAIN) == ESP_OK &&
+           write16(REG_DIGITAL_GAIN, DIGITAL_GAIN) == ESP_OK &&
+           write8(REG_ORIENTATION, 0) == ESP_OK && write16(REG_TEST_PATTERN, 0) == ESP_OK;
+}
+
+// The frame buffer: the CSI DMA writes every frame into it. on_trans_finished stamps the
+// frame's end and wakes the capture loop.
+static uint8_t *s_raw;
+static SemaphoreHandle_t s_frame_sem;
+static volatile int64_t s_frame_end_us;
+static volatile int s_frames_seen;
+
+static bool on_get_new_trans(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *u)
+{
+    t->buffer = s_raw;
+    t->buflen = FRAME_BYTES;
+    return false;
+}
+
+static bool on_trans_finished(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *u)
+{
+    s_frame_end_us = esp_timer_get_time();
+    s_frames_seen++;
+    BaseType_t woken = pdFALSE;
+    xSemaphoreGiveFromISR(s_frame_sem, &woken);
+    return woken == pdTRUE;
+}
+
+static esp_cam_ctlr_handle_t camera_start(void)
+{
+    esp_ldo_channel_config_t ldo_cfg = {.chan_id = MIPI_PHY_LDO_CHAN, .voltage_mv = MIPI_PHY_LDO_MV};
+    esp_ldo_channel_handle_t ldo = NULL;
+    ESP_ERROR_CHECK(esp_ldo_acquire_channel(&ldo_cfg, &ldo));
+    esp_cam_ctlr_csi_config_t csi_cfg = {
+        .ctlr_id = 0,
+        .h_res = WIDTH,
+        .v_res = HEIGHT,
+        .data_lane_num = 2,
+        .lane_bit_rate_mbps = LANE_MBPS,
+        .input_data_color_type = CAM_CTLR_COLOR_RAW10,
+        .output_data_color_type = CAM_CTLR_COLOR_RAW10,
+        .data_type = {.bits_per_pixel = 10, .data_type_min = CSI_DT_RAW10,
+                      .data_type_max = CSI_DT_RAW10},
+        .queue_items = 1,
+        .bk_buffer_dis = 1,
+    };
+    esp_cam_ctlr_handle_t cam = NULL;
+    if (esp_cam_new_csi_ctlr(&csi_cfg, &cam) != ESP_OK) {
+        record("RESULT test=\"camera\" failed=\"csi controller\"");
+        return NULL;
+    }
+    // The ISP has to exist, bypassed, with its line size in 32-bit words:
+    // ../p4-imx708-bench/README.md.
+    esp_isp_processor_cfg_t isp_cfg = {
+        .clk_hz = 80 * 1000 * 1000,
+        .input_data_source = ISP_INPUT_DATA_SOURCE_CSI,
+        .input_data_color_type = ISP_COLOR_RAW10,
+        .output_data_color_type = ISP_COLOR_RAW10,
+        .h_res = 1920,
+        .v_res = HEIGHT,
+        .flags.bypass_isp = 1,
+    };
+    isp_proc_handle_t isp = NULL;
+    if (esp_isp_new_processor(&isp_cfg, &isp) != ESP_OK) {
+        record("RESULT test=\"camera\" failed=\"isp\"");
+        return NULL;
+    }
+    ISP.frame_cfg.hadr_num = WIDTH * 10u / 32u - 1u;
+    esp_cam_ctlr_evt_cbs_t cbs = {.on_get_new_trans = on_get_new_trans,
+                                  .on_trans_finished = on_trans_finished};
+    ESP_ERROR_CHECK(esp_cam_ctlr_register_event_callbacks(cam, &cbs, NULL));
+    ESP_ERROR_CHECK(esp_cam_ctlr_enable(cam));
+    return cam;
+}
+
+// Split one Bayer plane out of the RAW10 frame at 8 bits: plane 0 R (even rows, even
+// columns), 1 Gr, 2 Gb, 3 B. A RAW10 group is four pixels' high bytes then their low two
+// bits; the plane's pixels in a group are bytes col and col + 2, taken as they are (the
+// pixel's top 8 bits). Rows go through an internal-SRAM line buffer so PSRAM sees bursts.
+static uint8_t s_line[LINE_BYTES];
+static uint8_t s_prow[PLANE_W];
+
+static void split_raw10_plane(const uint8_t *raw, uint8_t *plane, unsigned p)
+{
+    const unsigned parity = p >> 1, col = p & 1;
+    for (unsigned y = 0; y < PLANE_H; y++) {
+        memcpy(s_line, raw + (size_t)(2u * y + parity) * LINE_BYTES, LINE_BYTES);
+        const uint8_t *g = s_line + col;
+        for (unsigned x = 0; x < PLANE_W; x += 2, g += 5) {
+            s_prow[x] = g[0];
+            s_prow[x + 1] = g[2];
+        }
+        memcpy(plane + (size_t)y * PLANE_W, s_prow, PLANE_W);
+    }
+}
+
+static void writer_task(void *arg)
+{
+    (void)arg;
+    int64_t frame_us = 0;
+    for (;;) {
+        rec_t r;
+        xQueueReceive(s_rec_q, &r, portMAX_DELAY);
+        if (r.frame < 0) {
+            break;
+        }
+        int64_t t0 = esp_timer_get_time();
+        size_t n = (PLANE_HEADER + r.len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
+        if (!s_write_failure && (s_fd < 0 || write(s_fd, s_ring + r.off, n) != (ssize_t)n)) {
+            s_write_failure = "write";
+        }
+        s_bytes_written += r.len;
+        frame_us += esp_timer_get_time() - t0;
+        ring_free(&r);
+        if (r.plane == 3) {
+            printf("  frame %03d written in %.1f ms, ring %.1f MB\n", r.frame, frame_us / 1000.0,
+                   s_used / 1e6);
+            s_write_us += frame_us;
+            s_worst_write_us = frame_us > s_worst_write_us ? frame_us : s_worst_write_us;
+            s_frames_written++;
+            frame_us = 0;
+        }
+    }
+    xSemaphoreGive(s_writer_done);
+    vTaskDelete(NULL);
+}
+
+static bool open_stream(void)
+{
+    mkdir(RUN_DIR, 0775);
+    const char *path = RUN_DIR "/run.p4s";
+    unlink(path);
+    off_t size = (off_t)RUN_FRAMES * STREAM_BYTES_PER_FRAME;
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    bool ok = fd >= 0 && lseek(fd, size - 1, SEEK_SET) == size - 1 && write(fd, "", 1) == 1;
+    if (fd >= 0) {
+        ok = fsync(fd) == 0 && ok;
+        close(fd);
+    }
+    s_fd = ok ? open(path, O_WRONLY) : -1;
+    return s_fd >= 0;
+}
+
+static void close_stream(int frames)
+{
+    static uint32_t end_rec[RING_ALIGN / 4];
+    memset(end_rec, 0, sizeof(end_rec));
+    memcpy(end_rec, "P4EN", 4);
+    end_rec[1] = (uint32_t)frames;
+    if (write(s_fd, end_rec, sizeof(end_rec)) != (ssize_t)sizeof(end_rec)) {
+        s_write_failure = "write";
+    }
+    fsync(s_fd);
+    close(s_fd);
+    s_fd = -1;
+}
+
+
+void app_main(void)
+{
+    usb_serial_jtag_driver_config_t usj = {.tx_buffer_size = 32 * 1024, .rx_buffer_size = 256};
+    ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usj));
+    usb_serial_jtag_vfs_use_driver();
+    ESP_LOGI(TAG, "start");
+
+    // Card first: power-cycle, mount (SDR50, else high speed), 16-beat SD DMA burst.
+    sd_pwr_ctrl_ldo_config_t ldo_config = {.ldo_chan_id = SD_IO_LDO_CHAN};
+    sd_pwr_ctrl_handle_t pwr = NULL;
+    ESP_ERROR_CHECK(sd_pwr_ctrl_new_on_chip_ldo(&ldo_config, &pwr));
+    power_cycle_card(pwr);
+    sdmmc_card_t *card = mount_card(pwr, true);
+    if (!card) {
+        power_cycle_card(pwr);
+        card = mount_card(pwr, false);
+    }
+
+    // Camera I2C, chip ID, sensor setup.
+    i2c_master_bus_config_t bus_cfg = {
+        .clk_source = I2C_CLK_SRC_DEFAULT, .i2c_port = -1, .sda_io_num = CAM_SDA,
+        .scl_io_num = CAM_SCL, .glitch_ignore_cnt = 7, .flags.enable_internal_pullup = true,
+    };
+    i2c_master_bus_handle_t bus = NULL;
+    ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &bus));
+    i2c_device_config_t dev_cfg = {.dev_addr_length = I2C_ADDR_BIT_LEN_7,
+                                   .device_address = IMX708_ADDR, .scl_speed_hz = 400000};
+    ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &dev_cfg, &s_cam));
+    uint8_t id[2] = {0};
+    bool ok = card && read_n(REG_CHIP_ID, id, 2) == ESP_OK && (id[0] << 8 | id[1]) == 0x0708;
+    record("RESULT test=\"setup\" card=%d chip_id=0x%02x%02x", card != NULL, id[0], id[1]);
+    ok = ok && sensor_setup();
+
+    // Buffers: the frame, a plane, then the ring in what is left.
+    s_raw = heap_caps_aligned_calloc(128, 1, FRAME_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA);
+    jpeg_encode_memory_alloc_cfg_t in_cfg = {.buffer_direction = JPEG_ENC_ALLOC_INPUT_BUFFER};
+    jpeg_encode_memory_alloc_cfg_t out_cfg = {.buffer_direction = JPEG_ENC_ALLOC_OUTPUT_BUFFER};
+    size_t plane_cap = 0;
+    uint8_t *plane = jpeg_alloc_encoder_mem(PLANE_BYTES, &in_cfg, &plane_cap);
+    size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+    size_t want = largest > 512u * 1024u ? largest - 512u * 1024u : 0;
+    s_ring = want ? jpeg_alloc_encoder_mem(want, &out_cfg, &s_ring_cap) : NULL;
+    ok = ok && s_raw && plane && s_ring;
+    record("RESULT test=\"memory\" frame=%d plane=%d ring_MB=%.1f", s_raw != NULL, plane != NULL,
+           s_ring_cap / 1e6);
+
+    jpeg_encoder_handle_t enc = NULL;
+    jpeg_encode_engine_cfg_t eng_cfg = {.timeout_ms = 5000};
+    ESP_ERROR_CHECK(jpeg_new_encoder_engine(&eng_cfg, &enc));
+    jpeg_encode_cfg_t cfg = {.width = PLANE_W, .height = PLANE_H,
+                             .src_type = JPEG_ENCODE_IN_FORMAT_GRAY,
+                             .sub_sample = JPEG_DOWN_SAMPLING_GRAY,
+                             .image_quality = RUN_QUALITY};
+
+    esp_cam_ctlr_handle_t cam = ok ? camera_start() : NULL;
+    ok = ok && cam && open_stream();
+    if (ok) {
+        s_frame_sem = xSemaphoreCreateCounting(64, 0);
+        s_rec_q = xQueueCreate(16, sizeof(rec_t));
+        s_space = xSemaphoreCreateCounting(1000, 0);
+        s_writer_done = xSemaphoreCreateBinary();
+        ring_reset();
+        xTaskCreatePinnedToCore(writer_task, "sd_writer", 6144, NULL, 5, NULL, 1);
+        ESP_ERROR_CHECK(esp_cam_ctlr_start(cam));
+        ESP_ERROR_CHECK(write8(REG_MODE_SELECT, 1));
+
+        // Each frame: wait for its end, split and encode its four planes, push them to the
+        // writer. The next frame starts arriving about one period less the readout after
+        // this one ended; the split has to be done by then.
+        int processed = 0, dropped = 0, overrun = 0, timeouts = 0;
+        int64_t compute_us = 0, worst_compute_us = 0, wait_us = 0, worst_split_us = 0;
+        int64_t first_end = 0, last_end = 0, worst_late_start_us = 0;
+        const char *failure = NULL;
+        int last_seen = 0;
+        int64_t prev_end = 0;
+        for (int f = 0; f < RUN_FRAMES && !failure; f++) {
+            if (xSemaphoreTake(s_frame_sem, pdMS_TO_TICKS(3000)) != pdTRUE) {
+                timeouts++;
+                failure = "no frame within 3 s";
+                break;
+            }
+            // Frames that ended while the last one was being handled are lost.
+            while (xSemaphoreTake(s_frame_sem, 0) == pdTRUE) {
+                dropped++;
+            }
+            int64_t end = s_frame_end_us, t0 = esp_timer_get_time();
+            int64_t period = prev_end ? end - prev_end : 1000000;
+            prev_end = end;
+            last_seen = s_frames_seen;
+            first_end = first_end ? first_end : end;
+            last_end = end;
+            worst_late_start_us = t0 - end > worst_late_start_us ? t0 - end : worst_late_start_us;
+            int64_t frame_wait = 0, split_done = 0;
+            for (unsigned p = 0; p < 4 && !failure; p++) {
+                split_raw10_plane(s_raw, plane, p);
+                split_done = esp_timer_get_time();
+                rec_t r = {.frame = processed, .plane = (int)p};
+                size_t room = 0;
+                r.off = ring_reserve(&room, &frame_wait);
+                if (jpeg_encoder_process(enc, &cfg, plane, PLANE_BYTES,
+                                         s_ring + r.off + PLANE_HEADER, room - PLANE_HEADER,
+                                         &r.len) != ESP_OK) {
+                    failure = "encode";
+                    break;
+                }
+                uint32_t *hdr = (uint32_t *)(s_ring + r.off);
+                memset(hdr, 0, PLANE_HEADER);
+                memcpy(hdr, "P4PL", 4);
+                hdr[1] = (uint32_t)processed;
+                hdr[2] = p;
+                hdr[3] = r.len;
+                esp_cache_msync(hdr, PLANE_HEADER, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+                ring_push(&r, p == 0);
+            }
+            int64_t split_us = split_done - end;
+            worst_split_us = split_us > worst_split_us ? split_us : worst_split_us;
+            // The next frame's first line arrives about one period less the readout after
+            // this frame ended.
+            if (split_us > period - READOUT_US) {
+                overrun++;
+                printf("  frame %03d overrun: split done %.0f ms after its end, window %.0f ms\n",
+                       processed, split_us / 1000.0, (period - READOUT_US) / 1000.0);
+            }
+            int64_t c = esp_timer_get_time() - t0 - frame_wait;
+            compute_us += c;
+            worst_compute_us = c > worst_compute_us ? c : worst_compute_us;
+            wait_us += frame_wait;
+            processed++;
+        }
+        write8(REG_MODE_SELECT, 0);
+        vTaskDelay(pdMS_TO_TICKS(1200));
+        esp_cam_ctlr_stop(cam);
+        rec_t stop = {.frame = -1};
+        xQueueSend(s_rec_q, &stop, portMAX_DELAY);
+        xSemaphoreTake(s_writer_done, portMAX_DELAY);
+        close_stream(s_frames_written);
+        int written = s_frames_written ? s_frames_written : 1;
+        if (failure || s_write_failure) {
+            record("RESULT test=\"capture\" failed=\"%s\"", failure ? failure : s_write_failure);
+        }
+        record("RESULT test=\"capture, 1 frame a second, quality %d\" frames=%d dropped=%d "
+               "overrun=%d written=%d fps=%.3f compute_ms_mean=%.1f compute_ms_max=%.1f "
+               "split_done_ms_max=%.0f start_late_ms_max=%.0f ring_wait_ms_total=%.0f "
+               "write_ms_mean=%.1f write_ms_max=%.1f bytes_per_frame=%llu ring_peak_MB=%.1f "
+               "ring_peak_frames=%d sensor_frames=%d",
+               RUN_QUALITY, processed, dropped, overrun, s_frames_written,
+               processed > 1 ? (processed - 1) * 1e6 / (last_end - first_end) : 0.0,
+               compute_us / 1000.0 / (processed ? processed : 1), worst_compute_us / 1000.0,
+               worst_split_us / 1000.0, worst_late_start_us / 1000.0, wait_us / 1000.0,
+               s_write_us / 1000.0 / written, s_worst_write_us / 1000.0,
+               (unsigned long long)(s_bytes_written / written), s_peak_used / 1e6,
+               s_peak_frames_held, last_seen);
+        esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
+    }
+
+    for (unsigned n = 1;; n++) {
+        printf("\n--- campod_bench summary (done; repeat %u, every 5 s) ---\n", n);
+        for (int i = 0; i < s_nlines; i++) {
+            printf("%s\n", s_lines[i]);
+        }
+        vTaskDelay(pdMS_TO_TICKS(5000));
+    }
+}
