@@ -721,6 +721,8 @@ static void close_stream(int frames)
 #define ETH_PHY_RST_GPIO 51
 #define SERVE_CHUNK (32 * 1024)
 
+// The handler's buffers are static: safe while the server runs one worker task, as
+// HTTPD_DEFAULT_CONFIG sets it. Giving the server more tasks needs them per request.
 static esp_err_t serve_get(httpd_req_t *req)
 {
     static char path[CONFIG_HTTPD_MAX_URI_LEN + 16];
