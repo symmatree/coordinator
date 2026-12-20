@@ -107,9 +107,21 @@ takes one frame a second, set by a longer frame length or by locking frame start
   The first strip (23:40 local, the camera wherever it lay on the bench) was at the black
   level, 64 +/- 2 in every channel at the default exposure; at 2602 lines and gain 960 the
   spread widened to 54-90 (red p99 79), so exposure and gain act, and the scene was dark.
-- **A wedged link needs a power cycle.** After a run of those resets mid-stream, the sensor
-  still streamed after its software reset, but the CSI host logged payload-CRC, sequence and
-  frame-boundary errors and no frame completed. Only removing the board's power, which also
-  powers the module, cleared it.
+- **A wedged link, cleared only by a power cycle (observation).** After a string of board
+  resets while the sensor streamed, a run's software reset and full setup left the sensor
+  streaming, but the CSI host flagged errors and no frame completed:
+
+  ```
+    sensor: mode_select=1 frame_count 4 -> 11 in 500 ms
+    host: phy_rx=0x00030000 stopstate=0x00000000 main=0x0000003e phy_fatal=0x00000000 pkt_fatal=0x00000002
+    host: phy=0x00000000 bndry=0x00000001 seq=0x00000001 crc=0x00000001 pld_crc=0x00000001 data_id=0x00000000
+    bridge: int_raw=0x00000025 frame_cfg=0x01200a20 data_type_cfg=0x00002b2b csi_en=0x00000001
+  RESULT test="solid colour stream" frames=0 fps=0.00 frozen=0
+  ```
+
+  Board resets (esptool's) did not clear it; unplugging the board's USB did, and the next run's
+  solid-colour check was exact again. On this board the module's enable is pulled up with no
+  GPIO, so the firmware has no way to power-cycle the sensor; which side held the bad state,
+  sensor or P4, was not established.
 - **PN9 is not decoded.** The rows printed are stable from run to run; checking them needs
   the sensor's PN9 definition (bit order, and how it maps onto 10-bit pixels).
