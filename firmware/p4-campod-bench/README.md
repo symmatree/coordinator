@@ -60,6 +60,15 @@ over 1 s. The scene is an out-of-focus close-up, so 1.17 MB a frame is likely lo
 aerial scene. The 4.8 MB a frame of a campod still in `../p4-jpeg-bench` is the better guide
 to frame size. One boot before this run reset on a brownout at card power-on.
 
+![Frame 119 of the lit run: the camera looking at its own board](first-frame.jpg)
+
+Frame 119 of that lit run, read back off the card: `split_stream.py` on `p4cap/run.p4s` (end
+record, 120 frames, 480 planes of 2304x1296), then the four 8-bit planes demosaiced on the host
+at half resolution (R, mean of the greens, B; grey-world balance; gamma). The camera is looking
+at its own Olimex board, out of focus. It is the first image from the camera pipeline, saved
+as the pipeline wrote it. Frame 0 is near black: the gain starts at its minimum and rises over
+the first frames.
+
 ## The plane split
 
 The split is most of the compute. Per frame, four planes of 1296 rows, each row picked out of
@@ -99,3 +108,33 @@ Worth trying again if:
 
 PIE address registers must be x8-x15 or x24-x31: the encodings carry `rs1[4]` and `rs1[2:0]`,
 with bit 3 implied. The assembler wants `-march=..._xespv`, which IDF's build already sets.
+
+## Pulling a capture over Ethernet
+
+When the run ends, the firmware leaves the card mounted and serves it read-only over HTTP on
+the board's Ethernet port. GET a directory for a listing (`name size` a line, directories
+with a trailing `/`), GET a file for its bytes. The address comes from DHCP. The request
+carries a hostname, `campod-p4-` and the last three bytes of the Ethernet MAC, so the
+network's DHCP server can put the board in DNS:
+
+```sh
+curl http://campod-p4-e2e56b/p4cap/                      # run.p4s 1006632960
+curl -o run.p4s http://campod-p4-e2e56b/p4cap/run.p4s
+python3 ../p4-jpeg-bench/split_stream.py run.p4s planes/
+```
+
+Ethernet is set up as in Olimex's own example for this board: the P4's EMAC with IDF's
+default pins (MDC 31, MDIO 52, RMII reference clock in on GPIO50), and the IP101GRR PHY at
+address 1 with reset on GPIO51, through IDF's generic 802.3 PHY driver. lwIP's TCP send and
+receive windows are 64 KB. The network stack takes the image from 476 KB to 707 KB.
+
+2026-12-20, PNY Elite-X at SDR50, the board on the bench network: it got 10.0.2.38, and
+`campod-p4-e2e56b.local.symmatree.com` resolved to it. The whole 1,006,632,960-byte stream
+file came over in 88 s, 11.4 MB/s (91.5 Mbit/s on a 100 Mbit link). `split_stream.py` on the
+copy found the end record and all 120 frames. That file is preallocated to 8 MB a frame, so
+most of it is empty space past the end record; serving only up to the end record would cut a
+short run's pull to its data.
+
+The capture before it, with the camera turned away from the bench: `frames=120 dropped=0
+overrun=0 fps=1.000 compute_ms_mean=513.8 write_ms_mean=57.5 write_ms_max=477.7
+bytes_per_frame=532695`, gain at its 16x maximum, green median 72.

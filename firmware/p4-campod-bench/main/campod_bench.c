@@ -9,6 +9,7 @@
 // the four planes have to be split out of the buffer before the next frame starts arriving
 // into it. A frame whose split finishes later is counted as overrun.
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -25,11 +26,17 @@
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_async_memcpy.h"
 #include "esp_cache.h"
+#include "esp_eth.h"
+#include "esp_eth_mac_esp.h"
+#include "esp_event.h"
+#include "esp_http_server.h"
+#include "esp_netif.h"
 #include "esp_cam_ctlr.h"
 #include "esp_cam_ctlr_csi.h"
 #include "esp_heap_caps.h"
 #include "esp_ldo_regulator.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
 #include "esp_rom_sys.h"
@@ -698,6 +705,124 @@ static void close_stream(int frames)
 }
 
 
+// After the run: a read-only HTTP server on the board's Ethernet port, so a capture can be
+// pulled at the bench without taking the card out. GET a directory under the card for a
+// listing (one "name size" line each, directories marked with a trailing /), GET a file for
+// its bytes: curl http://<address>/p4cap/run.p4s. The address comes from DHCP and is printed.
+//
+// Ethernet as Olimex's own example sets it up for this board: the P4's EMAC with IDF's default
+// P4 pins (MDC 31, MDIO 52, RMII reference clock in on GPIO50), the IP101GRR PHY at address 1
+// with its reset on GPIO51, driven by IDF's generic IEEE 802.3 PHY driver.
+//
+// The DHCP request carries a hostname (option 12), campod-p4- and the last three bytes of
+// the board's Ethernet MAC, so the network's DHCP server can put it in DNS and each board's
+// name is its own.
+#define ETH_PHY_ADDR 1
+#define ETH_PHY_RST_GPIO 51
+#define SERVE_CHUNK (32 * 1024)
+
+static esp_err_t serve_get(httpd_req_t *req)
+{
+    static char path[CONFIG_HTTPD_MAX_URI_LEN + 16];
+    snprintf(path, sizeof(path), MOUNT_POINT "%s", req->uri);
+    char *q = strchr(path, '?');
+    if (q) {
+        *q = 0;
+    }
+    size_t len = strlen(path);
+    if (len > strlen(MOUNT_POINT) && path[len - 1] == '/') {
+        path[len - 1] = 0;
+    }
+    struct stat st;
+    if (strstr(path, "..") || stat(path, &st) != 0) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such file");
+        return ESP_OK;
+    }
+    if (S_ISDIR(st.st_mode)) {
+        httpd_resp_set_type(req, "text/plain");
+        DIR *d = opendir(path);
+        struct dirent *e;
+        static char line[320], child[CONFIG_HTTPD_MAX_URI_LEN + 300];
+        while (d && (e = readdir(d)) != NULL) {
+            snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
+            struct stat cs = {0};
+            bool dir = stat(child, &cs) == 0 && S_ISDIR(cs.st_mode);
+            int n = snprintf(line, sizeof(line), "%s%s %ld\n", e->d_name, dir ? "/" : "",
+                             dir ? 0L : (long)cs.st_size);
+            httpd_resp_send_chunk(req, line, n);
+        }
+        if (d) {
+            closedir(d);
+        }
+        return httpd_resp_send_chunk(req, NULL, 0);
+    }
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "open failed");
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "application/octet-stream");
+    static uint8_t buf[SERVE_CHUNK];
+    ssize_t n;
+    esp_err_t err = ESP_OK;
+    while (err == ESP_OK && (n = read(fd, buf, sizeof(buf))) > 0) {
+        err = httpd_resp_send_chunk(req, (const char *)buf, n);
+    }
+    close(fd);
+    if (err == ESP_OK) {
+        err = httpd_resp_send_chunk(req, NULL, 0);
+    }
+    return err;
+}
+
+static void on_got_ip(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    const ip_event_got_ip_t *e = data;
+    record("RESULT test=\"ethernet\" ip=" IPSTR " serving=" MOUNT_POINT, IP2STR(&e->ip_info.ip));
+}
+
+static void serve_start(void)
+{
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_config_t netif_cfg = ESP_NETIF_DEFAULT_ETH();
+    esp_netif_t *netif = esp_netif_new(&netif_cfg);
+    eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
+    eth_esp32_emac_config_t emac_cfg = ETH_ESP32_EMAC_DEFAULT_CONFIG();
+    eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
+    phy_cfg.phy_addr = ETH_PHY_ADDR;
+    phy_cfg.reset_gpio_num = ETH_PHY_RST_GPIO;
+    esp_eth_mac_t *mac = esp_eth_mac_new_esp32(&emac_cfg, &mac_cfg);
+    esp_eth_phy_t *phy = esp_eth_phy_new_generic(&phy_cfg);
+    esp_eth_config_t eth_cfg = ETH_DEFAULT_CONFIG(mac, phy);
+    esp_eth_handle_t eth = NULL;
+    if (!mac || !phy || esp_eth_driver_install(&eth_cfg, &eth) != ESP_OK) {
+        record("RESULT test=\"ethernet\" failed=\"driver install\"");
+        return;
+    }
+    ESP_ERROR_CHECK(esp_netif_attach(netif, esp_eth_new_netif_glue(eth)));
+    uint8_t m[6] = {0};
+    esp_read_mac(m, ESP_MAC_ETH);
+    static char host[32];
+    snprintf(host, sizeof(host), "campod-p4-%02x%02x%02x", m[3], m[4], m[5]);
+    ESP_ERROR_CHECK(esp_netif_set_hostname(netif, host));
+    record("RESULT test=\"ethernet\" hostname=%s mac=%02x:%02x:%02x:%02x:%02x:%02x", host, m[0],
+           m[1], m[2], m[3], m[4], m[5]);
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_got_ip, NULL));
+    ESP_ERROR_CHECK(esp_eth_start(eth));
+
+    httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    cfg.uri_match_fn = httpd_uri_match_wildcard;
+    cfg.stack_size = 8192;
+    httpd_handle_t srv = NULL;
+    if (httpd_start(&srv, &cfg) != ESP_OK) {
+        record("RESULT test=\"http\" failed=\"start\"");
+        return;
+    }
+    httpd_uri_t get = {.uri = "/*", .method = HTTP_GET, .handler = serve_get};
+    httpd_register_uri_handler(srv, &get);
+}
+
 void app_main(void)
 {
     usb_serial_jtag_driver_config_t usj = {.tx_buffer_size = 32 * 1024, .rx_buffer_size = 256};
@@ -870,7 +995,10 @@ void app_main(void)
                s_split_wait_in_us / 1000.0 / (processed ? processed : 1),
                s_split_ext_us / 1000.0 / (processed ? processed : 1),
                s_split_wait_out_us / 1000.0 / (processed ? processed : 1), s_check_bad);
-        esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
+    }
+    // The card stays mounted for the server.
+    if (card) {
+        serve_start();
     }
 
     for (unsigned n = 1;; n++) {
