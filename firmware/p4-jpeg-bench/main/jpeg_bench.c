@@ -201,11 +201,12 @@ static void power_cycle_card(sd_pwr_ctrl_handle_t pwr)
     vTaskDelay(pdMS_TO_TICKS(100));
 }
 
-static sdmmc_card_t *mount_sdr50(sd_pwr_ctrl_handle_t pwr)
+// Mount at UHS-I SDR50 (100 MHz, 1.8 V), or with uhs1 false at high speed (40 MHz, 3.3 V).
+static sdmmc_card_t *mount_card(sd_pwr_ctrl_handle_t pwr, bool uhs1)
 {
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     host.slot = SDMMC_HOST_SLOT_0;
-    host.max_freq_khz = SDMMC_FREQ_SDR50;
+    host.max_freq_khz = uhs1 ? SDMMC_FREQ_SDR50 : SDMMC_FREQ_HIGHSPEED;
     // Keep SDMMC_HOST_FLAG_DEINIT_ARG from the default; clear only what is not used.
     host.flags &= ~(SDMMC_HOST_FLAG_8BIT | SDMMC_HOST_FLAG_DDR);
     host.pwr_ctrl_handle = pwr;
@@ -217,7 +218,9 @@ static sdmmc_card_t *mount_sdr50(sd_pwr_ctrl_handle_t pwr)
     slot.d5 = GPIO_NUM_NC;
     slot.d6 = GPIO_NUM_NC;
     slot.d7 = GPIO_NUM_NC;
-    slot.flags |= SDMMC_SLOT_FLAG_UHS1;
+    if (uhs1) {
+        slot.flags |= SDMMC_SLOT_FLAG_UHS1;
+    }
 
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {
         .format_if_mount_failed = false,
@@ -227,7 +230,8 @@ static sdmmc_card_t *mount_sdr50(sd_pwr_ctrl_handle_t pwr)
     sdmmc_card_t *card = NULL;
     esp_err_t err = esp_vfs_fat_sdmmc_mount(MOUNT_POINT, &host, &slot, &mount_config, &card);
     if (err != ESP_OK) {
-        record("RESULT mount_failed=%s", esp_err_to_name(err));
+        record("RESULT mount_failed=%s mode=%s", esp_err_to_name(err),
+               uhs1 ? "SDR50" : "high speed");
         return NULL;
     }
     // A 16-beat SD DMA burst: IDF's P4 driver leaves FIFOTH at reset (single-beat), which held
@@ -678,7 +682,13 @@ void app_main(void)
            s_split_in_us / 1000.0 / nq, s_split_deint_us / 1000.0 / nq,
            s_split_out_us / 1000.0 / nq);
 
-    sdmmc_card_t *card = mount_sdr50(pwr);
+    // A card that fails SDR50 (a SanDisk Extreme 256 GB failed every tuning read at 100 MHz,
+    // 2026-12-19) is power-cycled back to 3.3 V signalling and tried at high speed.
+    sdmmc_card_t *card = mount_card(pwr, true);
+    if (!card) {
+        power_cycle_card(pwr);
+        card = mount_card(pwr, false);
+    }
     if (card) {
         // The sweep's output buffer goes back to the heap; the ring takes what is left.
         heap_caps_free(out);
