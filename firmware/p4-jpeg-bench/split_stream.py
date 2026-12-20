@@ -12,6 +12,7 @@ to the first header that is not the next plane in order, with a warning: the pre
 space past the last plane written can hold an earlier run's planes, headers and all.
 """
 
+import mmap
 import pathlib
 import struct
 import sys
@@ -27,7 +28,9 @@ def main() -> None:
     src = pathlib.Path(sys.argv[1])
     out = pathlib.Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
-    data = src.read_bytes()
+    with src.open("rb") as f:
+        # Mapped, not read: a stream is preallocated to its run's full size, gigabytes.
+        data = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
 
     pos = 0
     expect = (0, 0)  # the next (frame, plane) in order
