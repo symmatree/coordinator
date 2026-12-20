@@ -20,6 +20,8 @@
 
 #include "driver/i2c_master.h"
 #include "driver/isp.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_cache.h"
 #include "esp_cam_ctlr.h"
 #include "esp_cam_ctlr_csi.h"
@@ -315,7 +317,7 @@ static bool sensor_setup(void)
 static void dump_frame(const uint8_t *f, size_t n, unsigned first_row, unsigned rows)
 {
     static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    static char line[4 * 1024 / 3 + 8];
+    static char line[4 * 1024 + 8];  // 3 KB of input a line, as base64, and the newline
     uint32_t crc = esp_rom_crc32_le(0, f, n);
     printf("\nP4FRAME BEGIN width=%u height=%u first_row=%u rows=%u format=RAW10 bytes=%u "
            "crc32=%08lx\n",
@@ -333,13 +335,11 @@ static void dump_frame(const uint8_t *f, size_t n, unsigned first_row, unsigned 
             line[o++] = i + 2 < len ? b64[v & 63] : '=';
         }
         line[o++] = '\n';
-        fwrite(line, 1, o, stdout);
-        // Let the idle task and the USB console's drain run.
-        if ((off / (3 * 1024)) % 16 == 15) {
-            fflush(stdout);
-            vTaskDelay(1);
-        }
+        // Straight to the USB Serial/JTAG driver's ring, which blocks this task (not the CPU)
+        // while the host drains it.
+        usb_serial_jtag_write_bytes(line, o, portMAX_DELAY);
     }
+    fflush(stdout);
     printf("P4FRAME END\n");
     fflush(stdout);
 }
@@ -348,6 +348,13 @@ static void capture(esp_cam_ctlr_handle_t cam, int pattern)
 {
     if (!sensor_setup()) {
         return;
+    }
+    if (pattern == TP_OFF) {
+        // The image: the longest exposure this frame length allows (frame length less the
+        // driver's IMX708_EXPOSURE_OFFSET of 48) at the highest analog gain, so a dim scene
+        // still shows above the black level.
+        write16(REG_EXPOSURE, FRAME_LENGTH - 48);
+        write16(REG_ANALOG_GAIN, 960);
     }
     for (int i = 0; i < 2; i++) {
         memset(s_buf[i], 0xa5, FRAME_BYTES + GUARD_BYTES);
@@ -440,6 +447,12 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &dev_cfg, &s_cam));
 
+    // The console through the USB Serial/JTAG driver, with a large transmit ring: the default
+    // console busy-waits on the port, which ran a frame dump at about 11 KB/s and starved the
+    // idle task until the task watchdog fired.
+    usb_serial_jtag_driver_config_t usj = {.tx_buffer_size = 32 * 1024, .rx_buffer_size = 256};
+    ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usj));
+    usb_serial_jtag_vfs_use_driver();
     record("RESULT test=\"boot\" reset_reason=%d", (int)esp_reset_reason());
     uint8_t id[2] = {0};
     esp_err_t err = read_n(REG_CHIP_ID, id, 2);

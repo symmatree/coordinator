@@ -95,13 +95,18 @@ takes one frame a second, set by a longer frame length or by locking frame start
 
 ## Open (2026-12-19)
 
-- **Getting a real frame off the board.** The firmware's last step captures a frame with the
-  test pattern off and sends it over the console as base64 between `P4FRAME BEGIN` and
-  `P4FRAME END` lines (`get_frame.py` takes it out of a capture of the console). The whole
-  frame, about 20 MB of text, never arrived: the board reset part-way through, every time,
-  and came up again into the same capture and dump. The firmware now records the reset
-  reason at boot and sends only the middle 256 rows, to test the console as a way out.
-  Writing the frame to the SD card is the other route.
+- **Getting a real frame off the board.** The last step captures with the test pattern off,
+  at the longest exposure the frame length allows and the highest analog gain, and sends
+  the middle 256 rows over the console as base64 between `P4FRAME BEGIN` and `P4FRAME END`
+  (`get_frame.py` takes them out of a capture of the console and checks the length and
+  CRC-32). The first tries reset the board part-way: the line buffer was sized for a third
+  of each line (fixed). After that, the default console busy-waited on the port at about
+  11 KB/s and starved the idle task into the task watchdog. Through the USB Serial/JTAG driver,
+  with a 32 KB transmit ring, the 1.47 MB strip arrives intact in seconds; a whole frame
+  should take under a minute that way.
+  The first strip (23:40 local, the camera wherever it lay on the bench) was at the black
+  level, 64 +/- 2 in every channel at the default exposure; at 2602 lines and gain 960 the
+  spread widened to 54-90 (red p99 79), so exposure and gain act, and the scene was dark.
 - **A wedged link needs a power cycle.** After a run of those resets mid-stream, the sensor
   still streamed after its software reset, but the CSI host logged payload-CRC, sequence and
   frame-boundary errors and no frame completed. Only removing the board's power, which also
