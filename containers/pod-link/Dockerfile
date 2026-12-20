@@ -8,12 +8,12 @@
 # where a resident process costs its RSS once and an invoked binary costs a
 # page-cache eviction every time.
 
-ARG BASE_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ARG BASE_IMAGE=debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 
 # --platform=$BUILDPLATFORM so the compile and the tests run natively on the
 # builder rather than under QEMU; only the output is arm64. Same shape as the
 # accel reader's stage in campod-camera.
-FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 # Pinned by go.sum, so a moved upstream fails the build rather than silently
