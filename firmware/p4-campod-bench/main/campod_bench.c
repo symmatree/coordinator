@@ -78,8 +78,14 @@ static const char *TAG = "campod_bench";
 #define LINE_NS 26290u
 #define FRAME_LINES_1S 38037u
 #define READOUT_US (HEIGHT * LINE_NS / 1000u)
-#define EXPOSURE_LINES 0x640u
+// Exposure as the campods run (containers/campod-camera: CAMPOD_STILL_MAX_EXPOSURE_US 1000,
+// gain left to auto-exposure): the shutter pinned at 1 ms, 38 lines, and the analog gain set
+// each frame from the last one's green median (black level 64) towards 256. IMX708 analog gain
+// is 1024 / (1024 - code), code 112-960 (1.12x-16x).
+#define EXPOSURE_LINES 38u
 #define ANALOG_GAIN 112u
+#define GAIN_CODE_MIN 112
+#define GAIN_CODE_MAX 960
 #define DIGITAL_GAIN 0x100u
 #define LANE_MBPS 900
 #define CSI_DT_RAW10 0x2b
@@ -601,6 +607,35 @@ static unsigned check_plane(const uint8_t *raw, const uint8_t *plane, unsigned p
     return bad;
 }
 
+static double gain_of(unsigned code) { return 1024.0 / (1024.0 - code); }
+
+static unsigned code_of(double gain)
+{
+    double c = 1024.0 - 1024.0 / gain;
+    return c < GAIN_CODE_MIN ? GAIN_CODE_MIN : c > GAIN_CODE_MAX ? GAIN_CODE_MAX : (unsigned)c;
+}
+
+// The median of a sample of the frame's Gr pixels (every 97th), in 10-bit units from the high
+// byte. Read from the frame buffer before the next frame starts arriving into it.
+static unsigned green_median(const uint8_t *f)
+{
+    static uint16_t hist[256];
+    memset(hist, 0, sizeof(hist));
+    unsigned n = 0;
+    for (size_t i = 0; i < (size_t)PLANE_W * PLANE_H; i += 97, n++) {
+        size_t y = i / PLANE_W * 2, px = i % PLANE_W * 2 + 1;
+        hist[f[y * LINE_BYTES + px / 4 * 5 + px % 4]]++;
+    }
+    unsigned acc = 0;
+    for (unsigned v = 0; v < 256; v++) {
+        acc += hist[v];
+        if (acc * 2 >= n) {
+            return v * 4;
+        }
+    }
+    return 1020;
+}
+
 static void writer_task(void *arg)
 {
     (void)arg;
@@ -737,6 +772,7 @@ void app_main(void)
         int64_t first_end = 0, last_end = 0, worst_late_start_us = 0;
         const char *failure = NULL;
         int last_seen = 0;
+        unsigned gain_code = ANALOG_GAIN, med_sum = 0;
         int64_t prev_end = 0;
         for (int f = 0; f < RUN_FRAMES && !failure; f++) {
             if (xSemaphoreTake(s_frame_sem, pdMS_TO_TICKS(3000)) != pdTRUE) {
@@ -780,6 +816,14 @@ void app_main(void)
                 esp_cache_msync(hdr, PLANE_HEADER, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
                 ring_push(&r, p == 0);
             }
+            // Gain for a later frame, from this one, while the buffer still holds it. The CPU
+            // reads it through the cache, so the DMA'd frame is synced first.
+            esp_cache_msync(s_raw, FRAME_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+            unsigned med = green_median(s_raw);
+            double signal = med > 72 ? med - 64.0 : 8.0;
+            gain_code = code_of(gain_of(gain_code) * (256.0 - 64.0) / signal);
+            write16(REG_ANALOG_GAIN, gain_code);
+            med_sum += med;
             int64_t split_us = split_done - end;
             worst_split_us = split_us > worst_split_us ? split_us : worst_split_us;
             // The next frame's first line arrives about one period less the readout after
@@ -818,6 +862,9 @@ void app_main(void)
                s_write_us / 1000.0 / written, s_worst_write_us / 1000.0,
                (unsigned long long)(s_bytes_written / written), s_peak_used / 1e6,
                s_peak_frames_held, last_seen);
+        record("RESULT test=\"exposure\" exposure_lines=%u gain_code_last=%u gain_last=%.2f "
+               "green_median_mean=%u",
+               EXPOSURE_LINES, gain_code, gain_of(gain_code), med_sum / (processed ? processed : 1));
         record("RESULT test=\"split breakdown, per frame\" wait_in_ms=%.1f extract_ms=%.1f "
                "wait_out_ms=%.1f check_sampled_wrong=%u",
                s_split_wait_in_us / 1000.0 / (processed ? processed : 1),

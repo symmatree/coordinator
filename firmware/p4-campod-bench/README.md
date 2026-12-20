@@ -47,6 +47,19 @@ nothing about a lit scene's. `../p4-jpeg-bench` measured those, with a still's p
 4.8 MB a frame. Sensor planes will be larger than a still's. When there is a lit scene, this bench is to be
 rerun for the write side, not extrapolated from those.
 
+Lit, at the campods' exposure (2026-12-20, daylight indoors, the camera by a keyboard; shutter
+pinned at 1 ms, analog gain set each frame from the last one's green median, aimed at 256):
+
+`frames=120 dropped=0 overrun=0 written=120 fps=1.000 compute_ms_mean=517.3
+compute_ms_max=638.4 split_done_ms_max=567 write_ms_mean=160.0 write_ms_max=191.4
+bytes_per_frame=1172869`
+
+The gain ran to its maximum (16x) with a green median of 154 at the end: indoors at 1 ms is
+darker than the aim. Writes, on the SanDisk at 40 MHz, had a median of 163 ms and never went
+over 1 s. The scene is an out-of-focus close-up, so 1.17 MB a frame is likely low for an
+aerial scene. The 4.8 MB a frame of a campod still in `../p4-jpeg-bench` is the better guide
+to frame size. One boot before this run reset on a brownout at card power-on.
+
 ## The plane split
 
 The split is most of the compute. Per frame, four planes of 1296 rows, each row picked out of
