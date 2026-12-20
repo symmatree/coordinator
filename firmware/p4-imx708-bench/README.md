@@ -108,7 +108,12 @@ takes one frame a second, set by a longer frame length or by locking frame start
   (2026-12-20, daylight, the camera lying by a keyboard, CRC d81c6584) shows the keycaps and
   their legends. It is overexposed: medians R 366, Gr 843, Gb 842, B 481; 42% of green and
   11% of blue pixels at 1023. It is also out of focus: the module's focus motor (0x0c) is not
-  driven, so the lens is at rest. Exposure and focus control are for the capture firmware.
+  driven, so the lens is at rest.
+  At the campods' settings (`containers/campod-camera`: shutter pinned at 1 ms, gain left to
+  auto-exposure), the firmware takes three frames at 38 lines (1 ms), each setting the next
+  one's analog gain to bring the green median (black level 64) to 256, then the still. The same
+  scene came out at a green median of 255, nothing clipped (CRC a6f9427a). Focus is still
+  untouched: the flight modules (Arducam B0310) have a fixed lens and no focus motor.
 - **A wedged link, cleared only by a power cycle (observation).** After a string of board
   resets while the sensor streamed, a run's software reset and full setup left the sensor
   streaming, but the CSI host flagged errors and no frame completed:

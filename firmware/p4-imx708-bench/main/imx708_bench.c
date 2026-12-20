@@ -82,7 +82,7 @@ static const char *TAG = "imx708_bench";
 // Solid-colour values, distinct in every bit position that RAW10 packing splits.
 static const uint16_t TP_VALUES[4] = {0x155, 0x2aa, 0x0f0, 0x30f};  // R, Gr, B, Gb
 
-#define MAX_LINES 48
+#define MAX_LINES 64
 static char s_lines[MAX_LINES][240];
 static int s_nlines;
 
@@ -344,12 +344,54 @@ static void dump_frame(const uint8_t *f, size_t n, unsigned first_row, unsigned 
     fflush(stdout);
 }
 
+// Exposure and analog gain for the image, as the campods run (containers/campod-camera:
+// CAMPOD_STILL_MAX_EXPOSURE_US 1000, gain left to auto-exposure): the shutter pinned at 1 ms
+// (38 lines of 26.29 us) and the gain set from the last frame. IMX708 analog gain is
+// 1024 / (1024 - code), code 112-960 (1.12x-16x).
+#define STILL_EXPOSURE_LINES 38u
+#define GAIN_CODE_MIN 112
+#define GAIN_CODE_MAX 960
+static unsigned s_exposure_lines = EXPOSURE_LINES, s_gain_code = ANALOG_GAIN;
+static bool s_dump;
+
+static double gain_of(unsigned code) { return 1024.0 / (1024.0 - code); }
+
+static unsigned code_of(double gain)
+{
+    double c = 1024.0 - 1024.0 / gain;
+    return c < GAIN_CODE_MIN ? GAIN_CODE_MIN : c > GAIN_CODE_MAX ? GAIN_CODE_MAX : (unsigned)c;
+}
+
+// The median of a sample of the frame's green pixels (every 97th Gr pixel), in 10-bit units
+// from the high byte.
+static unsigned green_median(const uint8_t *f)
+{
+    static uint16_t hist[256];
+    memset(hist, 0, sizeof(hist));
+    unsigned n = 0;
+    for (size_t i = 0; i < (size_t)(WIDTH / 2) * (HEIGHT / 2); i += 97, n++) {
+        size_t y = i / (WIDTH / 2) * 2, px = i % (WIDTH / 2) * 2 + 1;
+        hist[f[y * LINE_BYTES + px / 4 * 5 + px % 4]]++;
+    }
+    unsigned acc = 0;
+    for (unsigned v = 0; v < 256; v++) {
+        acc += hist[v];
+        if (acc * 2 >= n) {
+            return v * 4;
+        }
+    }
+    return 1020;
+}
+
 static void capture(esp_cam_ctlr_handle_t cam, int pattern)
 {
     if (!sensor_setup()) {
         return;
     }
-    // The image is taken at the driver's default exposure and gains (sensor_setup).
+    if (pattern == TP_OFF) {
+        write16(REG_EXPOSURE, s_exposure_lines);
+        write16(REG_ANALOG_GAIN, s_gain_code);
+    }
     for (int i = 0; i < 2; i++) {
         memset(s_buf[i], 0xa5, FRAME_BYTES + GUARD_BYTES);
         esp_cache_msync(s_buf[i], FRAME_BYTES + GUARD_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
@@ -416,6 +458,15 @@ static void capture(esp_cam_ctlr_handle_t cam, int pattern)
         check_solid(f);
     }
     if (pattern == TP_OFF) {
+        unsigned med = green_median(f);
+        record("RESULT test=\"image exposure\" exposure_lines=%u exposure_ms=%.2f gain_code=%u "
+               "gain=%.2f green_median=%u",
+               s_exposure_lines, s_exposure_lines * 0.02629, s_gain_code, gain_of(s_gain_code), med);
+        // The next frame's gain: aim the green median, black level 64, at 256.
+        double signal = med > 72 ? med - 64.0 : 8.0;
+        s_gain_code = code_of(gain_of(s_gain_code) * (256.0 - 64.0) / signal);
+    }
+    if (pattern == TP_OFF && s_dump) {
         dump_frame(f, FRAME_BYTES, 0, HEIGHT);
     }
 }
@@ -523,6 +574,14 @@ void app_main(void)
             ESP_ERROR_CHECK(esp_cam_ctlr_enable(cam));
             capture(cam, TP_SOLID);
             capture(cam, TP_PN9);
+            // Three frames at the campods' 1 ms shutter, each setting the next one's gain, then
+            // the still.
+            s_exposure_lines = STILL_EXPOSURE_LINES;
+            s_gain_code = GAIN_CODE_MIN;
+            for (int i = 0; i < 3; i++) {
+                capture(cam, TP_OFF);
+            }
+            s_dump = true;
             capture(cam, TP_OFF);
         }
     }
