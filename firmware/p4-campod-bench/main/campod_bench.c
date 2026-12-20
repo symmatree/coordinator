@@ -23,6 +23,7 @@
 #include "driver/sdmmc_host.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
+#include "esp_async_memcpy.h"
 #include "esp_cache.h"
 #include "esp_cam_ctlr.h"
 #include "esp_cam_ctlr_csi.h"
@@ -485,22 +486,119 @@ static esp_cam_ctlr_handle_t camera_start(void)
 // Split one Bayer plane out of the RAW10 frame at 8 bits: plane 0 R (even rows, even
 // columns), 1 Gr, 2 Gb, 3 B. A RAW10 group is four pixels' high bytes then their low two
 // bits; the plane's pixels in a group are bytes col and col + 2, taken as they are (the
-// pixel's top 8 bits). Rows go through an internal-SRAM line buffer so PSRAM sees bursts.
-static uint8_t s_line[LINE_BYTES];
-static uint8_t s_prow[PLANE_W];
+// pixel's top 8 bits).
+//
+// The CPU only picks bytes: the AXI GDMA moves CHUNK_ROWS raw rows at a time from PSRAM into
+// one of two internal-SRAM buffers while the CPU works on the other, and moves the plane rows
+// out the same way. Copied by the CPU through the cache, PSRAM ran at about 100 MB/s: a frame's
+// split took 297 ms copying rows in, 121 ms picking bytes, 118 ms copying rows out.
+#define CHUNK_ROWS 16u                                // raw rows a chunk, both parities
+#define CHUNK_IN_BYTES (CHUNK_ROWS * LINE_BYTES)      // 92,160
+#define CHUNK_OUT_BYTES (CHUNK_ROWS / 2u * PLANE_W)   // 18,432
+static uint8_t *s_in[2], *s_out[2];
+static SemaphoreHandle_t s_in_done[2], s_out_done[2];
+static async_memcpy_handle_t s_mcp;
+static unsigned s_check_bad;
+static int64_t s_split_wait_in_us, s_split_ext_us, s_split_wait_out_us;
+
+static bool mcp_done(async_memcpy_handle_t h, async_memcpy_event_t *e, void *arg)
+{
+    BaseType_t woken = pdFALSE;
+    xSemaphoreGiveFromISR((SemaphoreHandle_t)arg, &woken);
+    return woken == pdTRUE;
+}
+
+static bool split_init(void)
+{
+    async_memcpy_config_t cfg = ASYNC_MEMCPY_DEFAULT_CONFIG();
+    cfg.backlog = 4;
+    cfg.dma_burst_size = 64;
+    if (esp_async_memcpy_install_gdma_axi(&cfg, &s_mcp) != ESP_OK) {
+        return false;
+    }
+    for (int i = 0; i < 2; i++) {
+        s_in[i] = heap_caps_aligned_alloc(128, CHUNK_IN_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+        s_out[i] = heap_caps_aligned_alloc(128, CHUNK_OUT_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+        s_in_done[i] = xSemaphoreCreateBinary();
+        s_out_done[i] = xSemaphoreCreateBinary();
+        if (!s_in[i] || !s_out[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Pick the plane's bytes out of one RAW10 row, four groups (20 bytes, five words) at a time:
+// the plane's pixels are bytes col and col + 2 of each 5-byte group, so for col 0 bytes
+// 0 2 5 7 10 12 15 17 and for col 1 bytes 1 3 6 8 11 13 16 18 of the 20.
+#define BYTE_OF(k) ((w[(k) / 4] >> (((k) % 4) * 8)) & 0xffu)
+static inline void extract_row(const uint8_t *row, uint8_t *out, unsigned col)
+{
+    const uint32_t *w = (const uint32_t *)row;
+    uint32_t *o = (uint32_t *)out;
+    if (col == 0) {
+        for (unsigned x = 0; x < PLANE_W / 8; x++, w += 5, o += 2) {
+            o[0] = BYTE_OF(0) | BYTE_OF(2) << 8 | BYTE_OF(5) << 16 | BYTE_OF(7) << 24;
+            o[1] = BYTE_OF(10) | BYTE_OF(12) << 8 | BYTE_OF(15) << 16 | BYTE_OF(17) << 24;
+        }
+    } else {
+        for (unsigned x = 0; x < PLANE_W / 8; x++, w += 5, o += 2) {
+            o[0] = BYTE_OF(1) | BYTE_OF(3) << 8 | BYTE_OF(6) << 16 | BYTE_OF(8) << 24;
+            o[1] = BYTE_OF(11) | BYTE_OF(13) << 8 | BYTE_OF(16) << 16 | BYTE_OF(18) << 24;
+        }
+    }
+}
+
 
 static void split_raw10_plane(const uint8_t *raw, uint8_t *plane, unsigned p)
 {
-    const unsigned parity = p >> 1, col = p & 1;
-    for (unsigned y = 0; y < PLANE_H; y++) {
-        memcpy(s_line, raw + (size_t)(2u * y + parity) * LINE_BYTES, LINE_BYTES);
-        const uint8_t *g = s_line + col;
-        for (unsigned x = 0; x < PLANE_W; x += 2, g += 5) {
-            s_prow[x] = g[0];
-            s_prow[x + 1] = g[2];
+    const unsigned parity = p >> 1, col = p & 1, nchunks = HEIGHT / CHUNK_ROWS;
+    bool out_pending[2] = {false, false};
+    ESP_ERROR_CHECK(esp_async_memcpy(s_mcp, s_in[0], (void *)raw, CHUNK_IN_BYTES, mcp_done,
+                                     s_in_done[0]));
+    for (unsigned c = 0; c < nchunks; c++) {
+        const unsigned b = c & 1;
+        int64_t t0 = esp_timer_get_time();
+        xSemaphoreTake(s_in_done[b], portMAX_DELAY);
+        if (c + 1 < nchunks) {
+            ESP_ERROR_CHECK(esp_async_memcpy(s_mcp, s_in[b ^ 1],
+                                             (void *)(raw + (size_t)(c + 1) * CHUNK_IN_BYTES),
+                                             CHUNK_IN_BYTES, mcp_done, s_in_done[b ^ 1]));
         }
-        memcpy(plane + (size_t)y * PLANE_W, s_prow, PLANE_W);
+        if (out_pending[b]) {
+            xSemaphoreTake(s_out_done[b], portMAX_DELAY);
+        }
+        int64_t t1 = esp_timer_get_time();
+        for (unsigned r = 0; r < CHUNK_ROWS / 2; r++) {
+            extract_row(s_in[b] + (2u * r + parity) * LINE_BYTES, s_out[b] + r * PLANE_W, col);
+        }
+        int64_t t2 = esp_timer_get_time();
+        ESP_ERROR_CHECK(esp_async_memcpy(s_mcp, plane + (size_t)c * CHUNK_OUT_BYTES, s_out[b],
+                                         CHUNK_OUT_BYTES, mcp_done, s_out_done[b]));
+        out_pending[b] = true;
+        s_split_wait_in_us += t1 - t0;
+        s_split_ext_us += t2 - t1;
     }
+    int64_t t3 = esp_timer_get_time();
+    for (int b = 0; b < 2; b++) {
+        if (out_pending[b]) {
+            xSemaphoreTake(s_out_done[b], portMAX_DELAY);
+        }
+    }
+    s_split_wait_out_us += esp_timer_get_time() - t3;
+}
+
+// A check on the split, for the first frame: every 97th plane pixel against the RAW10 frame.
+static unsigned check_plane(const uint8_t *raw, const uint8_t *plane, unsigned p)
+{
+    unsigned bad = 0;
+    for (size_t i = 0; i < PLANE_BYTES; i += 97) {
+        size_t y = i / PLANE_W, x = i % PLANE_W;
+        size_t px = 2 * x + (p & 1);  // pixel column in the raw row
+        uint8_t want = raw[(2 * y + (p >> 1)) * LINE_BYTES + px / 4 * 5 + px % 4];
+        bad += plane[i] != want;
+    }
+    return bad;
 }
 
 static void writer_task(void *arg)
@@ -607,7 +705,7 @@ void app_main(void)
     size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
     size_t want = largest > 512u * 1024u ? largest - 512u * 1024u : 0;
     s_ring = want ? jpeg_alloc_encoder_mem(want, &out_cfg, &s_ring_cap) : NULL;
-    ok = ok && s_raw && plane && s_ring;
+    ok = ok && s_raw && plane && s_ring && split_init();
     record("RESULT test=\"memory\" frame=%d plane=%d ring_MB=%.1f", s_raw != NULL, plane != NULL,
            s_ring_cap / 1e6);
 
@@ -661,6 +759,9 @@ void app_main(void)
             for (unsigned p = 0; p < 4 && !failure; p++) {
                 split_raw10_plane(s_raw, plane, p);
                 split_done = esp_timer_get_time();
+                if (processed == 0) {
+                    s_check_bad += check_plane(s_raw, plane, p);
+                }
                 rec_t r = {.frame = processed, .plane = (int)p};
                 size_t room = 0;
                 r.off = ring_reserve(&room, &frame_wait);
@@ -717,6 +818,11 @@ void app_main(void)
                s_write_us / 1000.0 / written, s_worst_write_us / 1000.0,
                (unsigned long long)(s_bytes_written / written), s_peak_used / 1e6,
                s_peak_frames_held, last_seen);
+        record("RESULT test=\"split breakdown, per frame\" wait_in_ms=%.1f extract_ms=%.1f "
+               "wait_out_ms=%.1f check_sampled_wrong=%u",
+               s_split_wait_in_us / 1000.0 / (processed ? processed : 1),
+               s_split_ext_us / 1000.0 / (processed ? processed : 1),
+               s_split_wait_out_us / 1000.0 / (processed ? processed : 1), s_check_bad);
         esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
     }
 

@@ -46,3 +46,43 @@ inside the 932 ms window. The scene was dark, so a frame came to 141 KB and the 
 nothing about a lit scene's. `../p4-jpeg-bench` measured those, with a still's planes at
 4.8 MB a frame. Sensor planes will be larger than a still's. When there is a lit scene, this bench is to be
 rerun for the write side, not extrapolated from those.
+
+## The plane split
+
+The split is most of the compute. Per frame, four planes of 1296 rows, each row picked out of
+a RAW10 row (5760 bytes) as 2304 bytes:
+
+| Version | Per frame |
+|---|---|
+| CPU copies rows in and out of PSRAM through an SRAM line buffer, byte-wise pick | copy in 297 ms, pick 121 ms, copy out 118 ms; compute 623 ms (with timing) |
+| AXI GDMA (`esp_async_memcpy`) moves 16 raw rows in and 8 plane rows out per chunk, double-buffered; word-wise pick in C | waiting on rows in 230 ms, pick 137 ms, waiting on rows out 0.4 ms; compute 495 ms |
+
+The DMA version is what the firmware does. It reads every raw row once per plane, both row
+parities, so about 60 MB a frame. DMA-ing only the plane's rows would halve that, at the cost
+of one transfer per row. A sampled check (every 97th plane pixel against the RAW10 frame) runs
+on the first frame and found none wrong.
+
+### Tried and dropped: the pick in PIE vector instructions (2026-12-20)
+
+From the ESP32-P4 TRM v1.0, chapter 4. PIE has 128-bit loads and stores (forced to 16-byte
+alignment), unaligned access through `ESP.LD.128.USAR.IP` plus `ESP.SRC.Q`, and zip/unzip at
+8/16/32 bits (`ESP.VUNZIPT.8` is three-way). It has no byte shuffle or permute. RAW10's 5-byte
+groups therefore went through words. Pass 1 loaded each group's four high bytes as the word at
+byte 5g, using two aligned loads and a funnel shift per word, then paired them with
+`ESP.VZIP.32` and stored 8 bytes at a time. Pass 2 used `ESP.VUNZIP.8` over the compacted row
+to split the even and odd columns. It was correct: no byte differed from the C version over
+both columns of a pseudo-random row. But a frame's worth of rows in SRAM took 120.7 ms against
+118.5 ms in C, and in the pipeline the pick took 144.5 ms against 136 ms. Reusing each aligned
+block for several words saves a few instructions per 16 bytes, not enough to change that.
+So the C stays.
+
+Worth trying again if:
+- the data stops being 5-byte groups. A sensor mode that sends RAW8 (DT 0x2a) makes the pick
+  one `VUNZIP.8` per 32 bytes, and so does any unpacking done elsewhere;
+- a later PIE, or another engine, gains a byte shuffle (a table-driven permute handles the
+  stride directly);
+- the pick becomes the limit. At one frame a second it is 137 of 495 ms, with the split done
+  about 570 ms after a frame ends, inside the 932 ms window.
+
+PIE address registers must be x8-x15 or x24-x31: the encodings carry `rs1[4]` and `rs1[2:0]`,
+with bit 3 implied. The assembler wants `-march=..._xespv`, which IDF's build already sets.
