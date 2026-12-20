@@ -128,6 +128,22 @@
         "context": "firmware/p4-jpeg-bench",
         "output_mount": "/out",
         "artifact_glob": "*.bin"
+      },
+      "p4-imx708-bench": {
+        "paths": [
+          "firmware/p4-imx708-bench/**"
+        ],
+        "context": "firmware/p4-imx708-bench",
+        "output_mount": "/out",
+        "artifact_glob": "*.bin"
+      },
+      "p4-campod-bench": {
+        "paths": [
+          "firmware/p4-campod-bench/**"
+        ],
+        "context": "firmware/p4-campod-bench",
+        "output_mount": "/out",
+        "artifact_glob": "*.bin"
       }
     }
   }

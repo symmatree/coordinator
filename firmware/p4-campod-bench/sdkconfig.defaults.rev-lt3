@@ -1,0 +1,4 @@
+# ESP32-P4 chip revisions below v3.0. IDF builds for v3.0 and later by default, and an image
+# for one family does not boot on the other (esp_hw_support/port/esp32p4/Kconfig.hw_support).
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESP32P4_REV_MIN_0=y

@@ -6,3 +6,6 @@ CONFIG_SPIRAM_SPEED_200M=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# Optimise for speed: the plane split is a CPU loop, and the -Og default left it several times
+# slower than its few ALU operations a word.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
