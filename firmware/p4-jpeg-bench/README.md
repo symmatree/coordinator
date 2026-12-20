@@ -135,3 +135,22 @@ in all for ring space, at most 222 ms at a time. Compute (split and encode) was 
 1 fps holds with a little to spare on this card, 750 ms does not. The ring
 peaked at 13.8 MB of 14.9 with frames of 4.8 MB; sensor planes will compress worse than the
 still's, and so take more of it.
+
+### A second card (4d7fc7c)
+
+A SanDisk Extreme 256 GB (U3, A2, V30), FAT32, failed every SDR50 tuning read at 100 MHz
+(`read_tuning_block` 0x107), then the mount (`ESP_ERR_TIMEOUT`); the PNY tunes at phase 2 on
+the same board. The firmware now power-cycles the card and mounts it at high speed (40 MHz,
+3.3 V) when SDR50 fails. There, the stream at 1 s: 300 frames, none dropped or overrun, write
+median 591 / max 633 ms, never over 1 s, ring peak 2.4 MB. At 750 ms, 196 of 200 frames were
+written and 193 overran, with compute (768 ms a frame) longer than the period. Slower per frame
+than the PNY at SDR50 but without its stalls. Making the SDR50 tuning work on this card is a
+hardening item, not on the bring-up path.
+
+### The stream read back (724986f)
+
+`split_stream.py` on the PNY's `p4run/a.p4s` (1.9 GB, phase a, 300 frames at 1 s): the end
+record, 300 frames, 1200 planes; every plane byte-identical across all 300 frames (one
+sha256 each), as the same mosaic was encoded each time; frame 0 identical to an earlier
+run's `f00_*.jpg`; frame 299's Gb decodes to the aerial image, 2304x1296 L, mean absolute
+difference 2.46 from the source plane, at most 24.

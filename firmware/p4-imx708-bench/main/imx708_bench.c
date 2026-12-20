@@ -27,6 +27,7 @@
 #include "esp_ldo_regulator.h"
 #include "esp_log.h"
 #include "esp_partition.h"
+#include "esp_system.h"
 #include "esp_rom_crc.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -59,6 +60,7 @@ static const char *TAG = "imx708_bench";
 #define REG_TP_GB 0x0608
 #define TP_SOLID 1
 #define TP_PN9 4
+#define TP_OFF 0
 
 // The full-resolution mode, and the driver's defaults for the controls it applies after the
 // register tables (imx708.c: vblank_default 58, IMX708_EXPOSURE_DEFAULT, ANA_GAIN_MIN,
@@ -78,7 +80,7 @@ static const char *TAG = "imx708_bench";
 // Solid-colour values, distinct in every bit position that RAW10 packing splits.
 static const uint16_t TP_VALUES[4] = {0x155, 0x2aa, 0x0f0, 0x30f};  // R, Gr, B, Gb
 
-#define MAX_LINES 40
+#define MAX_LINES 48
 static char s_lines[MAX_LINES][240];
 static int s_nlines;
 
@@ -308,6 +310,40 @@ static bool sensor_setup(void)
            write16(REG_TP_B, TP_VALUES[2]) == ESP_OK && write16(REG_TP_GB, TP_VALUES[3]) == ESP_OK;
 }
 
+// Send the frozen frame over the console as base64 between marker lines, with its length and
+// CRC-32, for get_frame.py on the host.
+static void dump_frame(const uint8_t *f, size_t n, unsigned first_row, unsigned rows)
+{
+    static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static char line[4 * 1024 / 3 + 8];
+    uint32_t crc = esp_rom_crc32_le(0, f, n);
+    printf("\nP4FRAME BEGIN width=%u height=%u first_row=%u rows=%u format=RAW10 bytes=%u "
+           "crc32=%08lx\n",
+           WIDTH, HEIGHT, first_row, rows, (unsigned)n, (unsigned long)crc);
+    for (size_t off = 0; off < n; off += 3 * 1024) {
+        size_t len = n - off < 3 * 1024 ? n - off : 3 * 1024;
+        size_t o = 0;
+        for (size_t i = 0; i < len; i += 3) {
+            uint32_t v = (uint32_t)f[off + i] << 16;
+            if (i + 1 < len) v |= (uint32_t)f[off + i + 1] << 8;
+            if (i + 2 < len) v |= f[off + i + 2];
+            line[o++] = b64[v >> 18 & 63];
+            line[o++] = b64[v >> 12 & 63];
+            line[o++] = i + 1 < len ? b64[v >> 6 & 63] : '=';
+            line[o++] = i + 2 < len ? b64[v & 63] : '=';
+        }
+        line[o++] = '\n';
+        fwrite(line, 1, o, stdout);
+        // Let the idle task and the USB console's drain run.
+        if ((off / (3 * 1024)) % 16 == 15) {
+            fflush(stdout);
+            vTaskDelay(1);
+        }
+    }
+    printf("P4FRAME END\n");
+    fflush(stdout);
+}
+
 static void capture(esp_cam_ctlr_handle_t cam, int pattern)
 {
     if (!sensor_setup()) {
@@ -363,7 +399,7 @@ static void capture(esp_cam_ctlr_handle_t cam, int pattern)
     esp_cam_ctlr_stop(cam);
     int frames = s_frames;
     double fps = frames > 1 ? (frames - 1) * 1e6 / (s_last_us - s_first_us) : 0;
-    const char *name = pattern == TP_SOLID ? "solid colour" : "PN9";
+    const char *name = pattern == TP_SOLID ? "solid colour" : pattern == TP_PN9 ? "PN9" : "image";
     record("RESULT test=\"%s stream\" frames=%d fps=%.2f frozen=%d", name, frames, fps, got);
     if (!got) {
         return;
@@ -377,6 +413,11 @@ static void capture(esp_cam_ctlr_handle_t cam, int pattern)
            guard_intact(f));
     if (pattern == TP_SOLID) {
         check_solid(f);
+    }
+    if (pattern == TP_OFF) {
+        // The middle 256 rows: a test of the console as a way to get frames off.
+        const unsigned rows = 256, first = HEIGHT / 2 - rows / 2;
+        dump_frame(f + (size_t)first * LINE_BYTES, (size_t)rows * LINE_BYTES, first, rows);
     }
 }
 
@@ -399,6 +440,7 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &dev_cfg, &s_cam));
 
+    record("RESULT test=\"boot\" reset_reason=%d", (int)esp_reset_reason());
     uint8_t id[2] = {0};
     esp_err_t err = read_n(REG_CHIP_ID, id, 2);
     unsigned chip = (unsigned)id[0] << 8 | id[1];
@@ -476,6 +518,7 @@ void app_main(void)
             ESP_ERROR_CHECK(esp_cam_ctlr_enable(cam));
             capture(cam, TP_SOLID);
             capture(cam, TP_PN9);
+            capture(cam, TP_OFF);
         }
     }
 

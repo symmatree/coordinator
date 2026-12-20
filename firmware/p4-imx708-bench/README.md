@@ -92,3 +92,19 @@ the check on the packing.
 14.35 fps is the sensor free-running at frame length 2650, not the design rate: the campod
 takes one frame a second, set by a longer frame length or by locking frame start to the PPS
 (coordinator#824).
+
+## Open (2026-12-19)
+
+- **Getting a real frame off the board.** The firmware's last step captures a frame with the
+  test pattern off and sends it over the console as base64 between `P4FRAME BEGIN` and
+  `P4FRAME END` lines (`get_frame.py` takes it out of a capture of the console). The whole
+  frame, about 20 MB of text, never arrived: the board reset part-way through, every time,
+  and came up again into the same capture and dump. The firmware now records the reset
+  reason at boot and sends only the middle 256 rows, to test the console as a way out.
+  Writing the frame to the SD card is the other route.
+- **A wedged link needs a power cycle.** After a run of those resets mid-stream, the sensor
+  still streamed after its software reset, but the CSI host logged payload-CRC, sequence and
+  frame-boundary errors and no frame completed. Only removing the board's power, which also
+  powers the module, cleared it.
+- **PN9 is not decoded.** The rows printed are stable from run to run; checking them needs
+  the sensor's PN9 definition (bit order, and how it maps onto 10-bit pixels).
