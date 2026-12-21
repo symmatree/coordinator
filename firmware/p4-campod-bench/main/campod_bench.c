@@ -35,7 +35,10 @@
 #include "esp_cam_ctlr_csi.h"
 #include "esp_heap_caps.h"
 #include "esp_ldo_regulator.h"
+#include "esp_app_desc.h"
+#include "esp_chip_info.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_mac.h"
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
@@ -103,11 +106,58 @@ static const char *TAG = "campod_bench";
 #define PLANE_BYTES (PLANE_W * PLANE_H)  // 2,985,984
 #define RUN_QUALITY 90
 #define RUN_FRAMES 120
+#define LOG_FLUSH_US 5000000  // a log record at most every 5 s, plus one at the end
 #define STREAM_BYTES_PER_FRAME (8u * 1024u * 1024u)  // preallocated a frame
 
 #define MAX_LINES 24
 static char s_lines[MAX_LINES][400];
 static int s_nlines;
+
+// The run's log: text lines, each "t=<us since boot> <text>", collected in RAM and written
+// into the capture stream as P4LG records by the writer task, in order with the planes (the
+// format is in ../p4-jpeg-bench/README.md, "The stream format"). No separate file while
+// capturing: one sequential stream is what the card writes fastest. Lines from before the
+// stream opens go into its first log record; if it never opens, they go to RUN_DIR/boot.log.
+#define LOG_BYTES 16384
+static char s_log[2][LOG_BYTES];
+static size_t s_log_len;
+static int s_log_cur;
+static unsigned s_log_dropped;
+static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void log_line(const char *fmt, ...)
+{
+    char line[400];
+    int n = snprintf(line, sizeof(line), "t=%lld ", (long long)esp_timer_get_time());
+    va_list ap;
+    va_start(ap, fmt);
+    n += vsnprintf(line + n, sizeof(line) - n - 1, fmt, ap);
+    va_end(ap);
+    if (n > (int)sizeof(line) - 2) {
+        n = sizeof(line) - 2;
+    }
+    line[n++] = '\n';
+    taskENTER_CRITICAL(&s_log_mux);
+    if (s_log_len + n <= LOG_BYTES) {
+        memcpy(s_log[s_log_cur] + s_log_len, line, n);
+        s_log_len += n;
+    } else {
+        s_log_dropped++;
+    }
+    taskEXIT_CRITICAL(&s_log_mux);
+}
+
+// Take the lines collected so far, and start collecting into the other buffer.
+static const char *log_take(size_t *len)
+{
+    taskENTER_CRITICAL(&s_log_mux);
+    const char *buf = s_log[s_log_cur];
+    *len = s_log_len;
+    s_log_cur ^= 1;
+    s_log_len = 0;
+    taskEXIT_CRITICAL(&s_log_mux);
+    return buf;
+}
 
 static void record(const char *fmt, ...)
 {
@@ -118,8 +168,12 @@ static void record(const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(s_lines[s_nlines], sizeof(s_lines[0]), fmt, ap);
     va_end(ap);
-    printf("%s\n", s_lines[s_nlines++]);
+    printf("%s\n", s_lines[s_nlines]);
+    log_line("%s", s_lines[s_nlines++]);
 }
+
+typedef struct stream_walk stream_walk_t;
+static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list);
 
 // Switch the card on gently. Turning FET1 fully on at once into an uncharged card tripped
 // the brownout detector on every warm boot (p4-local, 2026-12-19: 234 resets, one every
@@ -643,6 +697,38 @@ static unsigned green_median(const uint8_t *f)
     return 1020;
 }
 
+// A log record: a 128-byte header ("P4LG", sequence number, text length, zero-filled), the
+// text, and zeros to the next 512-byte boundary, so every write stays sector-aligned.
+#define REC_LOG (-2)
+static uint8_t s_log_rec[PLANE_HEADER + LOG_BYTES + RING_ALIGN] __attribute__((aligned(128)));
+static uint32_t s_log_seq;
+
+static void write_log_record(void)
+{
+    size_t len;
+    const char *text = log_take(&len);
+    if (len == 0 || s_fd < 0) {
+        return;
+    }
+    uint32_t *h = (uint32_t *)s_log_rec;
+    memset(s_log_rec, 0, PLANE_HEADER);
+    memcpy(h, "P4LG", 4);
+    h[1] = s_log_seq++;
+    h[2] = (uint32_t)len;
+    memcpy(s_log_rec + PLANE_HEADER, text, len);
+    size_t n = (PLANE_HEADER + len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
+    memset(s_log_rec + PLANE_HEADER + len, 0, n - PLANE_HEADER - len);
+    if (!s_write_failure && write(s_fd, s_log_rec, n) != (ssize_t)n) {
+        s_write_failure = "write";
+    }
+}
+
+static void log_flush(void)
+{
+    rec_t r = {.frame = REC_LOG};
+    xQueueSend(s_rec_q, &r, portMAX_DELAY);
+}
+
 static void writer_task(void *arg)
 {
     (void)arg;
@@ -650,6 +736,10 @@ static void writer_task(void *arg)
     for (;;) {
         rec_t r;
         xQueueReceive(s_rec_q, &r, portMAX_DELAY);
+        if (r.frame == REC_LOG) {
+            write_log_record();
+            continue;
+        }
         if (r.frame < 0) {
             break;
         }
@@ -664,6 +754,8 @@ static void writer_task(void *arg)
         if (r.plane == 3) {
             printf("  frame %03d written in %.1f ms, ring %.1f MB\n", r.frame, frame_us / 1000.0,
                    s_used / 1e6);
+            log_line("written frame=%d write_ms=%.1f ring_mb=%.2f", r.frame, frame_us / 1000.0,
+                     s_used / 1e6);
             s_write_us += frame_us;
             s_worst_write_us = frame_us > s_worst_write_us ? frame_us : s_worst_write_us;
             s_frames_written++;
@@ -729,13 +821,16 @@ static void close_stream(int frames)
 #define STREAM_HEADER 128u
 #define STREAM_SECTOR 512u
 
-typedef struct {
+struct stream_walk {
     const char *want;  // NULL: just find the end
     int frame, plane;  // the plane to find, if want
     off_t found_off;   // its JPEG's offset, or -1
     uint32_t found_len;
     off_t end;         // bytes up to and including the end record (or the last plane)
-} stream_walk_t;
+    size_t log_bytes;  // log text in the stream
+    int planes, log_records;
+    httpd_req_t *log;  // if set, the log text is sent here as it is found
+};
 
 static const char *STREAM_PLANES[4] = {"R", "Gr", "Gb", "B"};
 
@@ -743,6 +838,7 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
 {
     off_t pos = 0;
     int next_frame = 0, next_plane = 0;
+    uint32_t next_log = 0;
     uint32_t h[4];
     static char line[64];
     w->found_off = -1;
@@ -754,6 +850,30 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
             pos += STREAM_SECTOR;
             break;
         }
+        if (memcmp(h, "P4LG", 4) == 0) {
+            // A log record: header, then h[2] bytes of text. Out of sequence means stale.
+            if (h[1] != next_log) {
+                break;
+            }
+            if (w->log) {
+                static char text[2048];
+                off_t left = h[2];
+                lseek(fd, pos + STREAM_HEADER, SEEK_SET);
+                while (left > 0) {
+                    ssize_t n = read(fd, text, left < (off_t)sizeof(text) ? (size_t)left : sizeof(text));
+                    if (n <= 0) {
+                        break;
+                    }
+                    httpd_resp_send_chunk(w->log, text, n);
+                    left -= n;
+                }
+            }
+            w->log_bytes += h[2];
+            w->log_records++;
+            next_log++;
+            pos += (STREAM_HEADER + h[2] + STREAM_SECTOR - 1) / STREAM_SECTOR * STREAM_SECTOR;
+            continue;
+        }
         if (memcmp(h, "P4PL", 4) != 0 || (int)h[1] != next_frame || (int)h[2] != next_plane) {
             break;
         }
@@ -762,6 +882,7 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
                              STREAM_PLANES[next_plane], (unsigned long)h[3]);
             httpd_resp_send_chunk(list, line, n);
         }
+        w->planes++;
         if (w->want && next_frame == w->frame && next_plane == w->plane) {
             w->found_off = pos + STREAM_HEADER;
             w->found_len = h[3];
@@ -794,7 +915,8 @@ static esp_err_t send_range(httpd_req_t *req, int fd, off_t off, off_t len)
     return err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : err;
 }
 
-// GET <stream without .p4s>/ lists its planes; GET <stream without .p4s>/NNN_P.jpg serves one.
+// GET <stream without .p4s>/ lists its planes and its log; GET <stream without .p4s>/NNN_P.jpg
+// serves one plane, and <stream without .p4s>/log.txt the log records' text in order.
 static bool serve_stream_view(httpd_req_t *req, const char *path)
 {
     static char stream[CONFIG_HTTPD_MAX_URI_LEN + 32];
@@ -807,6 +929,19 @@ static bool serve_stream_view(httpd_req_t *req, const char *path)
     if (!listing && slash) {
         snprintf(stream, sizeof(stream), "%.*s.p4s", (int)(slash - path), path);
         char name[8];
+        if (stat(stream, &st) == 0 && strcmp(slash + 1, "log.txt") == 0) {
+            int fd = open(stream, O_RDONLY);
+            if (fd < 0) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "open failed");
+                return true;
+            }
+            httpd_resp_set_type(req, "text/plain");
+            stream_walk_t w = {.log = req};
+            stream_walk(fd, &w, NULL);
+            httpd_resp_send_chunk(req, NULL, 0);
+            close(fd);
+            return true;
+        }
         if (stat(stream, &st) != 0 || sscanf(slash + 1, "%d_%7[^.].jpg", &frame, name) != 2) {
             return false;
         }
@@ -830,6 +965,9 @@ static bool serve_stream_view(httpd_req_t *req, const char *path)
     if (listing) {
         httpd_resp_set_type(req, "text/plain");
         stream_walk(fd, &w, req);
+        static char line[48];
+        int n = snprintf(line, sizeof(line), "log.txt %lu\n", (unsigned long)w.log_bytes);
+        httpd_resp_send_chunk(req, line, n);
         httpd_resp_send_chunk(req, NULL, 0);
     } else {
         stream_walk(fd, &w, NULL);
@@ -960,6 +1098,23 @@ void app_main(void)
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usj));
     usb_serial_jtag_vfs_use_driver();
     ESP_LOGI(TAG, "start");
+    {
+        const esp_app_desc_t *app = esp_app_get_description();
+        char sha[17];
+        esp_app_get_elf_sha256(sha, sizeof(sha));
+        esp_chip_info_t chip;
+        esp_chip_info(&chip);
+        // In esp_reset_reason_t's order (IDF v6.1.1).
+        static const char *REASONS[] = {"unknown", "power-on", "external", "software", "panic",
+                                        "interrupt-watchdog", "task-watchdog", "watchdog",
+                                        "deep-sleep", "brownout", "sdio", "usb", "jtag",
+                                        "efuse", "power-glitch", "cpu-lockup"};
+        int rr = (int)esp_reset_reason();
+        log_line("boot reset_reason=%s(%d) app=%s version=%s idf=%s elf_sha256=%s chip_rev=%u.%u",
+                 rr >= 0 && rr < (int)(sizeof(REASONS) / sizeof(REASONS[0])) ? REASONS[rr] : "?",
+                 rr, app->project_name, app->version, app->idf_ver, sha, chip.revision / 100,
+                 chip.revision % 100);
+    }
 
     // Card first: power-cycle, mount (SDR50, else high speed), 16-beat SD DMA burst.
     sd_pwr_ctrl_ldo_config_t ldo_config = {.ldo_chan_id = SD_IO_LDO_CHAN};
@@ -1010,6 +1165,17 @@ void app_main(void)
 
     esp_cam_ctlr_handle_t cam = ok ? camera_start() : NULL;
     ok = ok && cam && open_stream();
+    if (!ok && card) {
+        // No stream: the lines so far are the only record of why. One small file, once.
+        size_t len;
+        const char *text = log_take(&len);
+        mkdir(RUN_DIR, 0775);
+        FILE *f = fopen(RUN_DIR "/boot.log", "w");
+        if (f) {
+            fwrite(text, 1, len, f);
+            fclose(f);
+        }
+    }
     if (ok) {
         s_frame_sem = xSemaphoreCreateCounting(64, 0);
         s_rec_q = xQueueCreate(16, sizeof(rec_t));
@@ -1017,6 +1183,8 @@ void app_main(void)
         s_writer_done = xSemaphoreCreateBinary();
         ring_reset();
         xTaskCreatePinnedToCore(writer_task, "sd_writer", 6144, NULL, 5, NULL, 1);
+        // The boot and setup lines are the stream's first record.
+        log_flush();
         ESP_ERROR_CHECK(esp_cam_ctlr_start(cam));
         ESP_ERROR_CHECK(write8(REG_MODE_SELECT, 1));
 
@@ -1028,6 +1196,7 @@ void app_main(void)
         int64_t first_end = 0, last_end = 0, worst_late_start_us = 0;
         const char *failure = NULL;
         int last_seen = 0;
+        int64_t last_flush = esp_timer_get_time();
         unsigned gain_code = ANALOG_GAIN, med_sum = 0;
         int64_t prev_end = 0;
         for (int f = 0; f < RUN_FRAMES && !failure; f++) {
@@ -1048,6 +1217,7 @@ void app_main(void)
             last_end = end;
             worst_late_start_us = t0 - end > worst_late_start_us ? t0 - end : worst_late_start_us;
             int64_t frame_wait = 0, split_done = 0;
+            uint32_t plane_len[4] = {0};
             for (unsigned p = 0; p < 4 && !failure; p++) {
                 split_raw10_plane(s_raw, plane, p);
                 split_done = esp_timer_get_time();
@@ -1070,6 +1240,7 @@ void app_main(void)
                 hdr[2] = p;
                 hdr[3] = r.len;
                 esp_cache_msync(hdr, PLANE_HEADER, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+                plane_len[p] = r.len;
                 ring_push(&r, p == 0);
             }
             // Gain for a later frame, from this one, while the buffer still holds it. The CPU
@@ -1093,15 +1264,51 @@ void app_main(void)
             compute_us += c;
             worst_compute_us = c > worst_compute_us ? c : worst_compute_us;
             wait_us += frame_wait;
+            log_line("frame %d end_us=%lld split_done_ms=%.1f compute_ms=%.1f ring_wait_ms=%.1f "
+                     "gain_code=%u green_median=%u planes=%lu,%lu,%lu,%lu dropped=%d overrun=%d",
+                     processed, (long long)end, split_us / 1000.0, c / 1000.0, frame_wait / 1000.0,
+                     gain_code, med, (unsigned long)plane_len[0], (unsigned long)plane_len[1],
+                     (unsigned long)plane_len[2], (unsigned long)plane_len[3], dropped, overrun);
+            if (esp_timer_get_time() - last_flush >= LOG_FLUSH_US) {
+                log_flush();
+                last_flush = esp_timer_get_time();
+            }
             processed++;
         }
         write8(REG_MODE_SELECT, 0);
         vTaskDelay(pdMS_TO_TICKS(1200));
         esp_cam_ctlr_stop(cam);
+        log_line("capture end frames=%d dropped=%d overrun=%d failure=%s", processed, dropped,
+                 overrun, failure ? failure : "none");
+        log_flush();
         rec_t stop = {.frame = -1};
         xQueueSend(s_rec_q, &stop, portMAX_DELAY);
         xSemaphoreTake(s_writer_done, portMAX_DELAY);
         close_stream(s_frames_written);
+        // Read the stream back as the server and split_stream.py will: what is on the card,
+        // not what was meant to be.
+        int rfd = open(RUN_DIR "/run.p4s", O_RDONLY);
+        if (rfd >= 0) {
+            stream_walk_t w = {0};
+            stream_walk(rfd, &w, NULL);
+            record("RESULT test=\"stream readback\" planes=%d frames=%d log_records=%d "
+                   "log_bytes=%u end_bytes=%lld log_lines_dropped=%u",
+                   w.planes, w.planes / 4, w.log_records, (unsigned)w.log_bytes,
+                   (long long)w.end, s_log_dropped);
+            // The log's first record, on the console.
+            uint32_t h[4];
+            static char text[1200];
+            if (lseek(rfd, 0, SEEK_SET) == 0 && read(rfd, h, sizeof(h)) == sizeof(h) &&
+                memcmp(h, "P4LG", 4) == 0) {
+                size_t n = h[2] < sizeof(text) - 1 ? h[2] : sizeof(text) - 1;
+                lseek(rfd, STREAM_HEADER, SEEK_SET);
+                n = read(rfd, text, n);
+                text[n] = 0;
+                printf("--- first log record (%lu bytes), first %u:\n%s\n---\n",
+                       (unsigned long)h[2], (unsigned)n, text);
+            }
+            close(rfd);
+        }
         int written = s_frames_written ? s_frames_written : 1;
         if (failure || s_write_failure) {
             record("RESULT test=\"capture\" failed=\"%s\"", failure ? failure : s_write_failure);

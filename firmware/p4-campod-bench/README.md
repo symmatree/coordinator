@@ -153,3 +153,36 @@ included, against 1,006,632,960 sent before), and every one of the 480 planes it
 The capture before it, with the camera turned away from the bench: `frames=120 dropped=0
 overrun=0 fps=1.000 compute_ms_mean=513.8 write_ms_mean=57.5 write_ms_max=477.7
 bytes_per_frame=532695`, gain at its 16x maximum, green median 72.
+
+## The log
+
+The run's log is in the stream, not in a file of its own. A second file would be a second
+write pattern on the card: small writes elsewhere, and the same tail sector rewritten on
+every flush. That is the scattered writing that made four files a frame slow in
+`../p4-jpeg-bench`.
+
+- **Lines:** `t=<us since boot> <text>`, collected in RAM. Every `RESULT` line goes into the
+  log, plus:
+  - at boot: the reset reason by name, the firmware's ELF hash, the IDF version and the chip
+    revision;
+  - per frame: its end time, when its split was done, compute and ring-wait times, the gain
+    code, the green median, the four plane sizes, and the drop and overrun counts so far;
+  - per frame written: its write time and the ring's fill;
+  - at the end: the totals and any failure.
+- **Records:** the writer task writes them into the stream as P4LG records (the format is in
+  `../p4-jpeg-bench/README.md`), so they land in order with the planes. The boot and setup
+  lines are the stream's first record, written before capture starts. After that, a record
+  at most every 5 s, and a last one before the end record.
+- **Reading it:** `split_stream.py` writes it to `<stem>_log.txt`, and the server serves it as
+  `p4cap/run/log.txt` and lists it in `p4cap/run/`.
+- **No stream:** if the stream never opens (sensor setup, buffers, preallocation) but the card
+  mounted, the lines so far go to `p4cap/boot.log`, one small file, once. With the card
+  missing or not mounting, the USB console is the only record.
+- **Overflow:** lines that don't fit the 16 KB buffer before the next flush are counted, not
+  written.
+
+Measured (2026-12-21, PNY Elite-X at SDR50): 120 frames, unchanged at 1.000 fps with none
+dropped or overrun. The firmware read its own stream back after closing it: 480 planes, 24 log
+records, 28 KB of log text, no lines dropped. The first record held the boot and setup lines.
+One of those showed the boot before the run had reset on a brownout: the reset reason is the
+first thing the log says, which is why it's there.

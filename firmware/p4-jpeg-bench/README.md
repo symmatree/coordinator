@@ -38,6 +38,10 @@ A stream (`.p4s`) is a run of 512-byte-aligned records, every number little-endi
 - **A plane:** a 128-byte header, its JPEG, then zeros to the next 512-byte boundary. The
   header is `P4PL`, then the frame number, the plane (0 R, 1 Gr, 2 Gb, 3 B) and the JPEG's
   length in bytes, then zeros. Planes come in order: frame 0's R, Gr, Gb, B, then frame 1's.
+- **A log record:** a 128-byte header, its text, then zeros to the next 512-byte boundary. The
+  header is `P4LG`, then a sequence number (from 0, one per record) and the text's length in
+  bytes, then zeros. The text is lines of `t=<microseconds since boot> <text>`. Log records
+  fall between planes, wherever the writer put them; `../p4-campod-bench` writes them.
 - **The end:** 512 bytes, `P4EN`, then the number of frames, then zeros. The file goes on
   past it to its preallocated size, and that space can hold an earlier run's records.
 
@@ -48,7 +52,7 @@ dependencies) writes them out one file each:
 python3 split_stream.py a.p4s out/    # out/a_000_R.jpg, out/a_000_Gr.jpg, ...
 ```
 
-It stops at the end record and checks the frame count against it. A stream without one (the
+It writes the log records' text, in order, to `<stem>_log.txt`. It stops at the end record and checks the frame count against it. A stream without one (the
 run was cut short) is read up to the first record that is not the next plane in order, with
 a warning.
 
