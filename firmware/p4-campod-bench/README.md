@@ -131,9 +131,24 @@ receive windows are 64 KB. The network stack takes the image from 476 KB to 707 
 2026-12-20, PNY Elite-X at SDR50, the board on the bench network: it got 10.0.2.38, and
 `campod-p4-e2e56b.local.symmatree.com` resolved to it. The whole 1,006,632,960-byte stream
 file came over in 88 s, 11.4 MB/s (91.5 Mbit/s on a 100 Mbit link). `split_stream.py` on the
-copy found the end record and all 120 frames. That file is preallocated to 8 MB a frame, so
-most of it is empty space past the end record; serving only up to the end record would cut a
-short run's pull to its data.
+copy found the end record and all 120 frames. That pull predates stream-aware serving (below): it
+sent the whole preallocated file, most of it empty space past the end record.
+
+A stream (`.p4s`) is served by its records rather than as a file:
+
+```sh
+curl -o run.p4s http://campod-p4-e2e56b/p4cap/run.p4s       # only up to the end record
+curl http://campod-p4-e2e56b/p4cap/run/                     # 000_R.jpg 41592 ... one plane a line
+curl -o 012_R.jpg http://campod-p4-e2e56b/p4cap/run/012_R.jpg
+```
+
+The server walks the stream's plane headers the way `split_stream.py` does. It stops at the end
+record, or at the first record that isn't the next plane in order, and sends the file only up
+to there. `run/` is a view of the stream, not a directory on the card: a listing of its planes,
+each one served straight from the stream. Checked off the board, with the walker compiled
+natively and run on the stream pulled above: its end came to 64,109,056 bytes (the end record
+included, against 1,006,632,960 sent before), and every one of the 480 planes it found matched
+`split_stream.py`'s output byte for byte.
 
 The capture before it, with the camera turned away from the bench: `frames=120 dropped=0
 overrun=0 fps=1.000 compute_ms_mean=513.8 write_ms_mean=57.5 write_ms_max=477.7

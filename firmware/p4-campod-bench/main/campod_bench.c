@@ -721,6 +721,129 @@ static void close_stream(int frames)
 #define ETH_PHY_RST_GPIO 51
 #define SERVE_CHUNK (32 * 1024)
 
+// A stream (../p4-jpeg-bench/README.md, "The stream format") is walked record by record: a
+// plane record's 128-byte header gives its JPEG's length, so the next record starts at the
+// next 512-byte boundary after it. The walk ends at the end record, or at the first record that
+// is not the next plane in order (a run cut short: what follows is preallocated space that may
+// hold an earlier run's records), the same rule as split_stream.py.
+#define STREAM_HEADER 128u
+#define STREAM_SECTOR 512u
+
+typedef struct {
+    const char *want;  // NULL: just find the end
+    int frame, plane;  // the plane to find, if want
+    off_t found_off;   // its JPEG's offset, or -1
+    uint32_t found_len;
+    off_t end;         // bytes up to and including the end record (or the last plane)
+} stream_walk_t;
+
+static const char *STREAM_PLANES[4] = {"R", "Gr", "Gb", "B"};
+
+static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
+{
+    off_t pos = 0;
+    int next_frame = 0, next_plane = 0;
+    uint32_t h[4];
+    static char line[64];
+    w->found_off = -1;
+    for (;;) {
+        if (lseek(fd, pos, SEEK_SET) != pos || read(fd, h, sizeof(h)) != (ssize_t)sizeof(h)) {
+            break;
+        }
+        if (memcmp(h, "P4EN", 4) == 0) {
+            pos += STREAM_SECTOR;
+            break;
+        }
+        if (memcmp(h, "P4PL", 4) != 0 || (int)h[1] != next_frame || (int)h[2] != next_plane) {
+            break;
+        }
+        if (list) {
+            int n = snprintf(line, sizeof(line), "%03d_%s.jpg %lu\n", next_frame,
+                             STREAM_PLANES[next_plane], (unsigned long)h[3]);
+            httpd_resp_send_chunk(list, line, n);
+        }
+        if (w->want && next_frame == w->frame && next_plane == w->plane) {
+            w->found_off = pos + STREAM_HEADER;
+            w->found_len = h[3];
+        }
+        pos += (STREAM_HEADER + h[3] + STREAM_SECTOR - 1) / STREAM_SECTOR * STREAM_SECTOR;
+        if (++next_plane == 4) {
+            next_plane = 0;
+            next_frame++;
+        }
+    }
+    w->end = pos;
+}
+
+// Send len bytes of fd from off.
+static esp_err_t send_range(httpd_req_t *req, int fd, off_t off, off_t len)
+{
+    static uint8_t buf[SERVE_CHUNK];
+    esp_err_t err = ESP_OK;
+    if (lseek(fd, off, SEEK_SET) != off) {
+        return ESP_FAIL;
+    }
+    while (err == ESP_OK && len > 0) {
+        ssize_t n = read(fd, buf, len < (off_t)sizeof(buf) ? (size_t)len : sizeof(buf));
+        if (n <= 0) {
+            break;
+        }
+        err = httpd_resp_send_chunk(req, (const char *)buf, n);
+        len -= n;
+    }
+    return err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : err;
+}
+
+// GET <stream without .p4s>/ lists its planes; GET <stream without .p4s>/NNN_P.jpg serves one.
+static bool serve_stream_view(httpd_req_t *req, const char *path)
+{
+    static char stream[CONFIG_HTTPD_MAX_URI_LEN + 32];
+    const char *slash = strrchr(path, '/');
+    struct stat st;
+    // path is either the view directory itself or one plane inside it.
+    snprintf(stream, sizeof(stream), "%s.p4s", path);
+    bool listing = stat(stream, &st) == 0;
+    int frame = -1, plane = -1;
+    if (!listing && slash) {
+        snprintf(stream, sizeof(stream), "%.*s.p4s", (int)(slash - path), path);
+        char name[8];
+        if (stat(stream, &st) != 0 || sscanf(slash + 1, "%d_%7[^.].jpg", &frame, name) != 2) {
+            return false;
+        }
+        for (int i = 0; i < 4; i++) {
+            if (strcmp(name, STREAM_PLANES[i]) == 0) {
+                plane = i;
+            }
+        }
+        if (plane < 0) {
+            return false;
+        }
+    } else if (!listing) {
+        return false;
+    }
+    int fd = open(stream, O_RDONLY);
+    if (fd < 0) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "open failed");
+        return true;
+    }
+    stream_walk_t w = {.want = listing ? NULL : "plane", .frame = frame, .plane = plane};
+    if (listing) {
+        httpd_resp_set_type(req, "text/plain");
+        stream_walk(fd, &w, req);
+        httpd_resp_send_chunk(req, NULL, 0);
+    } else {
+        stream_walk(fd, &w, NULL);
+        if (w.found_off < 0) {
+            httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such plane in the stream");
+        } else {
+            httpd_resp_set_type(req, "image/jpeg");
+            send_range(req, fd, w.found_off, w.found_len);
+        }
+    }
+    close(fd);
+    return true;
+}
+
 // The handler's buffers are static: safe while the server runs one worker task, as
 // HTTPD_DEFAULT_CONFIG sets it. Giving the server more tasks needs them per request.
 static esp_err_t serve_get(httpd_req_t *req)
@@ -736,8 +859,14 @@ static esp_err_t serve_get(httpd_req_t *req)
         path[len - 1] = 0;
     }
     struct stat st;
-    if (strstr(path, "..") || stat(path, &st) != 0) {
+    if (strstr(path, "..")) {
         httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such file");
+        return ESP_OK;
+    }
+    if (stat(path, &st) != 0) {
+        if (!serve_stream_view(req, path)) {
+            httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such file");
+        }
         return ESP_OK;
     }
     if (S_ISDIR(st.st_mode)) {
@@ -764,16 +893,16 @@ static esp_err_t serve_get(httpd_req_t *req)
         return ESP_OK;
     }
     httpd_resp_set_type(req, "application/octet-stream");
-    static uint8_t buf[SERVE_CHUNK];
-    ssize_t n;
-    esp_err_t err = ESP_OK;
-    while (err == ESP_OK && (n = read(fd, buf, sizeof(buf))) > 0) {
-        err = httpd_resp_send_chunk(req, (const char *)buf, n);
+    off_t size = st.st_size;
+    size_t plen = strlen(path);
+    if (plen > 4 && strcmp(path + plen - 4, ".p4s") == 0) {
+        // A stream is preallocated to its run's full size; send it only up to its end.
+        stream_walk_t w = {0};
+        stream_walk(fd, &w, NULL);
+        size = w.end;
     }
+    esp_err_t err = send_range(req, fd, 0, size);
     close(fd);
-    if (err == ESP_OK) {
-        err = httpd_resp_send_chunk(req, NULL, 0);
-    }
     return err;
 }
 
