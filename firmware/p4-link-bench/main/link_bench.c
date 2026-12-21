@@ -29,7 +29,7 @@
 #define CAN_TX_GPIO GPIO_NUM_22
 #define CAN_RX_GPIO GPIO_NUM_23
 #define PPS_GPIO GPIO_NUM_21
-#define BITRATE 250000  // the rate of the RP2040 CAN Feather's example sketch on the bench
+#define BITRATE 1000000
 #define ID_HEARTBEAT 0x110
 #define ID_ECHO_REQ 0x200
 #define ID_ECHO_REPLY 0x201

@@ -7,7 +7,7 @@
 Adafruit_MCP2515 mcp(PIN_CAN_CS);
 
 static const long RATES[] = {10000, 20000, 50000, 100000, 125000, 250000, 500000, 800000, 1000000};
-static long s_rate = 250000;  // until an Sn command says otherwise
+static long s_rate = 1000000;  // until an Sn command says otherwise
 static bool s_open = false;
 static char s_cmd[40];
 static int s_len = 0;
