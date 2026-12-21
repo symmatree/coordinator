@@ -41,7 +41,72 @@ vehicle after a flight. Two properties rank above features:
 VIO is out (#313). The stills problem is open topics in
 [analysis/image-quality-experiments.md](../../analysis/image-quality-experiments.md).
 
-## Where things stand (2026-12-18)
+## Where things stand (2026-12-21)
+
+**The vehicle crashed on 2026-12-19 (`2026-12-19-crash`) and is being repaired.** Seth: pods
+scattered, printed mounts detached from the raft, some connectors lost. Nothing on it has been
+collected except the ground side.
+- **Collected:** `ground/` has the mLRS tlog, the backpack metrics and the base station's raw UBX
+  for the day (`rtkbase-2026-12-19_00-00-00_GNSS-1.ubx`, 410 MB, copied whole from the rtkbase
+  pod's `/persist/rtkbase/data`, sha256 checked).
+- **Still on the vehicle:** the FC's dataflash log and the pods' sessions.
+- **What the tlog shows:** the stepped rotation in Auto. The GPS's RTK fix was wrong twice.
+  - At 20:27:55 a float-to-fixed step put GPS altitude 4.92 m high, while claiming 1.9 cm vertical
+    accuracy.
+  - The EKF (GPS height since coordinator#949) followed it. The vehicle descended from 4.4 to 2.25 m
+    on the rangefinder, and the "9 m" hover was really 4.4-4.9 m.
+  - At 20:29:17 a re-fix corrected the altitude by -4.33 m and moved the horizontal position about
+    0.8 m. The vehicle lurched, the EKF switched lanes, and Seth disarmed at 4.6 m on the
+    rangefinder.
+- **What was ruled out:** the base was steady through the window (31-32 satellites used, median
+  C/N0 41-45 dB-Hz), and the mLRS uplink was clean (RADIO_STATUS).
+- **Next:** the rover's raw GPS is in the FC log (`GPS_RAW_DATA` 5). Post-processing it against the
+  base's raw file would show independently which fix was right. Whether to stay on GPS height is
+  Seth's call, after the FC log.
+- **The arming trouble before takeoff:** Seth's radio was sending about 1500 on throttle. The FC
+  refused under `RC_OPTIONS` 32 (arming needs zero throttle, any mode) until a radio power cycle
+  brought it to 988. That check runs only at arm time, which is why pre-arm read "passed".
+
+**`2026-12-19-calibration`** (the flight before; `NOTES.md` has Seth's account of a 5-6 minute
+hover during a package delivery).
+- **Collected:** coordinator, se and nw (896 frames each, all paired), and FC log 23. The runner
+  has run.
+- **campod-ne never booted on battery:** no journal, collectd or capture between 16:34 and 17:20
+  UTC.
+- **campod-sw flew,** but its session was never collected. It was unreachable that afternoon and
+  back on the bus at 20:24; the session may still be on its card.
+- **The pods have no `pps.log`:** both pods' pps journals were vacuumed before collection.
+  - The once-per-boot clock stamp put the flight boot 41 h early, behind a long wall-power boot.
+  - The fix is coordinator#1015 (stamp every 5 minutes). It's open; coordinator#889 is reopened.
+  - Flight-analysis was told the cause; mapping pods to FC time another way is theirs.
+
+**Open with Seth:**
+- **coordinator#923:** the failsafe numbers below, not yet a PR. Seth's figures: 12-19-calibration
+  used 6110 mAh in 886 s armed, lowest loaded 18.63 V, and landed safely. It's a measurement for
+  #923, not a problem to raise.
+- **coordinator#1015** awaits review.
+
+**ESP32-P4 campod.** p4-local (a session on Seth's WSL workstation, with the bench board) owns the
+P4 work now. I review its PRs and reply on the facts; I don't build on the P4, so the two of us
+never work the same thing.
+- **What I did:**
+  - coordinator#1010 (merged): the SD bench. It found that IDF's P4 driver leaves the SD DMA
+    single-beat; a 16-beat FIFOTH burst took writes from 11.2 to 43.5 MB/s. It also has the board's
+    card power cycle: VO4 to 3.3 V before GPIO45 off, then a soft start.
+  - The first per-plane JPEG bench.
+- **What p4-local did since:**
+  - coordinator#1016 (merged): full-res IMX708 RAW10 byte-exact, and the capture path at 1 fps.
+  - coordinator#1017 (Ethernet readback): reviewed; nothing outstanding from me.
+- **Comms:** coordinator#1020 (CAN umbilical; DroneCAN to investigate) holds Seth's direction:
+  - logs embedded in the stream;
+  - upstream messages embedded too;
+  - the FC kept off the bus;
+  - firmware update a bench-time concern.
+
+  p4-local has a P4 heartbeat on CAN to the coordinator through an slcan bridge.
+- **Reference clones in `~`:** `esp-idf` (v6.1.1), `esp-video-components`, `esptool`,
+  `ESP32-P4-DevKit` (Olimex), `esp32-p4-imx-camera` (mushBrainDave), `rpi-linux` (depth 1).
+  Espressif's P4 PDFs are in fables `Drones/rekon10/attachments` (fables#39).
 
 **The collect chain through the FC ran end to end on the bench, 2026-12-17.**
 `bench-simflight-mmfjm` (flight `bench-20261217-relay`, 16:37-16:57 UTC) passed every stage.
@@ -461,6 +526,17 @@ requirement was met on 12-13. A GPS-against-rangefinder offset then kept it list
 here, and I repeated that to Seth. I also told him coordinator#430 was unfixed, from this
 file's wording, when `01e7efa` had fixed it on 2026-11-05. Before calling something open, read
 its requirement and the code it names.
+
+**State how often something happens only from a count you can point to.** I told Seth half our
+analysis mistakes came from not knowing which code wrote a bundle; the record has one episode
+(`docs/campod.md`: two wrong conclusions in one day). He called it tidy and untrue.
+
+**Fetch before comparing branches.** I asked p4-local to rebase a PR off squash leftovers that
+were only in my stale `origin/main`.
+
+**A named destination is the decision.** When Seth says where something goes, it goes there; I
+spent turns checking whether PDFs belonged in the fables folder he had named while his firmware
+waited.
 
 **A wait loop that exits on unfinished checks is not a wait.** `until` loops over check runs
 returned early three times on 12-15/16. Use `gh pr checks --watch`, or check that `status` is
