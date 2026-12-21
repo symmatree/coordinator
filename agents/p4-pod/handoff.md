@@ -1,0 +1,128 @@
+# P4 pod: handoff
+
+For whoever is the p4-pod agent next.
+
+## What this role is for
+
+The ESP32-P4 camera pod: the candidate replacement for the Pi Zero 2 W campods
+(coordinator#824). Firmware for the pod and the bench work that proves it: camera, capture
+pipeline, card, Ethernet readback, and the CAN/PPS umbilical to the coordinator. The Pi
+campods stay an option; Seth has hardware designs for them.
+
+Seth owns the design. flight-platform owns the coordinator software and reviews this role's
+PRs; it filed the comms design (coordinator#1020) and hands the P4 side to this role.
+flight-hardware answers board and PPS-wiring questions from the design files.
+
+## The charge on this file
+
+Update it at the end of a session. Durable facts go to the firmware READMEs (each bench
+directory has one, with every measurement), work goes to issues, and what is left here is what
+would otherwise be re-learned by collision. "Where things stand" goes stale fastest.
+
+## Reading list
+
+- `firmware/p4-campod-bench/README.md`: the pod end to end (camera, plane split, JPEG, the
+  stream, the log, Ethernet serving), and the PIE vectorization tried and dropped.
+- `firmware/p4-imx708-bench/README.md`: the camera bring-up and everything it took (ISP must
+  exist when bypassed, software reset, register partition from make_regs.py).
+- `firmware/p4-jpeg-bench/README.md`: the stream format (planes, log records, end record),
+  split_stream.py, writer-mode measurements.
+- `firmware/p4-sd-bench/README.md`: the SD DMA burst fix and card behaviour.
+- `firmware/p4-link-bench/` on branch `p4-link-bench` (not yet in main): CAN and PPS bench,
+  and `feather-slcan/`, the coordinator's USB slcan bridge.
+- coordinator#1020 (comms design), #1021 (ADXL345), #1022 (indicator LEDs).
+
+## The bench (Seth's Windows desktop, WSL)
+
+The agent runs in WSL on Seth's desktop because the board is on its USB. The desktop is his
+own machine first.
+
+- **Board:** Olimex ESP32-P4-DevKit Rev F, chip v1.3: use the `rev-lt3` images. Camera
+  Module 3 (IMX708) on MIPI-CSI1. On EXT2:
+  - an Adafruit CAN Pal on GPIO22 (TX) / GPIO23 (RX), SLNT to GND, termination on;
+  - a coordinator HAT PPS leg on GPIO21 (3.3 V, falling edge is the second).
+
+  The card in the slot is a PNY Elite-X 64 GB. The SanDisk 256 GB fails SDR50 tuning and
+  isn't wanted.
+- **USB into WSL:** usbipd-win, from an admin PowerShell: `usbipd attach --wsl --busid <id>
+  --auto-attach`. The board was bus 5-2 on the powered hub. A reflash or replug that
+  changes the USB identity needs a fresh attach; a device already bound shows "Shared". The
+  board appears as `/dev/ttyACM0` (group dialout; use `sg dialout -c ...` if the shell
+  predates the group).
+- **Builds:** each firmware directory's Dockerfile, the pinned ESP-IDF v6.1.1 container
+  (`docker build -t x . && docker run --rm -v "$PWD/out:/out" x`). Seth is fine with local
+  builds as long as they are these reproducible ones; CI builds the same.
+- **Flash:** `esptool --chip esp32p4 -p /dev/ttyACM0 write-flash 0x0 <image>-rev-lt3.bin`.
+  - **Register partition:** at 0x3F0000, from `make_regs.py` in p4-imx708-bench. It survives
+    app flashes.
+  - **Reset loop:** if the board is resetting, loop esptool until the port is present.
+- **Console capture:** a tiny pyserial reader that reopens the port when USB re-enumerates is
+  enough. The firmware reprints its RESULT summary every 5 s, so a late connect still gets
+  it. The last one lived in the session scratchpad, which is not durable.
+- **Coordinator:** `ssh.exe coordinator` (the Windows ssh, key from Seth's 1Password agent;
+  plain WSL ssh has no key). It is on the bench, not the vehicle; AGENTS.md's device rules
+  still apply: name the exact commands and get his OK.
+- **Other paths:**
+  - NAS datasets share: `S:` = `\\raconteur\datasets`, mounted in WSL with
+    `sudo mount -t drvfs S: /mnt/s`; flights are under `flights/`.
+  - Card reader: whatever drive letter Windows gives it, mounted with drvfs the same way.
+- **Feather (RP2040 CAN, 239a:812f) reflash:**
+  1. Open its port at 1200 baud and close it, which reboots it into the bootloader.
+  2. The `RPI-RP2` drive appears on Windows; mount it with drvfs and copy the UF2 on.
+  3. It comes back as a new USB device, so it needs a fresh usbipd attach (when on the
+     desktop).
+
+## Where things stand (2026-12-21)
+
+- **Merged:**
+  - #1010 SD bench;
+  - #1016 camera and 1 fps pipeline;
+  - #1017 Ethernet serving and the first saved frame;
+  - #1023 in-stream log;
+  - dotfiles-symm#145: RPi OS 2026-12-18 base, can-utils on the coordinator.
+- **Branch `p4-link-bench`, not yet a PR:**
+  - the CAN/PPS bench and the Feather slcan bridge, tested on the coordinator at 250 kbit/s:
+    heartbeats 0x110 in, `cansend 200#..` echoed as 0x201, error-active;
+  - its last commit moves the P4 bench and the bridge default to 1 Mbit/s and is **untested**.
+
+  Still to add before the PR, the coordinator side, agreed with Seth:
+  - in `host/ansible/roles/coordinator-hardware`, a udev rule matching the bridge
+    (239a:812f) that symlinks `/dev/can-bridge` and sets `SYSTEMD_WANTS=can-bridge.service`;
+  - that unit runs `slcand -F -o -c -s8 /dev/can-bridge can0` and brings `can0` up with a
+    few seconds' retry, bound to the device;
+  - nothing at boot, nothing if the Feather is absent;
+  - bitrate in one role variable.
+- **Coordinator now:** reflashed after its SD card died (write errors; old card, filled
+  often). A hand-started `slcand` at 250 kbit/s may still be running from the test; it is gone
+  on reboot, and must not be running when the unit takes over.
+- **P4 now:** running the p4-campod-bench logging build, not the CAN bench, so there are no
+  heartbeats on the bus. Its Ethernet cable went to the coordinator, so HTTP serving of a
+  stream with log records is untested on the board (the walker was checked natively and by
+  an on-board readback).
+- **Brownout at card power-on is still with us:** the log of one run recorded
+  `reset_reason=brownout` even on the powered hub. Not root-caused; the camera module's
+  draw is Seth's suspicion.
+
+## Next, in Seth's order
+
+1. Finish the CAN bridge: test 1 Mbit/s, write the role, open the `p4-link-bench` PR.
+2. PPS-locked frame start, and the per-frame phase error (frame start against the PPS edge,
+   one timer) that readiness should be computed from (#1020).
+3. The pod side of #1020: TWAI CAN-FD on this chip revision? A DroneCAN stack for ESP-IDF?
+4. ADXL345 (#1021) and the indicator LEDs (#1022).
+
+## Working with Seth: lessons from this role's first session
+
+- An agreed approach is not mine to swap. When a measurement says another approach matters
+  more, bring him the numbers and the options and let him choose; don't do the other thing
+  and report it after. Equally, when a plan is agreed and nothing blocks it, keep working; a
+  status report is not a stopping point.
+- Get instruction semantics from the vendor's documentation (the ESP32-P4 TRM's PIE chapter
+  is published), not from probing hardware or forum posts.
+- Public text (PRs, issues, READMEs) states mechanics only: no licence or legal framing.
+  Real questions go to him in the chat.
+- One PR per topic, from fresh `origin/main`, never stacked. Fetch before branching and
+  before asking whether something is merged. He merges.
+- He flashes images only from main builds, never a PR branch's artifact.
+- Keep track of the bench's physical state from what he says (what is plugged in, powered,
+  wired) before proposing a step that depends on it.
