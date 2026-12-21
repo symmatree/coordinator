@@ -9,6 +9,7 @@
 // the four planes have to be split out of the buffer before the next frame starts arriving
 // into it. A frame whose split finishes later is counted as overrun.
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -25,11 +26,17 @@
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_async_memcpy.h"
 #include "esp_cache.h"
+#include "esp_eth.h"
+#include "esp_eth_mac_esp.h"
+#include "esp_event.h"
+#include "esp_http_server.h"
+#include "esp_netif.h"
 #include "esp_cam_ctlr.h"
 #include "esp_cam_ctlr_csi.h"
 #include "esp_heap_caps.h"
 #include "esp_ldo_regulator.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
 #include "esp_rom_sys.h"
@@ -698,6 +705,255 @@ static void close_stream(int frames)
 }
 
 
+// After the run: a read-only HTTP server on the board's Ethernet port, so a capture can be
+// pulled at the bench without taking the card out. GET a directory under the card for a
+// listing (one "name size" line each, directories marked with a trailing /), GET a file for
+// its bytes: curl http://<address>/p4cap/run.p4s. The address comes from DHCP and is printed.
+//
+// Ethernet as Olimex's own example sets it up for this board: the P4's EMAC with IDF's default
+// P4 pins (MDC 31, MDIO 52, RMII reference clock in on GPIO50), the IP101GRR PHY at address 1
+// with its reset on GPIO51, driven by IDF's generic IEEE 802.3 PHY driver.
+//
+// The DHCP request carries a hostname (option 12), campod-p4- and the last three bytes of
+// the board's Ethernet MAC, so the network's DHCP server can put it in DNS and each board's
+// name is its own.
+#define ETH_PHY_ADDR 1
+#define ETH_PHY_RST_GPIO 51
+#define SERVE_CHUNK (32 * 1024)
+
+// A stream (../p4-jpeg-bench/README.md, "The stream format") is walked record by record: a
+// plane record's 128-byte header gives its JPEG's length, so the next record starts at the
+// next 512-byte boundary after it. The walk ends at the end record, or at the first record that
+// is not the next plane in order (a run cut short: what follows is preallocated space that may
+// hold an earlier run's records), the same rule as split_stream.py.
+#define STREAM_HEADER 128u
+#define STREAM_SECTOR 512u
+
+typedef struct {
+    const char *want;  // NULL: just find the end
+    int frame, plane;  // the plane to find, if want
+    off_t found_off;   // its JPEG's offset, or -1
+    uint32_t found_len;
+    off_t end;         // bytes up to and including the end record (or the last plane)
+} stream_walk_t;
+
+static const char *STREAM_PLANES[4] = {"R", "Gr", "Gb", "B"};
+
+static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
+{
+    off_t pos = 0;
+    int next_frame = 0, next_plane = 0;
+    uint32_t h[4];
+    static char line[64];
+    w->found_off = -1;
+    for (;;) {
+        if (lseek(fd, pos, SEEK_SET) != pos || read(fd, h, sizeof(h)) != (ssize_t)sizeof(h)) {
+            break;
+        }
+        if (memcmp(h, "P4EN", 4) == 0) {
+            pos += STREAM_SECTOR;
+            break;
+        }
+        if (memcmp(h, "P4PL", 4) != 0 || (int)h[1] != next_frame || (int)h[2] != next_plane) {
+            break;
+        }
+        if (list) {
+            int n = snprintf(line, sizeof(line), "%03d_%s.jpg %lu\n", next_frame,
+                             STREAM_PLANES[next_plane], (unsigned long)h[3]);
+            httpd_resp_send_chunk(list, line, n);
+        }
+        if (w->want && next_frame == w->frame && next_plane == w->plane) {
+            w->found_off = pos + STREAM_HEADER;
+            w->found_len = h[3];
+        }
+        pos += (STREAM_HEADER + h[3] + STREAM_SECTOR - 1) / STREAM_SECTOR * STREAM_SECTOR;
+        if (++next_plane == 4) {
+            next_plane = 0;
+            next_frame++;
+        }
+    }
+    w->end = pos;
+}
+
+// Send len bytes of fd from off.
+static esp_err_t send_range(httpd_req_t *req, int fd, off_t off, off_t len)
+{
+    static uint8_t buf[SERVE_CHUNK];
+    esp_err_t err = ESP_OK;
+    if (lseek(fd, off, SEEK_SET) != off) {
+        return ESP_FAIL;
+    }
+    while (err == ESP_OK && len > 0) {
+        ssize_t n = read(fd, buf, len < (off_t)sizeof(buf) ? (size_t)len : sizeof(buf));
+        if (n <= 0) {
+            break;
+        }
+        err = httpd_resp_send_chunk(req, (const char *)buf, n);
+        len -= n;
+    }
+    return err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : err;
+}
+
+// GET <stream without .p4s>/ lists its planes; GET <stream without .p4s>/NNN_P.jpg serves one.
+static bool serve_stream_view(httpd_req_t *req, const char *path)
+{
+    static char stream[CONFIG_HTTPD_MAX_URI_LEN + 32];
+    const char *slash = strrchr(path, '/');
+    struct stat st;
+    // path is either the view directory itself or one plane inside it.
+    snprintf(stream, sizeof(stream), "%s.p4s", path);
+    bool listing = stat(stream, &st) == 0;
+    int frame = -1, plane = -1;
+    if (!listing && slash) {
+        snprintf(stream, sizeof(stream), "%.*s.p4s", (int)(slash - path), path);
+        char name[8];
+        if (stat(stream, &st) != 0 || sscanf(slash + 1, "%d_%7[^.].jpg", &frame, name) != 2) {
+            return false;
+        }
+        for (int i = 0; i < 4; i++) {
+            if (strcmp(name, STREAM_PLANES[i]) == 0) {
+                plane = i;
+            }
+        }
+        if (plane < 0) {
+            return false;
+        }
+    } else if (!listing) {
+        return false;
+    }
+    int fd = open(stream, O_RDONLY);
+    if (fd < 0) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "open failed");
+        return true;
+    }
+    stream_walk_t w = {.want = listing ? NULL : "plane", .frame = frame, .plane = plane};
+    if (listing) {
+        httpd_resp_set_type(req, "text/plain");
+        stream_walk(fd, &w, req);
+        httpd_resp_send_chunk(req, NULL, 0);
+    } else {
+        stream_walk(fd, &w, NULL);
+        if (w.found_off < 0) {
+            httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such plane in the stream");
+        } else {
+            httpd_resp_set_type(req, "image/jpeg");
+            send_range(req, fd, w.found_off, w.found_len);
+        }
+    }
+    close(fd);
+    return true;
+}
+
+// The handler's buffers are static: safe while the server runs one worker task, as
+// HTTPD_DEFAULT_CONFIG sets it. Giving the server more tasks needs them per request.
+static esp_err_t serve_get(httpd_req_t *req)
+{
+    static char path[CONFIG_HTTPD_MAX_URI_LEN + 16];
+    snprintf(path, sizeof(path), MOUNT_POINT "%s", req->uri);
+    char *q = strchr(path, '?');
+    if (q) {
+        *q = 0;
+    }
+    size_t len = strlen(path);
+    if (len > strlen(MOUNT_POINT) && path[len - 1] == '/') {
+        path[len - 1] = 0;
+    }
+    struct stat st;
+    if (strstr(path, "..")) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such file");
+        return ESP_OK;
+    }
+    if (stat(path, &st) != 0) {
+        if (!serve_stream_view(req, path)) {
+            httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no such file");
+        }
+        return ESP_OK;
+    }
+    if (S_ISDIR(st.st_mode)) {
+        httpd_resp_set_type(req, "text/plain");
+        DIR *d = opendir(path);
+        struct dirent *e;
+        static char line[320], child[CONFIG_HTTPD_MAX_URI_LEN + 300];
+        while (d && (e = readdir(d)) != NULL) {
+            snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
+            struct stat cs = {0};
+            bool dir = stat(child, &cs) == 0 && S_ISDIR(cs.st_mode);
+            int n = snprintf(line, sizeof(line), "%s%s %ld\n", e->d_name, dir ? "/" : "",
+                             dir ? 0L : (long)cs.st_size);
+            httpd_resp_send_chunk(req, line, n);
+        }
+        if (d) {
+            closedir(d);
+        }
+        return httpd_resp_send_chunk(req, NULL, 0);
+    }
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "open failed");
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "application/octet-stream");
+    off_t size = st.st_size;
+    size_t plen = strlen(path);
+    if (plen > 4 && strcmp(path + plen - 4, ".p4s") == 0) {
+        // A stream is preallocated to its run's full size; send it only up to its end.
+        stream_walk_t w = {0};
+        stream_walk(fd, &w, NULL);
+        size = w.end;
+    }
+    esp_err_t err = send_range(req, fd, 0, size);
+    close(fd);
+    return err;
+}
+
+static void on_got_ip(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    const ip_event_got_ip_t *e = data;
+    record("RESULT test=\"ethernet\" ip=" IPSTR " serving=" MOUNT_POINT, IP2STR(&e->ip_info.ip));
+}
+
+static void serve_start(void)
+{
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_config_t netif_cfg = ESP_NETIF_DEFAULT_ETH();
+    esp_netif_t *netif = esp_netif_new(&netif_cfg);
+    eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
+    eth_esp32_emac_config_t emac_cfg = ETH_ESP32_EMAC_DEFAULT_CONFIG();
+    eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
+    phy_cfg.phy_addr = ETH_PHY_ADDR;
+    phy_cfg.reset_gpio_num = ETH_PHY_RST_GPIO;
+    esp_eth_mac_t *mac = esp_eth_mac_new_esp32(&emac_cfg, &mac_cfg);
+    esp_eth_phy_t *phy = esp_eth_phy_new_generic(&phy_cfg);
+    esp_eth_config_t eth_cfg = ETH_DEFAULT_CONFIG(mac, phy);
+    esp_eth_handle_t eth = NULL;
+    if (!mac || !phy || esp_eth_driver_install(&eth_cfg, &eth) != ESP_OK) {
+        record("RESULT test=\"ethernet\" failed=\"driver install\"");
+        return;
+    }
+    ESP_ERROR_CHECK(esp_netif_attach(netif, esp_eth_new_netif_glue(eth)));
+    uint8_t m[6] = {0};
+    esp_read_mac(m, ESP_MAC_ETH);
+    static char host[32];
+    snprintf(host, sizeof(host), "campod-p4-%02x%02x%02x", m[3], m[4], m[5]);
+    ESP_ERROR_CHECK(esp_netif_set_hostname(netif, host));
+    record("RESULT test=\"ethernet\" hostname=%s mac=%02x:%02x:%02x:%02x:%02x:%02x", host, m[0],
+           m[1], m[2], m[3], m[4], m[5]);
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_got_ip, NULL));
+    ESP_ERROR_CHECK(esp_eth_start(eth));
+
+    httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    cfg.uri_match_fn = httpd_uri_match_wildcard;
+    cfg.stack_size = 8192;
+    httpd_handle_t srv = NULL;
+    if (httpd_start(&srv, &cfg) != ESP_OK) {
+        record("RESULT test=\"http\" failed=\"start\"");
+        return;
+    }
+    httpd_uri_t get = {.uri = "/*", .method = HTTP_GET, .handler = serve_get};
+    httpd_register_uri_handler(srv, &get);
+}
+
 void app_main(void)
 {
     usb_serial_jtag_driver_config_t usj = {.tx_buffer_size = 32 * 1024, .rx_buffer_size = 256};
@@ -870,7 +1126,10 @@ void app_main(void)
                s_split_wait_in_us / 1000.0 / (processed ? processed : 1),
                s_split_ext_us / 1000.0 / (processed ? processed : 1),
                s_split_wait_out_us / 1000.0 / (processed ? processed : 1), s_check_bad);
-        esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
+    }
+    // The card stays mounted for the server.
+    if (card) {
+        serve_start();
     }
 
     for (unsigned n = 1;; n++) {
