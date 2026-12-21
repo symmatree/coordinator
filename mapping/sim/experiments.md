@@ -49,6 +49,10 @@ been repeated.
 | `map-test-flown-20261107d-rig` | ODM on that render with the rig model | 1272 | (reused) | 56 min to `reconstruction.json`; ODM then failed in `export_geocoords` | topic 4 |
 | `map-test-flown-20261107d-free` | ODM on that render without it | 1272 | (reused) | 88 min, ODM completed | topic 4 |
 | `map-test-flown-20261107d-dense` | ODM past OpenSfM on that render, seeded with `-free`'s OpenSfM | 1272 | (reused) | (reused) | topic 3; four attempts, none finished: the last two OOM-killed fusing |
+| `map-test-flown-20261107d-free-fq-ultra-94da275` | `-free` on the settled settings (`--feature-quality ultra`, `--min-num-features 30000`), image `sha-94da275` | 1272 | (reused) | OOM-killed at 56 GiB in `reconstruct` after 3 h 54 min, about 1,000 images placed | topic 9 |
+| `map-test-flown-20261107d-free-fq-ultra-f10k-94da275` | the same with `--min-num-features 10000` | 1272 | (reused) | 95 min | topic 9 |
+| `map-test-flown-20261107d-free-fq-high-f10k-94da275` | the same with `--feature-quality high --min-num-features 10000` | 1272 | (reused) | 96 min | topic 9 |
+| `map-test-flown-20261107d-free-fq-high-94da275` | the settled settings with `--feature-quality high` | 1272 | (reused) | 160 min | topic 9 |
 
 OpenSfM times are the sum of its stages in `opensfm/profile.log`. The renders before 2026-11-07
 were ray-traced; the rasteriser is now the only renderer. For the `20261107d` runs, stage times
@@ -405,6 +409,43 @@ nearer the real lens.
 Not yet known: how far the starting focal can be off before OpenSfM's initial pair and resection
 fail or settle wrong. The sim can test it by rendering with the EXIF focal off by a set amount.
 The sim's lens has no distortion, so it tests less than a real lens would.
+
+### 9. Feature image size against feature count
+
+**The question.** Does detecting features on full-size images make the solve more precise than on
+images shrunk before detection, and how does that compare with detecting more features? It bears
+on the Blackfly beside the campods: its features could be detected on an image shrunk to about the
+campods' angular resolution, for matching across cameras, if that costs little.
+
+**What was varied.** Every run read the same full-resolution images of the render
+`map-test-flown-20261107d` (4608 x 2592). `--feature-quality` sets `feature_process_size`, the long
+side OpenSfM shrinks each image to before detecting (`opendm/osfm.py` L202-231): 4480 px for
+`ultra`, 2304 px for `high`. `--min-num-features` sets how many features each image keeps. Feature
+positions are normalized, so every run matched and bundle-adjusted against the same full-size
+camera model. Nothing was upsampled. All ended at OpenSfM, free poses, image `sha-94da275`, on
+lancer, one at a time.
+
+**Observed** (`score.py`, after its similarity fit; median / p90; each run once):
+
+| run | features | feature image, px | camera position, mm | camera rotation, millideg | points, median / p90 to the true surface | angular reprojection, mrad | focal error, ppm |
+|---|---|---|---|---|---|---|---|
+| `-fq-ultra-f10k` | 10,000 | 4480 | 0.64 / 1.06 | 1.37 / 2.25 | 918k, 3.0 / 23.6 cm | 0.317 | 12-24 |
+| `-fq-high-f10k` | 10,000 | 2304 | 0.65 / 1.04 | 1.45 / 2.32 | 928k, 2.9 / 23.3 cm | 0.315 | 10-25 |
+| `-fq-high` | 30,000 | 2304 | 0.46 / 0.80 | 0.99 / 1.60 | 1.54M, 2.2 / 16.1 cm | 0.271 | 9-13 |
+
+- **Feature image size made no measurable difference at the same count:** within about 5% on every
+  measure, and not consistently in one direction.
+- **Feature count did:** at the half size, 30,000 features gave about 30% smaller camera errors, a
+  tighter cloud and a better-fixed focal length than 10,000.
+- **Memory:** `ultra` with 30,000 features (the settled settings) did not fit in the 56 GiB limit on
+  this render, whose images placed with about 12,800-14,600 resection inliers each, in the log lines before the kill. On real stills the
+  same settings peaked at about 20 GiB (map attempt 2, 880 stills).
+
+**What it cannot say.** The render has no noise, blur, defocus or rolling shutter, and ideal
+texture; real detail may reward the full size differently. The errors are internal precision after
+a similarity fit. One run per setting. A real pair (the same stills at `ultra` and `high`, judged by
+angular error and the spread of dense points about the house walls or the walkway) would test it on
+real images.
 
 ## Open
 
