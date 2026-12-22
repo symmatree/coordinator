@@ -2,6 +2,8 @@
   // Run by .github/workflows/renovate.yaml; see docs/renovate.md.
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended", "group:allNonMajor", "docker:pinDigests"],
+  // config:recommended opens at most 2 PRs an hour; open every update a run finds.
+  prHourlyLimit: 0,
   enabledManagers: [
     "dockerfile",
     "pip_requirements",
