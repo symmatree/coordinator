@@ -207,7 +207,8 @@ bundled alongside, unwrapped at the P4. 5 V and GND go to `POE_PWR1` pins 4 and 
 pigtails (24-26 AWG, crimped with his SOMELINE 2030M); one ground serves supply, CAN and PPS (the
 transceiver is non-isolated). A 3-pin Dupont carries CAN TX, RX and PPS, a 2-pin Dupont 3.3 V and
 GND to the transceiver, which sits on a standoff at one corner of the P4. A daughterboard comes
-later, with accelerometer support.
+later, with accelerometer support. Seth is drawing a campod mount for the P4 in place of the
+Zero 2 W, leaning the pods back, somewhat or a lot, so the blackfly can shoot over them.
 
 Also planned: a campod mount holding the Zero with the ribbon between
 fixed points (`campod.md`, *Zero mounts*); the Coordinator on the side of the battery holder, cables
