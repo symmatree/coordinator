@@ -37,7 +37,8 @@ would otherwise be re-learned by collision. "Where things stand" goes stale fast
 The agent runs in WSL on Seth's desktop because the board is on its USB. The desktop is his
 own machine first.
 
-- **Board:** Olimex ESP32-P4-DevKit Rev F, chip v1.3: use the `rev-lt3` images. Camera
+- **Board:** Olimex ESP32-P4-DevKit Rev E (Seth; Rev F's 3D model is used for layout, and the
+  change between them is not a physical one), chip v1.3: use the `rev-lt3` images. Camera
   Module 3 (IMX708) on MIPI-CSI1. On EXT2:
   - an Adafruit CAN Pal on GPIO22 (TX) / GPIO23 (RX), SLNT to GND, termination on;
   - a coordinator HAT PPS leg on GPIO21 (3.3 V, falling edge is the second).

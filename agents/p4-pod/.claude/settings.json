@@ -1,0 +1,4 @@
+{
+  "autoMemoryDirectory": "~/roles/p4-pod/memory",
+  "enabledMcpjsonServers": ["github"]
+}
