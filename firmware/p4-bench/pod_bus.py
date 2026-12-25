@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""The coordinator's end of the pods' bus: runs a list of steps, and writes down what the pods say.
+
+    pod_bus.py <interface> <DSDL directory> <steps.json>     JSON lines on stdout
+
+Hands out bus addresses, and sends the time 0.4 s into every second. Runs on the coordinator, whose clock
+is on the PPS. Steps go to every pod in "pods" (unique IDs in hex; all that are there without it):
+
+    {"wait_for": 1, "steps": [
+      {"at": 0, "set": {"exposure_lines": 760}},
+      {"at": 2, "start": "led-1"},
+      {"at": 32, "set": {"lock_offset_us": 4000}},
+      {"at": 602, "stop": true},
+      {"at": 603, "restart": true}]}
+
+"at" is in seconds from when wait_for pods were first seen. It ends once each pod has answered the last
+step and has been idle for "after" seconds (5). A step no pod answers in 3 s is written down as such.
+"""
+
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import time
+
+# pydronecan reads extra types from here as it is first imported.
+os.environ["HOME"] = tempfile.mkdtemp()
+(pathlib.Path.home() / "dronecan_vendor_specific_types").symlink_to(pathlib.Path(sys.argv[2]).resolve())
+
+import dronecan  # noqa: E402
+from dronecan.app.dynamic_node_id import CentralizedServer  # noqa: E402
+from dronecan.app.node_monitor import NodeMonitor  # noqa: E402
+
+MY_ID = 120
+SEND_AT = 0.4
+
+
+def say(kind: str, **what) -> None:
+    print(json.dumps({"t": round(time.time(), 4), "kind": kind, **what}), flush=True)
+
+
+def plain(message) -> dict:
+    """A message's fields as JSON takes them."""
+    out = {}
+    for f in dronecan.get_fields(message):
+        if f.startswith("_void"):
+            continue
+        v = getattr(message, f)
+        out[f] = round(v, 3) if isinstance(v, float) else v if isinstance(v, (int, bool)) else str(v)
+    return out
+
+
+class Bench:
+    def __init__(self, interface: str, plan: dict) -> None:
+        info = dronecan.uavcan.protocol.GetNodeInfo.Response()
+        info.name = "coordinator.pod_bus"
+        self.node = dronecan.make_node(interface, node_id=MY_ID, node_info=info, bitrate=1000000)
+        self.monitor = NodeMonitor(self.node)
+        self.ids = CentralizedServer(self.node, self.monitor, dynamic_node_id_range=(1, 119))
+        self.plan, self.pods, self.status, self.waiting = plan, {}, {}, 0
+        self.node.add_handler(dronecan.thirdparty.campod.PodStatus, self.on_status)
+        self.next_time = time.time() // 1 + 1 + SEND_AT
+
+    def on_status(self, e) -> None:
+        n = e.transfer.source_node_id
+        self.status[n] = e.message
+        if n in self.pods:
+            say("status", pod=self.pods[n], **plain(e.message))
+            return
+        entry = self.monitor.get(n) if self.monitor.exists(n) else None
+        if entry and entry.info:
+            unique = bytes(entry.info.hardware_version.unique_id).hex()[:12]
+            if unique in self.plan.get("pods", [unique]):
+                self.pods[n] = unique
+                say("pod", pod=unique, node=n, image=f"{entry.info.software_version.image_crc:016x}")
+
+    def spin(self, seconds: float) -> None:
+        until = time.time() + seconds
+        while (now := time.time()) < until:
+            if now >= self.next_time:
+                m = dronecan.dronecan.protocol.GlobalTime()
+                m.timestamp.usec = int(time.time() * 1e6)
+                self.node.broadcast(m)
+                self.next_time = now // 1 + 1 + SEND_AT
+            self.node.spin(min(0.01, max(until - now, 0.001)))
+
+    def ask(self, n: int, what: str, request, show) -> None:
+        self.waiting += 1
+
+        def answered(e) -> None:
+            self.waiting -= 1
+            say(what, pod=self.pods[n], **(show(e.response) if e else {"answer": None}))
+        self.node.request(request, n, answered, timeout=3)
+
+    def do(self, step: dict) -> None:
+        p, c = dronecan.uavcan.protocol, dronecan.thirdparty.campod.Capture.Request
+        for n in self.pods:
+            for name, value in step.get("set", {}).items():
+                self.ask(n, "set", p.param.GetSet.Request(name=name, value=p.param.Value(integer_value=value)),
+                         lambda r, name=name, value=value: {"name": name, "asked": value,
+                                                            "now": getattr(r.value, "integer_value", None)
+                                                            if str(r.name) else None})
+            if "start" in step:
+                self.ask(n, "start", c(action=1, stream_id=step["start"]),
+                         lambda r: {"id": step["start"], "error": r.error, "reason": str(r.reason)})
+            if step.get("stop"):
+                self.ask(n, "stop", c(action=0), lambda r: {"error": r.error})
+            if step.get("restart"):
+                q = p.RestartNode.Request()
+                q.magic_number = q.MAGIC_NUMBER
+                self.ask(n, "restart", q, lambda r: {"ok": bool(r.ok)})
+
+    def run(self) -> bool:
+        until = time.time() + self.plan.get("give_up", 60)
+        while len(self.pods) < self.plan.get("wait_for", 1):
+            if time.time() > until:
+                say("failed", why=f"saw {len(self.pods)} pods", pods=list(self.pods.values()))
+                return False
+            self.spin(0.1)
+        t0 = time.time()
+        for step in sorted(self.plan["steps"], key=lambda s: s["at"]):
+            self.spin(max(0.0, t0 + step["at"] - time.time()))
+            say("step", **step)
+            self.do(step)
+        quiet = time.time()
+        while time.time() < quiet + self.plan.get("after", 5):
+            self.spin(0.1)
+            if self.waiting or any(self.status[n].state != 0 for n in self.pods):
+                quiet = time.time()
+        return True
+
+
+def main() -> None:
+    bench = Bench(sys.argv[1], json.loads(pathlib.Path(sys.argv[3]).read_text()))
+    ok = bench.run()
+    say("end", ok=ok)
+    sys.exit(not ok)
+
+
+if __name__ == "__main__":
+    main()

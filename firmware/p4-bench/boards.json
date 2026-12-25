@@ -6,6 +6,7 @@
     "image_variant": "rev-lt3",
     "port": "/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_E8:F6:0A:E2:E5:6B-if00",
     "http": "http://campod-p4-e2e56b.local.symmatree.com/p4cap/",
+    "can_port": "/dev/serial/by-id/usb-Adafruit_Feather_RP2040_CAN_DF63344893112F34-if00",
     "card": "PNY Elite-X 64 GB",
     "camera": "Raspberry Pi Camera Module 3 (IMX708)",
     "supply": "5 V wall adapter, barrel jack, XT30, Wago bus, pigtail to POE_PWR1; the P4's USB in the coordinator as well",

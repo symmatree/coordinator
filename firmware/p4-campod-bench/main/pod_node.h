@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "campod.Capture_res.h"
 #include "campod.PodStatus.h"
 
 typedef struct {
