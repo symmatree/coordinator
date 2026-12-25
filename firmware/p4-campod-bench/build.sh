@@ -19,3 +19,5 @@ build rev-lt3-rollover "sdkconfig.defaults;sdkconfig.defaults.rev-lt3;sdkconfig.
 build rev3-rollover "sdkconfig.defaults;sdkconfig.defaults.rollover"
 build rev-lt3-overrun "sdkconfig.defaults;sdkconfig.defaults.rev-lt3;sdkconfig.defaults.overrun"
 build rev3-overrun "sdkconfig.defaults;sdkconfig.defaults.overrun"
+build rev-lt3-ledsweep "sdkconfig.defaults;sdkconfig.defaults.rev-lt3;sdkconfig.defaults.ledsweep"
+build rev3-ledsweep "sdkconfig.defaults;sdkconfig.defaults.ledsweep"

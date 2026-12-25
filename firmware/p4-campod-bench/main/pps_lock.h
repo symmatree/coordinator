@@ -15,6 +15,7 @@ typedef struct {
     double line_s;     // one sensor line
     int base_lines;    // the frame length nearest one second
     int min_lines, max_lines;
+    double offset_s;   // where to hold the middle, after the pulse
     double mid_lines;  // from the middle of the capture to the frame's end
 } pps_lock_config_t;
 
@@ -34,7 +35,7 @@ typedef struct {
 typedef struct {
     bool valid;      // false until two edges a second apart have been seen
     uint32_t pulse;  // the edge the capture is centred on, counted from the first seen
-    double err_s;    // the capture's middle less that edge
+    double err_s;    // the capture's middle less where it is to be held
     bool jump;       // this frame's length is a one-off jump
     int lines;       // the frame length to write now
 } pps_lock_out_t;

@@ -102,7 +102,7 @@ static const char *TAG = "campod_bench";
 // gain left to auto-exposure): the shutter pinned at 1 ms, 38 lines, and the analog gain set
 // each frame from the last one's green median (black level 64) towards 256. IMX708 analog gain
 // is 1024 / (1024 - code), code 112-960 (1.12x-16x).
-#define EXPOSURE_LINES 38u
+#define EXPOSURE_LINES ((unsigned)CONFIG_BENCH_EXPOSURE_LINES)
 #define ANALOG_GAIN 112u
 #define GAIN_CODE_MIN 112
 #define GAIN_CODE_MAX 960
@@ -586,6 +586,11 @@ static void lock_task(void *arg)
             }
             continue;
         }
+#if CONFIG_BENCH_LOCK_SWEEP
+        // Shuffled, so that a slow change in the scene is not taken for the sweep.
+        static const int8_t STEP_MS[] = {0, -20, 12, -32, 24, -8, 32, -16, 4, 20, -28, 8, -4, 28, -24, 16, -12};
+        lock.c.offset_s = STEP_MS[s_lock.frames / 30 % (int)sizeof(STEP_MS)] / 1000.0;
+#endif
         pps_lock_out_t o;
         pps_lock_frame(&lock, s.count, &o);
         esp_err_t err = write16(REG_FRAME_LENGTH, o.lines);
@@ -602,7 +607,7 @@ static void lock_task(void *arg)
         // The period that has just begun was set PPS_LOCK_DELAY - 1 frames ago.
         int lines = written[(n + 1) % PPS_LOCK_DELAY];
         label_t label = {.sensor_frame = n, .pulse = o.valid ? o.pulse : NO_PULSE,
-                         .err_us = o.valid ? (float)(o.err_s * 1e6) : 0, .end_us = s_frame_end_us,
+                         .err_us = o.valid ? (float)((o.err_s + lock.c.offset_s) * 1e6) : 0, .end_us = s_frame_end_us,
                          .window_us = (int64_t)(lines - (int)HEIGHT) * LINE_NS / 1000 - 1000};
         xQueueSend(s_label_q, &label, 0);
         if (!o.valid) {

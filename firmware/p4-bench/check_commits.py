@@ -4,8 +4,8 @@
     check_commits.py <run directory>       run*.p4s in it, from the overrun image (experiments.md, topic 4)
 
 The sensor paints frame n a flat colour, 200 + 40 (n' % 16) in 10 bits, n' the frame number some fixed
-count of frames earlier: the colour is written after a frame ends and takes that long to show. One
-offset has to fit every saved frame, and every plane of a frame has to be the one colour throughout.
+count of frames earlier: the colour is written after a frame ends and takes that long to show. The first
+two frames come before any colour and are left out. One offset has to fit every saved frame, and every plane of a frame has to be the one colour throughout.
 """
 
 import collections
@@ -47,7 +47,7 @@ def main() -> None:
           f"{sum(v > 1 for v in numbers.values())} with more than one")
     pulses = [(c["sensor_frame"], c["pulse"]) for c in commits if c["pulse"] is not None]
     print("pulse less sensor frame:", dict(collections.Counter(p - n for n, p in pulses)))
-    good = [c for c in commits if c["status"] == "good"]
+    good = [c for c in commits if c["status"] == "good" and c["sensor_frame"] > 2]
     seen = collections.Counter(round(np.mean(c["steps"]) - c["sensor_frame"]) % 16 for c in good)
     print("colour less label, mod 16, over the good frames:", dict(seen))
     print(f"good frames that are not one colour throughout: {len(bad)}")

@@ -22,6 +22,7 @@ doing. A pod on the vehicle has no USB. Add a line for each flash.*
 | 12-25 | `p4-campod-bench` 27e8fbc | 120 frames, not 240; the steps before the first frame timed | setting, code | start and stop; the timings in the report |
 | 12-25 | `p4-campod-bench` 3b67b61, rollover | the next file reserved in the background; 600 frames; frames padded to 5 MB | code, setting | start and stop; the padding as a test setting |
 | 12-25 | `p4-campod-bench` rollover-quiet | when the next file is reserved | code | the trigger could be a test setting |
+| 12-25 | `p4-campod-bench` 4ef8f15, overrun | commits and labels; frames padded to 7.6 MB and painted by number | code, setting | padding and painting as test settings |
 | next | the LED test | the lock point stepped through +/-32 ms; exposure 5 ms | setting | lock offset; exposure |
 
 **Not a flash, but only possible over USB today:** the console and its logs, every reset between trials, and

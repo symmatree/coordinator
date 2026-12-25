@@ -58,6 +58,8 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-stream-open-timing`* | 27e8fbc | three starts, the steps before the first frame timed | 3 |
 | `20261225-rollover-1`, `-2`, `-3` | `p4-campod-bench` 3b67b61, rollover image | 600 frames of 5 MB, the next file reserved from the start of each | 1, 3 |
 | `20261225-rollover-quiet-1`, `-2`, `-3` | d70087f, rollover image | the same, reserving only after a stall has passed | 3 |
+| `20261225-commits-overrun-1` | 4ef8f15, overrun image | 200 marked frames of 7.6 MB | 4 |
+| `20261225-commits-reset-1` | the same image | four starts, each reset about 45 s in | 4 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -230,3 +232,34 @@ paints each frame a flat colour that says which it is, so the picture checks the
 
 *`commits-reset`:* the same image, reset partway through. On the next boot, `RESULT test="last run"` should have
 no end record, commits up to a frame or a few before the reset, and nothing from any earlier run.
+
+**Observed.**
+- `commits-overrun-1`: 17 of 200 frames were overwritten and said so. All 200 sensor frames had exactly
+  one entry. The 181 good frames after the second were each one colour throughout, and one offset fitted them all:
+  the colour written two frames before. The first two were black, taken before any colour was
+  written, which the terms above had not foreseen.
+- `commits-reset-1`: three runs cut short at about 45 s. Each time the next boot found no end record, and
+  commits up to the last or second-last frame that the console had said was written. The next file, reserved over older
+  recordings and not yet started, read as empty.
+
+**Not established.** The entry for a frame that is never split: none was in this run. A power cut, which can
+lose what the card itself had not finished; these were resets with the card powered throughout.
+
+## 5. Where the light says the pulse is
+
+The PPS LED goes off at the pulse, by our reading of the board. Rows read after that lose its light, so
+its edge in the picture is the pulse, without any of our stamps (Seth's test).
+
+**Question.** Is a row read every line time, 26.290 us, and is the middle row on the pulse?
+
+**The run,** written before it: `led-sweep`. The lock point is stepped from -32 to +32 ms in 4 ms steps, 30 frames
+each, in a shuffled order, at 5 ms exposure. Offset is the capture's middle less the pulse. Expected,
+with the light seen on something across the frame: the edge at row 1296 - offset / 26.290 us of 2592, so 38.04
+rows a millisecond, and the 68.1 ms readout with it.
+
+- **The slope** is the row time. Anything but 38.0 rows a ms means the readout is not 2592 line times.
+- **The intercept** is the stamp's fixed error, plus how fast the LED goes out.
+- **It says nothing** if no surface shows the LED's light. The LED itself still gives one point: the
+  offset at which it goes out against the row it is on.
+
+**Not modelled:** the exposure makes the edge a ramp 190 rows tall. Other lights, and the mains' bands.
