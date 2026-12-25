@@ -20,7 +20,7 @@ are in `../p4-sd-bench` and `../p4-jpeg-bench`.
    analog gain 112 (the sensor's minimum) and digital gain 0x100 (1x).
 3. Allocates one RAW10 frame buffer (14.9 MB), one plane buffer (3 MB), and a ring of encoded
    planes in the rest (14.9 MB).
-4. Captures `RUN_FRAMES` (120) frames. For each frame end, one core splits the four planes
+4. Captures `RUN_FRAMES` (240) frames. For each frame end, one core splits the four planes
    (each pixel's top 8 bits, the RAW10 group's high bytes) and encodes them at quality 90 into
    the ring. A task on the other core writes them to `p4cap/run.p4s`: the stream format in
    `../p4-jpeg-bench/README.md`, read back by its `split_stream.py`.
@@ -167,6 +167,44 @@ included, against 1,006,632,960 sent before), and every one of the 480 planes it
 The capture before it, with the camera turned away from the bench: `frames=120 dropped=0
 overrun=0 fps=1.000 compute_ms_mean=513.8 write_ms_mean=57.5 write_ms_max=477.7
 bytes_per_frame=532695`, gain at its 16x maximum, green median 72.
+
+## Locked to the PPS
+
+The middle of each capture is held on the PPS (coordinator#1031). The IMX708 has no trigger
+input, so the loop moves the frames by changing the frame length.
+
+- **What is on the pulse:** the middle of the capture time, from the first row's exposure
+  starting to the last row's readout ending. With 2592 rows and a 38-line exposure that is 1315
+  lines, 34.6 ms, before the frame's end.
+- **Stamps:** the MCPWM capture timer, one counter for both. The PPS edge (GPIO21, falling)
+  latches it in hardware; a frame's end latches it as the first act of the CSI DMA's done
+  interrupt. Both are divided by the last good second, so the P4's own clock drops out.
+- **The loop** (`main/pps_lock.c`): a PI controller on the capture's offset from the nearest
+  pulse, running in a task of its own above the split and the writer. The integral term is the
+  module crystal's offset. A frame-length write takes effect three frames later
+  ([p4-pps-bench](../p4-pps-bench/README.md)), and the gains are low for that. Lengths are whole
+  lines, 26.3 us; the remainder is carried to the next frame.
+- **Getting there:** an offset over 1 ms is taken out by one frame, shortened by up to 0.28 s or
+  lengthened by up to 0.72. The split still fits the shortest.
+- **The record:** each frame's offset, pulse and frame length go in the log as `lock` lines, and
+  the `frame` lines carry the `sensor_frame` they match. `RESULT test="pps lock"` counts from
+  ten frames after the first one inside 200 us.
+- **The pulse numbers** count from the first edge since boot. Nothing ties them to a second yet.
+
+Measured (2026-12-25, PNY Elite-X at SDR50, a dark scene, 240 KB a frame): 240 frames with none
+dropped or overrun. The first frame was 230 ms off the pulse, and one jump put the sixth inside
+200 us. From ten frames later, 225 frames had none outside it: rms 9.2 us, worst 36.5. The last 101
+had a mean of 0.1 us and a worst of 16.6.
+
+`test/test_pps_lock.c` runs the loop against a simulated sensor with the measured delay, drift
+and scatter; the image build runs it.
+
+To look at a frame with no Ethernet, `get_plane.py` fetches planes over the USB console after the
+run, `NNN_P.jpg` as the HTTP listing names them:
+
+```sh
+python3 get_plane.py /dev/ttyACM0 out/ 239_Gr.jpg
+```
 
 ## The log
 

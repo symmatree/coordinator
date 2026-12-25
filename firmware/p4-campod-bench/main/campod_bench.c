@@ -8,9 +8,12 @@
 // sensor sends a frame's lines in about 68 ms and is then silent for the rest of the second:
 // the four planes have to be split out of the buffer before the next frame starts arriving
 // into it. A frame whose split finishes later is counted as overrun.
+//
+// The middle of each capture is held on the PPS by trimming the frame length: pps_lock.h.
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +25,7 @@
 #include "driver/isp.h"
 #include "driver/jpeg_encode.h"
 #include "driver/ledc.h"
+#include "driver/mcpwm_cap.h"
 #include "driver/sdmmc_host.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
@@ -50,10 +54,14 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "hal/mcpwm_ll.h"
+#include "mbedtls/base64.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "sdmmc_cmd.h"
 #include "soc/isp_struct.h"
 #include "soc/sdmmc_struct.h"
+
+#include "pps_lock.h"
 
 static const char *TAG = "campod_bench";
 
@@ -106,7 +114,7 @@ static const char *TAG = "campod_bench";
 #define PLANE_H (HEIGHT / 2)
 #define PLANE_BYTES (PLANE_W * PLANE_H)  // 2,985,984
 #define RUN_QUALITY 90
-#define RUN_FRAMES 120
+#define RUN_FRAMES 240  // the preallocated stream stays under off_t's 2 GiB
 #define LOG_FLUSH_US 5000000  // a log record at most every 5 s, plus one at the end
 #define STREAM_BYTES_PER_FRAME (8u * 1024u * 1024u)  // preallocated a frame
 
@@ -496,8 +504,116 @@ static SemaphoreHandle_t s_frame_sem;
 static volatile int64_t s_frame_end_us;
 static volatile int s_frames_seen;
 
+// The PPS lock. The MCPWM capture timer stamps both sides: the PPS edge latches it in hardware,
+// and a frame's end latches it from the CSI DMA's interrupt, whose first act is
+// on_get_new_trans. A task of its own runs the loop, so the frame length is written on time
+// whatever the split and the card are doing.
+#define PPS_GPIO GPIO_NUM_21
+#define PPS_TOLERANCE_US 200.0
+#define PPS_SETTLE_FRAMES 10  // after first being inside the tolerance, before counting
+enum { CH_PPS, CH_FRAME, CH_COUNT };  // capture channels, in the order they are made
+
+typedef struct {
+    int ch;
+    uint32_t count;
+} stamp_t;
+
+static QueueHandle_t s_stamp_q;
+static volatile bool s_streaming;
+static volatile unsigned s_stamps_lost;
+static struct {
+    int frames, locked_at, counted, outside, jumps, odd_pulses, write_errors;
+    double sum, sum2, worst;
+} s_lock;
+
+static bool IRAM_ATTR on_stamp(mcpwm_cap_channel_handle_t h, const mcpwm_capture_event_data_t *e, void *u)
+{
+    stamp_t s = {.ch = (int)(intptr_t)u, .count = e->cap_value};
+    BaseType_t woken = pdFALSE;
+    if (xQueueSendFromISR(s_stamp_q, &s, &woken) != pdTRUE) {
+        s_stamps_lost++;
+    }
+    return woken == pdTRUE;
+}
+
+static void lock_task(void *arg)
+{
+    uint32_t hz = (uint32_t)(uintptr_t)arg;
+    // The shortest frame leaves the split its time: 0.72 s, less the readout, is 652 ms. The
+    // longest is the 16-bit register's, less what libcamera leaves (0xffdc).
+    const pps_lock_config_t cfg = {.hz = hz, .line_s = 15648 / 595.2e6, .base_lines = FRAME_LINES_1S,
+                                   .min_lines = 27400, .max_lines = 65500,
+                                   .mid_lines = (HEIGHT + EXPOSURE_LINES) / 2.0};
+    pps_lock_t lock;
+    pps_lock_init(&lock, &cfg);
+    for (;;) {
+        stamp_t s;
+        xQueueReceive(s_stamp_q, &s, portMAX_DELAY);
+        if (s.ch == CH_PPS) {
+            double dt = pps_lock_pulse(&lock, s.count);
+            if (dt != 0 && (dt < 0.999 || dt > 1.001)) {
+                s_lock.odd_pulses++;
+                log_line("pps interval_s=%.6f", dt);
+            }
+            continue;
+        }
+        pps_lock_out_t o;
+        pps_lock_frame(&lock, s.count, &o);
+        esp_err_t err = write16(REG_FRAME_LENGTH, o.lines);
+        s_lock.write_errors += err != ESP_OK;
+        int n = ++s_lock.frames;
+        if (!o.valid) {
+            log_line("lock sensor_frame=%d no pulse yet", n);
+            continue;
+        }
+        double us = o.err_s * 1e6;
+        s_lock.jumps += o.jump;
+        if (!s_lock.locked_at && us > -PPS_TOLERANCE_US && us < PPS_TOLERANCE_US) {
+            s_lock.locked_at = n;
+        }
+        if (s_lock.locked_at && n >= s_lock.locked_at + PPS_SETTLE_FRAMES) {
+            double a = us < 0 ? -us : us;
+            s_lock.counted++;
+            s_lock.outside += a > PPS_TOLERANCE_US;
+            s_lock.sum += us;
+            s_lock.sum2 += us * us;
+            s_lock.worst = a > s_lock.worst ? a : s_lock.worst;
+        }
+        printf("lock %d pulse %lu err_us %+.1f lines %d%s\n", n, (unsigned long)o.pulse, us, o.lines,
+               o.jump ? " jump" : "");
+        log_line("lock sensor_frame=%d pulse=%lu err_us=%.2f lines=%d integral=%.3f jump=%d i2c=%s", n,
+                 (unsigned long)o.pulse, us, o.lines, lock.integral, o.jump, esp_err_to_name(err));
+    }
+}
+
+static void lock_start(void)
+{
+    s_stamp_q = xQueueCreate(32, sizeof(stamp_t));
+    mcpwm_cap_timer_handle_t timer = NULL;
+    mcpwm_capture_timer_config_t tcfg = {.group_id = 0, .clk_src = MCPWM_CAPTURE_CLK_SRC_DEFAULT};
+    ESP_ERROR_CHECK(mcpwm_new_capture_timer(&tcfg, &timer));
+    for (int i = 0; i < CH_COUNT; i++) {
+        mcpwm_capture_channel_config_t ccfg = {.gpio_num = i == CH_PPS ? PPS_GPIO : -1,
+                                               .prescale = 1, .flags.neg_edge = i == CH_PPS};
+        mcpwm_cap_channel_handle_t ch = NULL;
+        ESP_ERROR_CHECK(mcpwm_new_capture_channel(timer, &ccfg, &ch));
+        mcpwm_capture_event_callbacks_t cbs = {.on_cap = on_stamp};
+        ESP_ERROR_CHECK(mcpwm_capture_channel_register_event_callbacks(ch, &cbs, (void *)(intptr_t)i));
+        ESP_ERROR_CHECK(mcpwm_capture_channel_enable(ch));
+    }
+    ESP_ERROR_CHECK(gpio_pulldown_en(PPS_GPIO));
+    ESP_ERROR_CHECK(mcpwm_capture_timer_enable(timer));
+    ESP_ERROR_CHECK(mcpwm_capture_timer_start(timer));
+    uint32_t hz = 0;
+    ESP_ERROR_CHECK(mcpwm_capture_timer_get_resolution(timer, &hz));
+    xTaskCreatePinnedToCore(lock_task, "pps_lock", 6144, (void *)(uintptr_t)hz, 10, NULL, 1);
+}
+
 static bool on_get_new_trans(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *u)
 {
+    if (s_streaming) {  // esp_cam_ctlr_start calls this once too
+        mcpwm_ll_trigger_soft_capture(MCPWM_LL_GET_HW(0), CH_FRAME);
+    }
     t->buffer = s_raw;
     t->buflen = FRAME_BYTES;
     return false;
@@ -1101,6 +1217,49 @@ static void serve_start(void)
     httpd_register_uri_handler(srv, &get);
 }
 
+// The console after the run: "get NNN_P.jpg" sends that plane of the run's stream
+// as base64, a line of 3 KB at a time, between P4FILE BEGIN and P4FILE END, for get_plane.py.
+static void console_get(const char *name)
+{
+    int frame = -1, plane = -1;
+    char p[8] = "";
+    if (sscanf(name, "%d_%7[^.].jpg", &frame, p) == 2) {
+        for (int i = 0; i < 4; i++) {
+            plane = strcmp(p, STREAM_PLANES[i]) == 0 ? i : plane;
+        }
+    }
+    int fd = plane >= 0 ? open(RUN_DIR "/run.p4s", O_RDONLY) : -1;
+    stream_walk_t w = {.want = "plane", .frame = frame, .plane = plane, .found_off = -1};
+    if (fd >= 0) {
+        stream_walk(fd, &w, NULL);
+    }
+    if (w.found_off < 0 || lseek(fd, w.found_off, SEEK_SET) != w.found_off) {
+        printf("\nP4FILE NONE %s\n", name);
+    } else {
+        static uint8_t in[3072], out[4096 + 8];
+        printf("\nP4FILE BEGIN %s %lu\n", name, (unsigned long)w.found_len);
+        fflush(stdout);
+        uint32_t crc = 0;
+        for (uint32_t left = w.found_len; left > 0;) {
+            ssize_t n = read(fd, in, left < sizeof(in) ? left : sizeof(in));
+            if (n <= 0) {
+                break;
+            }
+            size_t o = 0;
+            mbedtls_base64_encode(out, sizeof(out), &o, in, n);
+            crc = esp_rom_crc32_le(crc, in, n);
+            // Straight to the driver's ring: printf sends it a character at a time.
+            out[o++] = '\n';
+            usb_serial_jtag_write_bytes(out, o, portMAX_DELAY);
+            left -= n;
+        }
+        printf("P4FILE END %08lx\n", (unsigned long)crc);
+    }
+    if (fd >= 0) {
+        close(fd);
+    }
+}
+
 void app_main(void)
 {
     usb_serial_jtag_driver_config_t usj = {.tx_buffer_size = 32 * 1024, .rx_buffer_size = 256};
@@ -1200,7 +1359,9 @@ void app_main(void)
         xTaskCreatePinnedToCore(writer_task, "sd_writer", 6144, NULL, 5, NULL, 1);
         // The boot and setup lines are the stream's first record.
         log_flush();
+        lock_start();
         ESP_ERROR_CHECK(esp_cam_ctlr_start(cam));
+        s_streaming = true;
         ESP_ERROR_CHECK(write8(REG_MODE_SELECT, 1));
 
         // Each frame: wait for its end, split and encode its four planes, push them to the
@@ -1279,9 +1440,9 @@ void app_main(void)
             compute_us += c;
             worst_compute_us = c > worst_compute_us ? c : worst_compute_us;
             wait_us += frame_wait;
-            log_line("frame %d end_us=%lld split_done_ms=%.1f compute_ms=%.1f ring_wait_ms=%.1f "
+            log_line("frame %d sensor_frame=%d end_us=%lld split_done_ms=%.1f compute_ms=%.1f ring_wait_ms=%.1f "
                      "gain_code=%u green_median=%u planes=%lu,%lu,%lu,%lu dropped=%d overrun=%d",
-                     processed, (long long)end, split_us / 1000.0, c / 1000.0, frame_wait / 1000.0,
+                     processed, last_seen, (long long)end, split_us / 1000.0, c / 1000.0, frame_wait / 1000.0,
                      gain_code, med, (unsigned long)plane_len[0], (unsigned long)plane_len[1],
                      (unsigned long)plane_len[2], (unsigned long)plane_len[3], dropped, overrun);
             if (esp_timer_get_time() - last_flush >= LOG_FLUSH_US) {
@@ -1340,6 +1501,13 @@ void app_main(void)
                s_write_us / 1000.0 / written, s_worst_write_us / 1000.0,
                (unsigned long long)(s_bytes_written / written), s_peak_used / 1e6,
                s_peak_frames_held, last_seen);
+        double lock_n = s_lock.counted ? s_lock.counted : 1, lock_mean = s_lock.sum / lock_n;
+        record("RESULT test=\"pps lock\" sensor_frames=%d inside_%.0fus_from_frame=%d jumps=%d "
+               "then_frames=%d outside=%d err_us_mean=%.2f err_us_rms=%.2f err_us_worst=%.2f "
+               "odd_pulses=%d stamps_lost=%u write_errors=%d",
+               s_lock.frames, PPS_TOLERANCE_US, s_lock.locked_at, s_lock.jumps, s_lock.counted,
+               s_lock.outside, lock_mean, sqrt(s_lock.sum2 / lock_n), s_lock.worst,
+               s_lock.odd_pulses, s_stamps_lost, s_lock.write_errors);
         record("RESULT test=\"exposure\" exposure_lines=%u gain_code_last=%u gain_last=%.2f "
                "green_median_mean=%u",
                EXPOSURE_LINES, gain_code, gain_of(gain_code), med_sum / (processed ? processed : 1));
@@ -1359,6 +1527,23 @@ void app_main(void)
         for (int i = 0; i < s_nlines; i++) {
             printf("%s\n", s_lines[i]);
         }
-        vTaskDelay(pdMS_TO_TICKS(5000));
+        char cmd[40];
+        size_t len = 0;
+        for (int64_t until = esp_timer_get_time() + 5000000; esp_timer_get_time() < until;) {
+            char ch;
+            if (usb_serial_jtag_read_bytes(&ch, 1, pdMS_TO_TICKS(100)) != 1) {
+                continue;
+            }
+            if (ch != '\n' && len < sizeof(cmd) - 1) {
+                cmd[len++] = ch;
+                continue;
+            }
+            cmd[len] = 0;
+            len = 0;
+            if (strncmp(cmd, "get ", 4) == 0) {
+                console_get(cmd + 4);
+                until = esp_timer_get_time() + 5000000;
+            }
+        }
     }
 }
