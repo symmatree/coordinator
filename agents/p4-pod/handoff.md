@@ -133,21 +133,7 @@ board on its USB. The desktop is his own machine first.
 
 ## Next
 
-1. Start, stop and label by command, over CAN with DroneCAN messages (coordinator#1020). Seth,
-   2026-12-25:
-   - the pod does not capture at boot. It starts on command, stops on command, and updates its
-     label for the second on command, as the campods do;
-   - start means record as soon as you can, and a pod can't until it has the time. The time and the
-     start are separate messages;
-   - these are commands, not repeated statements of state. What should happen after a reset is a
-     conversation about the whole state machine, not one bit of it;
-   - the pod's ID is the one it is born with (its MAC). Which ID is on which corner is written
-     down with the flight's data, in its README if not before, in a format still to be defined so
-     look direction can be recovered from it. The coordinator is not told and holds no mapping;
-   - the CAN pairs are a daisy chain;
-   - fleet-control does not treat a P4 as a Pi: there is no stack to stop and nothing to converge.
-
-   Today's firmware deletes the last run when it starts one; each start needs its own file.
+1. Control of the pod over CAN: the design is being worked out with Seth and is not in a file yet.
 2. Firmware update over CAN, so the USB can come off. The pod has one app partition today.
 3. The coordinator side of CAN, above.
 4. ADXL345 (coordinator#1021) and the indicator LEDs (coordinator#1022).
