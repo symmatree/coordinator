@@ -34,6 +34,29 @@ would otherwise be re-learned by collision. "Where things stand" goes stale fast
 - coordinator#1020 (comms design), coordinator#1021 (ADXL345), coordinator#1022 (indicator LEDs),
   coordinator#1031 (locking frames to the PPS).
 
+## Experiments: how they are kept
+
+Everything tried on the board is meant to be repeatable by someone else, on another board or chip.
+The ledger is `firmware/p4-bench/experiments.md` (on branch `p4-rollover` until its PR merges), and
+it is the place to start: what was asked, what was seen, what is only a theory, and what would decide
+it.
+
+- **Raw data** is on the NAS `datasets` share under `p4-bench/`, a directory per run: logs, the image
+  that ran, and `run.json` with the commit, the CI build and what was on the bench. Runs are never
+  edited or reused.
+- **Run things with `firmware/p4-bench/bench_run.py`,** not by hand, so that directory gets written.
+- **The bench itself** -- board, chip, card, camera module, supply, wiring -- is described in
+  `firmware/p4-bench/boards.json` and copied into every run. A variable nobody was tracking goes in
+  there once it's noticed.
+- **For a v3 chip, or any second board:** the ledger's "Doing it again" has the steps, and the command
+  and comparison for each topic. The code builds images for both chip families; nothing here has run
+  on a v3.
+- **Write the question and what would decide it in the ledger before the run.**
+- **"Fixed" and "works" are not "understood".** The ledger says which is which; the brownout's cause,
+  for one, is still a theory.
+- Seth's reasons are in fables `philosophy/guiding-principles.md` (P1 and P5 above all) and facts
+  `notebook-analysis/design-intent.md`.
+
 ## The bench: the P4 on the coordinator
 
 The P4 is cabled to the coordinator as it would be on the vehicle: 5 V into `POE_PWR1` (the "PoE
@@ -109,6 +132,8 @@ board on its USB. The desktop is his own machine first.
   well under 1 us with nothing else running.
 - **The PPS lock works** (coordinator#1036): 240 frames with encoding and card writes, none outside
   200 us once settled, worst 36.5. The scene was dark, so heavy card writes are untested with it.
+- **In progress:** recording past one file, by reserving the next while writing this one; ledger, topic
+  3. The firmware is on `p4-rollover`, which is on top of coordinator#1036.
 - **On the P4:** a bench build of coordinator#1036 with coordinator#1037. It captures 240 frames at
   boot, then serves them at `http://campod-p4-e2e56b.local.symmatree.com/p4cap/run/`. It sends
   nothing on CAN.
@@ -125,10 +150,9 @@ board on its USB. The desktop is his own machine first.
   - bitrate in one role variable.
 - **Not tested:** the P4 on `POE_PWR1` power alone; its USB has been in throughout, but for the
   cold start below.
-- **The brownout at card power-on is fixed** (coordinator#1037). It was the firmware's own
-  switch-on of the card after a warm reset, in pulses timed by code, so it came and went with the
-  build: 0 of 30 resets on one, 15 of 15 on another, same board and supply. The pulses are now timed
-  in hardware. A cold start with both supplies removed came up with the card left alone.
+- **The brownout at card power-on has not come back** since coordinator#1037 timed the card's
+  switch-on in hardware. It came and went with the build, on the same board and supply. Why is a
+  theory; ledger, topic 2.
   `p4-sd-bench` and `p4-jpeg-bench` still have the old switch-on.
 
 ## Next
