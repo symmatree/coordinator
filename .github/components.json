@@ -144,6 +144,22 @@
         "context": "firmware/p4-campod-bench",
         "output_mount": "/out",
         "artifact_glob": "*.bin"
+      },
+      "p4-link-bench": {
+        "paths": [
+          "firmware/p4-link-bench/**"
+        ],
+        "context": "firmware/p4-link-bench",
+        "output_mount": "/out",
+        "artifact_glob": "*.bin"
+      },
+      "feather-slcan": {
+        "paths": [
+          "firmware/p4-link-bench/feather-slcan/**"
+        ],
+        "context": "firmware/p4-link-bench/feather-slcan",
+        "output_mount": "/out",
+        "artifact_glob": "*.uf2"
       }
     }
   }
