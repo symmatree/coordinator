@@ -94,14 +94,10 @@ docker build -t p4-sd-bench .
 docker run --rm -v "$PWD/out:/out" p4-sd-bench
 ```
 
-Either gives two merged images. ESP-IDF builds for one P4 chip-revision family at a time, and
-an image for one does not boot on the other:
-
-- `p4-sd-bench-rev3.bin` for chip revision v3.0 and later;
-- `p4-sd-bench-rev-lt3.bin` for revisions below v3.0.
-
-`esptool --chip esp32p4 chip-id` prints the revision. Flashing the wrong one fails at boot with
-a chip-revision message.
+Either gives a merged image, `p4-sd-bench-rev-lt3.bin`, for chip revisions below v3.0. ESP-IDF
+builds for one P4 chip-revision family at a time, and an image for one does not boot on the other: it
+fails with a chip-revision message. `esptool --chip esp32p4 chip-id` prints the revision. Building without
+`sdkconfig.defaults.rev-lt3` gives one for v3.0 and later.
 
 ## Flash and run
 
@@ -111,7 +107,7 @@ or `pip install esptool`. esptool 4.x spells the commands `chip_id` and `write_f
 
 ```sh
 esptool --chip esp32p4 -p COM5 chip-id
-esptool --chip esp32p4 -p COM5 write-flash 0x0 p4-sd-bench-rev3.bin
+esptool --chip esp32p4 -p COM5 write-flash 0x0 p4-sd-bench-rev-lt3.bin
 python -m serial.tools.miniterm COM5 115200    # or any serial terminal at 115200
 ```
 

@@ -47,7 +47,7 @@ module's DW9807 focus driver), 0x50 and 0x64.
 
 ```sh
 docker build -t p4-imx708-bench .
-docker run --rm -v "$PWD/out:/out" p4-imx708-bench   # p4-imx708-bench-rev3.bin, -rev-lt3.bin
+docker run --rm -v "$PWD/out:/out" p4-imx708-bench   # p4-imx708-bench-rev-lt3.bin
 esptool --chip esp32p4 -p COM4 write-flash 0x0 out/p4-imx708-bench-rev-lt3.bin
 ```
 

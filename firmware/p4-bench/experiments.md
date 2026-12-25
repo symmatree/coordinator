@@ -6,6 +6,9 @@ follows [`mapping/sim/experiments.md`](../../mapping/sim/experiments.md).*
 **Nothing here is marked confirmed.** One board, one card (PNY Elite-X 64 GB), one camera module,
 indoors.
 
+**None of the camera or card runs had CAN in the firmware** (Seth, 2026-12-25). A pod handles the bus while it
+captures, so what they say about timing, stalls and losses is to be seen again with it running.
+
 ## Method
 
 - **A run** is a directory under `p4-bench/` on the NAS `datasets` share, never edited: the raw
@@ -27,11 +30,11 @@ What each flash was for, and what a pod with no USB would need in its place, is 
 
 For another board or chip, or when something nobody was watching turns out to matter:
 
-1. **Another board** gets its own entry in `boards.json`. A v3 chip takes the `rev3` images, not
-   `rev-lt3`; the camera's register partition is flashed once per board
+1. **Another board** gets its own entry in `boards.json`. A v3 chip needs a
+   build without `sdkconfig.defaults.rev-lt3`, which CI does not make; the camera's register partition is flashed once per board
    ([p4-imx708-bench](../p4-imx708-bench/README.md)).
 2. **The same source on another chip:** `gh workflow run build-firmware.yaml --ref <branch>` builds a
-   branch's head; every build has both chips' images. A run's `commit` is the source it was built from.
+   branch's head. A run's `commit` is the source it was built from.
 3. **The same image again:** `--from-run <run directory>`.
 4. **Run each topic's command** and compare with its *Observed*:
 
