@@ -20,6 +20,9 @@ indoors.
 - **The bench** a run was on is an entry in [`boards.json`](boards.json) -- board, chip, card, camera
   module, supply, wiring -- copied into `run.json`. A part changed for one run is given with `--set`.
 
+What each flash was for, and what a pod with no USB would need in its place, is in
+[`flashes.md`](flashes.md).
+
 ## Doing it again
 
 For another board or chip, or when something nobody was watching turns out to matter:
