@@ -1,0 +1,21 @@
+#
+# Start or stop recording. A start means as soon as the pod can: it needs the time
+# (dronecan.protocol.GlobalTime) first, and says in PodStatus that it is waiting.
+#
+# A start with the id of an earlier recording carries that recording on, in a new file.
+#
+
+uint8 STOP = 0
+uint8 START = 1
+uint8 action
+
+uint8[<=32] stream_id       # start only: names the files; letters, digits, '-' and '_'
+
+---
+
+uint8 OK = 0
+uint8 ERROR_BUSY = 1        # already recording, or asked to, under another id
+uint8 ERROR_BAD_ID = 2
+uint8 ERROR_NOT_ABLE = 3    # no card or no camera; the reason says which
+uint8 error
+uint8[<=90] reason

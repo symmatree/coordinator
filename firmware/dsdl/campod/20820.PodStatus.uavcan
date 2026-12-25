@@ -1,0 +1,38 @@
+#
+# What a pod is doing, once a second. Measurements, not judgements.
+#
+
+uint2 IDLE = 0
+uint2 WAITING = 1           # told to start, and without the time or a file yet
+uint2 RECORDING = 2
+uint2 state
+bool card_mounted
+bool camera_streaming
+bool time_known
+bool reserving              # setting a file aside on the card
+void2
+
+# The last frame that ended.
+uint32 sensor_frame         # since the sensor started
+uint32 second               # the UTC second it is centred on; 0 without the time
+float32 offset_us           # its middle less the pulse
+uint16 frame_lines          # the frame length last written
+uint16 exposure_lines
+uint16 gain_code
+
+# This recording, or the last one.
+uint32 frames_good
+uint16 frames_overwritten
+uint16 frames_never_split
+uint16 frames_not_written
+uint16 files
+
+# Since the last PodStatus.
+uint16 slowest_write_ms     # of one frame
+uint8 buffer_peak_percent
+
+uint32 card_free_mb
+uint16 odd_pulses           # intervals between pulses that were not a second, since boot
+uint16 bus_errors           # CAN, since boot
+int8 chip_celsius
+uint8 reset_reason          # esp_reset_reason_t
