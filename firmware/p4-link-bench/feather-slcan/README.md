@@ -20,7 +20,7 @@ again.
 
 ## What it answers
 
-- `S0`-`S8`: the bitrate, 10k to 1M. The default is 250 kbit/s.
+- `S0`-`S8`: the bitrate, 10k to 1M. The default is 1 Mbit/s.
 - `O`: open. `L`: open listen-only. `C`: close.
 - `t`/`T`/`r`/`R`: send a frame, standard or extended, data or remote.
 - `V`, `N` and `F`: version, serial number and status.
@@ -34,11 +34,12 @@ and resets the controller.
 
 The P4 (p4-link-bench at 250 kbit/s, through an Adafruit CAN Pal) and this Feather were on a
 short bus, terminated at both ends, with the Feather on the workstation's USB.
-`cantest.py /dev/ttyACM1`:
+`cantest.py /dev/ttyACM1 250000`:
 - python-can received every heartbeat (ID 0x110, count and uptime in step).
 - 50 of 50 echo requests (ID 0x200) came back as 0x201 with the same data.
 - The round trip had a median of 10.3 ms (9.3-12.4). Most of that is the P4 bench loop's 10 ms
   poll and the USB serial hops; a frame is about 0.5 ms on the wire at this rate.
 
 The workstation's WSL kernel has the CAN core but not the slcan or gs_usb drivers, so
-`slcand` was not tried there.
+`slcand` was not tried there. On the coordinator, `slcand` at 250 kbit/s brought up `can0`:
+heartbeats arrived, `cansend can0 200#..` came back as 0x201, and the bus was error-active.

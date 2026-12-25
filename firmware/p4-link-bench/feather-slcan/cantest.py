@@ -2,7 +2,8 @@
 import statistics, struct, sys, time
 import can
 port = sys.argv[1]
-bus = can.Bus(interface="slcan", channel=port, bitrate=250000, ttyBaudrate=115200)
+bitrate = int(sys.argv[2]) if len(sys.argv) > 2 else 1000000
+bus = can.Bus(interface="slcan", channel=port, bitrate=bitrate, ttyBaudrate=115200)
 t0 = time.time(); beats = []
 while time.time() - t0 < 5:
     m = bus.recv(0.5)
