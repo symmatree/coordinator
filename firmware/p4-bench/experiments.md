@@ -81,6 +81,11 @@ For another board or chip, or when something nobody was watching turns out to ma
   row where it goes out compared with the row the stamps predict.
 - More than one camera module, or any temperature but the room's.
 
+**To come back to** (Seth, 2026-12-25): mains lighting as an independent timing reference. It brightens 120
+times a second, so it puts a band every 8.33 ms down a frame, about 317 rows by our line time, on a clock that is
+neither the sensor's, the P4's nor the PPS. The lit frames of `pps-lock-cold-start` (003, 005) have bands in
+them already.
+
 ## 2. The brownout at card switch-on
 
 **Observed.**
