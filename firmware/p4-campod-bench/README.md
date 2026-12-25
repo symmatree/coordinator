@@ -10,8 +10,8 @@ are in `../p4-sd-bench` and `../p4-jpeg-bench`.
 
 ## What it does
 
-1. Power-cycles and mounts the card, at SDR50 or, failing that, at high speed, with the 16-beat
-   SD DMA burst.
+1. Mounts the card, at SDR50 or, failing that, at high speed, with the 16-beat SD DMA burst. After
+   any reset but a power-on it power-cycles the card first ("The card's power", below).
 2. Software-resets the sensor and writes the register partition (`make_regs.py` in
    `../p4-imx708-bench`, flashed at 0x3F0000). It then sets the controls: frame length
    38,037 lines (one second: a line is 15648 pixel clocks at 595.2 MHz, 26.29 us), the Pi
@@ -68,6 +68,20 @@ at half resolution (R, mean of the greens, B; grey-world balance; gamma). The ca
 at its own Olimex board, out of focus. It is the first image from the camera pipeline, saved
 as the pipeline wrote it. Frame 0 is near black: the gain starts at its minimum and rises over
 the first frames.
+
+## The card's power
+
+From the board's Rev E files: FET1 switches the card onto the 3.3 V rail that also runs the P4 and
+the camera. R11 pulls its gate low, so the card is on from power-up, along with the rail. A card
+that an earlier run left at 1.8 V doesn't answer after a warm reset, so there the firmware switches
+it off for a second and on again.
+
+Switching on connects C17, 47 uF and empty, to a rail with about 85 uF. The P4's brownout detector
+resets it at about 2.6 V, and the reset runs the same switch-on again.
+
+- **Power-on:** the card is left alone.
+- **Any other reset:** the switch is pulsed for a second by the LEDC, 12.5 ns pulses growing to
+  1.25 us, 51 us apart, before it is held on.
 
 ## The plane split
 

@@ -21,6 +21,7 @@
 #include "driver/i2c_master.h"
 #include "driver/isp.h"
 #include "driver/jpeg_encode.h"
+#include "driver/ledc.h"
 #include "driver/sdmmc_host.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
@@ -175,29 +176,39 @@ static void record(const char *fmt, ...)
 typedef struct stream_walk stream_walk_t;
 static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list);
 
-// Switch the card on gently. Turning FET1 fully on at once into an uncharged card tripped
-// the brownout detector on every warm boot (p4-local, 2026-12-19: 234 resets, one every
-// 2.52 s, at the moment the card came back on). So the gate is pulsed: first the shortest
-// pulses two GPIO writes make, then pulses lengthening to 8 us, each followed by a gap for
-// the 3.3 V rail to recover, about 60 ms in all, before it is held on.
-static void card_soft_on(void)
+// The card's switch, FET1, on GPIO45 (low is on), driven by the LEDC so that its on-pulses are
+// timed in hardware. Turning it on connects the card's empty 47 uF (C17) to the 3.3 V rail the P4
+// runs from, which has about 85 uF and nothing in between to limit the current.
+// The LEDC's output is inverted at the pad: its duty is the time the switch is on.
+#define CARD_LEDC LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0
+
+static void card_switch_off(void)
 {
-    for (unsigned i = 0; i < 2000; i++) {
-        gpio_set_level(PIN_CARD_PWR, 0);
-        gpio_set_level(PIN_CARD_PWR, 1);
-        esp_rom_delay_us(20);
-    }
-    for (unsigned us = 1; us <= 8; us++) {
-        for (unsigned i = 0; i < 50; i++) {
-            gpio_set_level(PIN_CARD_PWR, 0);
-            esp_rom_delay_us(us);
-            gpio_set_level(PIN_CARD_PWR, 1);
-            esp_rom_delay_us(20);
-        }
-    }
-    gpio_set_level(PIN_CARD_PWR, 0);
+    ledc_timer_config_t timer = {
+        .speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_12_BIT,
+        .timer_num = LEDC_TIMER_0, .freq_hz = 19531, .clk_cfg = LEDC_USE_PLL_DIV_CLK,
+    };  // 80 MHz / 4096: a pulse every 51.2 us, in steps of 12.5 ns
+    ESP_ERROR_CHECK(ledc_timer_config(&timer));
+    ledc_channel_config_t ch = {
+        .gpio_num = PIN_CARD_PWR, .speed_mode = LEDC_LOW_SPEED_MODE, .channel = LEDC_CHANNEL_0,
+        .timer_sel = LEDC_TIMER_0, .duty = 0, .flags.output_invert = 1,
+    };
+    ESP_ERROR_CHECK(ledc_channel_config(&ch));
 }
 
+// On over a second: on-pulses from 12.5 ns, 12.5 ns longer every 10 ms, to 1.25 us. The rail
+// recovers between them, and C17 is full before they are long. Then held on.
+static void card_soft_on(void)
+{
+    for (uint32_t duty = 1; duty <= 100; duty++) {
+        ESP_ERROR_CHECK(ledc_set_duty(CARD_LEDC, duty));
+        ESP_ERROR_CHECK(ledc_update_duty(CARD_LEDC));
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    ESP_ERROR_CHECK(ledc_stop(CARD_LEDC, 1));
+}
+
+// A card left at 1.8 V by an earlier run fails identification, and only losing power resets it.
 static void power_cycle_card(sd_pwr_ctrl_handle_t pwr)
 {
     // VO4 to 3.3 V first, so GPIO45 high really turns the P-FET off; then the card off for
@@ -207,9 +218,7 @@ static void power_cycle_card(sd_pwr_ctrl_handle_t pwr)
     static const gpio_num_t sd_pins[] = {GPIO_NUM_43, GPIO_NUM_44, GPIO_NUM_39,
                                          GPIO_NUM_40, GPIO_NUM_41, GPIO_NUM_42};
     const size_t n = sizeof(sd_pins) / sizeof(sd_pins[0]);
-    gpio_reset_pin(PIN_CARD_PWR);
-    gpio_set_direction(PIN_CARD_PWR, GPIO_MODE_OUTPUT);
-    gpio_set_level(PIN_CARD_PWR, 1);
+    card_switch_off();
     for (size_t i = 0; i < n; i++) {
         gpio_reset_pin(sd_pins[i]);
         gpio_pullup_dis(sd_pins[i]);
@@ -1120,7 +1129,13 @@ void app_main(void)
     sd_pwr_ctrl_ldo_config_t ldo_config = {.ldo_chan_id = SD_IO_LDO_CHAN};
     sd_pwr_ctrl_handle_t pwr = NULL;
     ESP_ERROR_CHECK(sd_pwr_ctrl_new_on_chip_ldo(&ldo_config, &pwr));
-    power_cycle_card(pwr);
+    // At power-on the board has already switched the card on: R11 holds FET1's gate low, so the
+    // card comes up with the 3.3 V rail. Any other reset leaves the card as the last run had it.
+    bool cold = esp_reset_reason() == ESP_RST_POWERON;
+    if (!cold) {
+        power_cycle_card(pwr);
+    }
+    record("RESULT test=\"card power\" cycled=%d", !cold);
     sdmmc_card_t *card = mount_card(pwr, true);
     if (!card) {
         power_cycle_card(pwr);
