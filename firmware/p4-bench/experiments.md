@@ -60,6 +60,7 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-rollover-quiet-1`, `-2`, `-3` | d70087f, rollover image | the same, reserving only after a stall has passed | 3 |
 | `20261225-commits-overrun-1` | 4ef8f15, overrun image | 200 marked frames of 7.6 MB | 4 |
 | `20261225-commits-reset-1` | the same image | four starts, each reset about 45 s in | 4 |
+| `20261225-led-sweep-1` | d658db1, ledsweep image | the lock point stepped +/-32 ms at 5 ms exposure, a dark room | 5 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -82,11 +83,6 @@ For another board or chip, or when something nobody was watching turns out to ma
   5 ms. *Would decide it:* the lock point moved so the pulse falls on the LED's rows, and the
   row where it goes out compared with the row the stamps predict.
 - More than one camera module, or any temperature but the room's.
-
-**To come back to** (Seth, 2026-12-25): mains lighting as an independent timing reference. It brightens 120
-times a second, so it puts a band every 8.33 ms down a frame, about 317 rows by our line time, on a clock that is
-neither the sensor's, the P4's nor the PPS. The lit frames of `pps-lock-cold-start` (003, 005) have bands in
-them already.
 
 ## 2. The brownout at card switch-on
 
@@ -263,3 +259,22 @@ rows a millisecond, and the 68.1 ms readout with it.
   offset at which it goes out against the row it is on.
 
 **Not modelled:** the exposure makes the edge a ramp 190 rows tall. Other lights, and the mains' bands.
+
+**Observed, `led-sweep-1`** ([`led_sweep.py`](led_sweep.py)).
+- The LED is lit in the averages at offsets up to 4 ms and out from 8 ms on.
+- Its light shows only on things close to it: 152 blocks, all in rows 904-1240 of 2592.
+- Fitted over those: 25.1 +/- 0.6 us a row, and the middle row read 1.92 +/- 0.13 ms after the light goes out
+  at offset 0. With the row time held at 26.29, 2.16 ms, where 2.50 was expected.
+
+**Observed, mains bands** (Seth's idea; [`mains_bands.py`](mains_bands.py) on frames 003, 005 and 020 of
+`pps-lock-cold-start`, under the room lights). Bands every 316.5 rows at the median over nine fits: 26.33 us a
+row for mains at 60 Hz, from 26.21 to 26.43. The mains frequency was not measured; 0.02 Hz off would be 0.01 us.
+The three frames were taken for something else, and the hands in them moved.
+
+**So far.** The mains bands agree with a row every line time, 26.290 us, to 0.2%, and so with a readout of
+68.1 ms. That reference is none of the sensor's, the P4's or the PPS. The sweep's 25.1 is two of
+its own errors away from that, on a narrow strip of rows with one or two offsets on each block's ramp; it is the weaker measurement.
+
+**Not established.** Whether the middle is on the pulse to better than about half a millisecond. The 0.34 ms
+left over could be the light going out late, the frame-end stamp, or the fit. *Would decide it:* the same sweep in
+0.5 ms steps over the range where the light goes out, with something pale filling the frame's height near the LED.
