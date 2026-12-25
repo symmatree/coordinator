@@ -859,14 +859,29 @@ static void log_flush(void)
 }
 
 // The stream's files: run.p4s, then run-1.p4s and on. Each is reserved whole before it is written.
-// The next one is reserved in the background from when the current one is started, by a task below
-// the writer. FatFs locks the volume for the length of a call, so it goes in steps and the writer
+// The next one is reserved in the background, by a task below the writer: once the card has stalled
+// and the writer has caught up, so as not to meet the next stall, or from halfway through the file if
+// it hasn't stalled by then (../p4-bench/experiments.md, topic 3). FatFs locks the volume for the length of a call, so it goes in steps and the writer
 // gets in between them.
 #define RESERVE_STEP (16u * 1024u * 1024u)
 static int s_part, s_part_frames;
 static int s_next_fd = -1;
 static volatile bool s_reserving;
 static SemaphoreHandle_t s_reserve_go, s_reserve_done;
+#define STALL_US 1000000
+static bool s_reserve_due = true, s_stalled;  // the writer's: the next file isn't reserved; a stall since
+
+// The writer, after each frame.
+static void reserve_when_quiet(int frame, int64_t write_us)
+{
+    s_stalled = s_stalled || write_us > STALL_US;
+    bool half = s_part_pos > PART_BYTES / 2;
+    if (s_reserve_due && ((s_stalled && s_used == 0) || half)) {
+        s_reserve_due = false;
+        log_line("reserve start frame=%d stalled=%d ring_mb=%.2f", frame, s_stalled, s_used / 1e6);
+        xSemaphoreGive(s_reserve_go);
+    }
+}
 
 static struct {
     int n, over_1s;
@@ -978,7 +993,8 @@ static void next_part(int frame)
     s_part_frames = 0;
     record("RESULT test=\"rollover\" to_part=%d at_frame=%d close_ms=%.1f wait_reserved_ms=%.1f "
            "ring_mb=%.2f", s_part, frame, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, s_used / 1e6);
-    xSemaphoreGive(s_reserve_go);
+    s_reserve_due = true;
+    s_stalled = false;
 }
 
 static void writer_task(void *arg)
@@ -1017,6 +1033,7 @@ static void writer_task(void *arg)
             s_frames_written++;
             s_part_frames++;
             write_stats(frame_us, s_reserving);
+            reserve_when_quiet(r.frame, frame_us);
             frame_us = 0;
         }
     }
@@ -1028,6 +1045,9 @@ static void writer_task(void *arg)
 static void close_stream(void)
 {
     end_part();
+    if (s_reserve_due) {
+        return;
+    }
     xSemaphoreTake(s_reserve_done, portMAX_DELAY);
     if (s_next_fd >= 0) {
         close(s_next_fd);
@@ -1479,7 +1499,6 @@ void app_main(void)
         s_reserve_go = xSemaphoreCreateBinary();
         s_reserve_done = xSemaphoreCreateBinary();
         xTaskCreatePinnedToCore(reserve_task, "reserve", 6144, NULL, 3, NULL, 1);
-        xSemaphoreGive(s_reserve_go);
         lock_start();
         ESP_ERROR_CHECK(esp_cam_ctlr_start(cam));
         s_streaming = true;

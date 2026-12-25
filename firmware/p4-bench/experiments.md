@@ -152,6 +152,21 @@ a step, because FatFs locks the card for the length of a call.
 but not for both. Two of five against none of 93 is what there is for it. *Would decide it:* the
 same run with no reservation at the stall, and one that reserves throughout.
 
+**Did reserving bring the stalls on?** Three of the five were on the card's own schedule, and the
+schedule put one at frame 199, one frame after the first switch, in every run. Two were early: frame
+3 of run 3, and frame 597 of run 2, 10 after the last. One came early with no reservation, frame 475 of
+run 3. Not settled.
+
+**The next run,** written before it: `rollover-quiet`, three times. The same load, but the next file is reserved
+only once the card has stalled and the buffer is empty again (Seth), so none is due for about 17
+frames.
+
+- **If they only coincided,** no reservation meets a stall, no frame is lost, and the stalls keep their
+  17-18 frames.
+- **If reserving brings a stall on,** stalls turn up during or just after the reservations, ahead of
+  schedule.
+- **It says nothing about** frames over 5 MB.
+
 **Open.** How to keep them apart, or make either smaller. What 6.6 MB frames do: the buffer already
 reaches 13.7 MB with 5 MB ones.
 
