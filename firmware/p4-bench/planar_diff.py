@@ -8,6 +8,11 @@ Planes: Gr, Gb - Gr, R - a Gr, B - b Gb, with a and b fitted per frame, offset b
 Both ways are encoded over a range of qualities, rebuilt, and compared at the same error: the size
 that gives the plain planes' PSNR at --quality. PSNR is over the four rebuilt planes together.
 
+--closed takes the differences from the green planes as they will be decoded, so their error does not
+carry into the others; the encoder would have to decode each green plane first.
+
+The P4's own planes are no test of this: they have been through the codec at 90 already.
+
 --electrons adds shot noise to the stills, for a pixel holding that many electrons at full scale. A
 still has been demosaiced and smoothed, which makes its channels more alike than the sensor's.
 """
@@ -41,7 +46,7 @@ def slope(x: np.ndarray, g: np.ndarray) -> float:
     return float((x * g).sum() / max((g * g).sum(), 1))
 
 
-def compare(planes: list, quality: int) -> tuple:
+def compare(planes: list, quality: int, closed: bool) -> tuple:
     r, gr, gb, b = planes
     a, c = slope(r, gr), slope(b, gb)
     plain, diff = [], []
@@ -50,8 +55,13 @@ def compare(planes: list, quality: int) -> tuple:
     for q in QUALITIES:
         e = [codec(p, q) for p in planes]
         plain.append((psnr(planes, [d for _, d in e]), sum(n for n, _ in e)))
-        (n0, g0), (n1, d1), (n2, d2), (n3, d3) = [codec(p, q) for p in sent]
+        n0, g0 = codec(gr, q)
+        base = g0 if closed else gr
+        n1, d1 = codec(gb - base + 128, q)
         g1 = d1 - 128 + g0
+        base1 = g1 if closed else gb
+        n2, d2 = codec(r - a * (base - BLACK) - BLACK + 128, q)
+        n3, d3 = codec(b - c * (base1 - BLACK) - BLACK + 128, q)
         back = [d2 - 128 + BLACK + a * (g0 - BLACK), g0, g1, d3 - 128 + BLACK + c * (g1 - BLACK)]
         diff.append((psnr(planes, back), n0 + n1 + n2 + n3))
     want, size = plain[QUALITIES.index(quality)]
@@ -74,18 +84,19 @@ def main() -> None:
     p.add_argument("kind", choices=("stills", "planes"))
     p.add_argument("inputs", nargs="+")
     p.add_argument("--quality", type=int, default=90)
+    p.add_argument("--closed", action="store_true")
     p.add_argument("--electrons", type=float, default=0)
     a = p.parse_args()
     rng = np.random.default_rng(1)
     rows = []
     if a.kind == "stills":
         for f in a.inputs:
-            rows.append((f, *compare(from_still(pathlib.Path(f), a.electrons, rng), a.quality)))
+            rows.append((f, *compare(from_still(pathlib.Path(f), a.electrons, rng), a.quality, a.closed)))
     else:
         d = pathlib.Path(a.inputs[0])
         for n in a.inputs[1:]:
             planes = [np.asarray(Image.open(d / f"{n}_{c}.jpg")).astype(float) for c in ("R", "Gr", "Gb", "B")]
-            rows.append((f"{d}/{n}", *compare(planes, a.quality)))
+            rows.append((f"{d}/{n}", *compare(planes, a.quality, a.closed)))
     with a.out.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["image", "plain_bytes", "plain_psnr", "diff_bytes_same_psnr", "ratio", "a", "b", "clipped"])
