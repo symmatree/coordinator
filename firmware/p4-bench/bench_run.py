@@ -20,6 +20,7 @@ import datetime
 import hashlib
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -137,7 +138,8 @@ def main() -> None:
             f = d / path.replace("/", "_")
             try:
                 with urllib.request.urlopen(http + path, timeout=120) as r:
-                    f.write_bytes(r.read())
+                    with f.open("wb") as w:
+                        shutil.copyfileobj(r, w, 1 << 20)
             except OSError as e:
                 record.setdefault("fetch_failed", {})[path] = str(e)
     finally:

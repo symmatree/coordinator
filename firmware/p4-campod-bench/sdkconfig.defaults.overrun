@@ -1,0 +1,4 @@
+# More than the card can take, every frame marked: does each loss get counted and each label hold?
+CONFIG_BENCH_RUN_FRAMES=200
+CONFIG_BENCH_PLANE_MIN_BYTES=1900000
+CONFIG_BENCH_MARK_FRAMES=y

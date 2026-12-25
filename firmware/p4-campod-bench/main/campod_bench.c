@@ -46,6 +46,7 @@
 #include "esp_system.h"
 #include "esp_mac.h"
 #include "esp_partition.h"
+#include "esp_random.h"
 #include "esp_rom_crc.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
@@ -115,11 +116,16 @@ static const char *TAG = "campod_bench";
 #define PLANE_BYTES (PLANE_W * PLANE_H)  // 2,985,984
 #define RUN_QUALITY 90
 #define RUN_FRAMES CONFIG_BENCH_RUN_FRAMES
+#if CONFIG_BENCH_MARK_FRAMES
+#define BENCH_TEST_PATTERN 1  // solid colour
+#else
+#define BENCH_TEST_PATTERN 0
+#endif
 #define LOG_FLUSH_US 5000000  // a log record at most every 5 s, plus one at the end
 #define PART_BYTES (120u * 8u * 1024u * 1024u)  // a file of the stream, reserved whole: 1,006,632,960
 #define PART_SPARE (16u * 1024u * 1024u)        // a frame and its log no longer fit: on to the next
 
-#define MAX_LINES 40
+#define MAX_LINES 64
 static char s_lines[MAX_LINES][400];
 static int s_nlines;
 
@@ -291,15 +297,36 @@ static sdmmc_card_t *mount_card(sd_pwr_ctrl_handle_t pwr, bool uhs1)
 #define PLANE_OUT_MIN (PLANE_BYTES * 3u / 4u)  // contiguous room asked for before an encode
 #define RUN_DIR MOUNT_POINT "/p4cap"
 
+// What a frame is: taken when it ends, and carried with it to the card.
 typedef struct {
-    int frame;   // -1 stops the writer
+    uint32_t sensor_frame;  // frames since the sensor started, from 1
+    uint32_t pulse;         // the PPS edge it is centred on, counted from boot; NO_PULSE without one
+    float err_us;           // its middle less that edge
+    int64_t end_us;         // esp_timer at its end
+    int64_t window_us;      // from its end until the next frame arrives over it in the frame buffer
+} label_t;
+#define NO_PULSE UINT32_MAX
+
+// What the writer is sent: a plane, or one of these in frame.
+#define REC_STOP (-1)
+#define REC_LOG (-2)
+#define REC_VOID (-3)  // frame num was overwritten part-way; the planes sent so far are not a frame
+#define REC_LOST (-4)  // a frame that ended while another was being handled: never split
+
+typedef struct {
+    int frame;
     int plane;
-    size_t off;  // the plane's place in the ring: its header, then its JPEG
+    int num;     // REC_VOID: the frame's number
+    label_t label;
+    size_t off;  // the record's place in the ring: before a frame's first plane, a commit sector;
+                 // then the plane's header and its JPEG
+    size_t pre;  // the commit sector's bytes, or 0
     uint32_t len;  // the JPEG's length
     size_t end;  // where the ring's free space starts once this plane is written
     size_t span; // ring bytes this plane holds until then
 } rec_t;
 
+static uint32_t s_run_id;  // this run's, in every plane header and commit: another's is stale
 static uint8_t *s_ring;
 static size_t s_ring_cap;
 static size_t s_head;                 // producer only: where the next plane goes
@@ -365,7 +392,7 @@ static size_t ring_reserve(size_t *room, int64_t *wait_us)
 
 static void ring_push(rec_t *r, bool first_plane)
 {
-    size_t aligned = (PLANE_HEADER + r->len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
+    size_t aligned = (r->pre + PLANE_HEADER + r->len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
     r->end = r->off + aligned;
     taskENTER_CRITICAL(&s_ring_mux);
     // A plane placed at 0 after a wrap also holds the gap it skipped at the ring's end.
@@ -495,15 +522,15 @@ static bool sensor_setup(void)
            write16(REG_EXPOSURE, EXPOSURE_LINES) == ESP_OK &&
            write16(REG_ANALOG_GAIN, ANALOG_GAIN) == ESP_OK &&
            write16(REG_DIGITAL_GAIN, DIGITAL_GAIN) == ESP_OK &&
-           write8(REG_ORIENTATION, 0) == ESP_OK && write16(REG_TEST_PATTERN, 0) == ESP_OK;
+           write8(REG_ORIENTATION, 0) == ESP_OK &&
+           write16(REG_TEST_PATTERN, BENCH_TEST_PATTERN) == ESP_OK;
 }
 
 // The frame buffer: the CSI DMA writes every frame into it. on_trans_finished stamps the
 // frame's end and wakes the capture loop.
 static uint8_t *s_raw;
-static SemaphoreHandle_t s_frame_sem;
+static QueueHandle_t s_label_q;  // each frame that has ended, from the lock task
 static volatile int64_t s_frame_end_us;
-static volatile int s_frames_seen;
 
 // The PPS lock. The MCPWM capture timer stamps both sides: the PPS edge latches it in hardware,
 // and a frame's end latches it from the CSI DMA's interrupt, whose first act is
@@ -547,6 +574,7 @@ static void lock_task(void *arg)
                                    .mid_lines = (HEIGHT + EXPOSURE_LINES) / 2.0};
     pps_lock_t lock;
     pps_lock_init(&lock, &cfg);
+    int written[PPS_LOCK_DELAY] = {FRAME_LINES_1S, FRAME_LINES_1S, FRAME_LINES_1S};  // by frame number
     for (;;) {
         stamp_t s;
         xQueueReceive(s_stamp_q, &s, portMAX_DELAY);
@@ -563,6 +591,20 @@ static void lock_task(void *arg)
         esp_err_t err = write16(REG_FRAME_LENGTH, o.lines);
         s_lock.write_errors += err != ESP_OK;
         int n = ++s_lock.frames;
+#if CONFIG_BENCH_MARK_FRAMES
+        // Each frame a flat colour that says which it is: README.md, "Commits".
+        uint16_t level = 200 + 40 * (n % 16);
+        for (uint16_t reg = REG_TEST_PATTERN + 2; reg <= REG_TEST_PATTERN + 8; reg += 2) {
+            s_lock.write_errors += write16(reg, level) != ESP_OK;
+        }
+#endif
+        written[n % PPS_LOCK_DELAY] = o.lines;
+        // The period that has just begun was set PPS_LOCK_DELAY - 1 frames ago.
+        int lines = written[(n + 1) % PPS_LOCK_DELAY];
+        label_t label = {.sensor_frame = n, .pulse = o.valid ? o.pulse : NO_PULSE,
+                         .err_us = o.valid ? (float)(o.err_s * 1e6) : 0, .end_us = s_frame_end_us,
+                         .window_us = (int64_t)(lines - (int)HEIGHT) * LINE_NS / 1000 - 1000};
+        xQueueSend(s_label_q, &label, 0);
         if (!o.valid) {
             log_line("lock sensor_frame=%d no pulse yet", n);
             continue;
@@ -613,6 +655,7 @@ static void lock_start(void)
 static bool on_get_new_trans(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *u)
 {
     if (s_streaming) {  // esp_cam_ctlr_start calls this once too
+        s_frame_end_us = esp_timer_get_time();
         mcpwm_ll_trigger_soft_capture(MCPWM_LL_GET_HW(0), CH_FRAME);
     }
     t->buffer = s_raw;
@@ -622,11 +665,7 @@ static bool on_get_new_trans(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, v
 
 static bool on_trans_finished(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *u)
 {
-    s_frame_end_us = esp_timer_get_time();
-    s_frames_seen++;
-    BaseType_t woken = pdFALSE;
-    xSemaphoreGiveFromISR(s_frame_sem, &woken);
-    return woken == pdTRUE;
+    return false;  // the lock task labels the frame and passes it on
 }
 
 static esp_cam_ctlr_handle_t camera_start(void)
@@ -825,7 +864,6 @@ static unsigned green_median(const uint8_t *f)
 
 // A log record: a 128-byte header ("P4LG", sequence number, text length, zero-filled), the
 // text, and zeros to the next 512-byte boundary, so every write stays sector-aligned.
-#define REC_LOG (-2)
 static uint8_t s_log_rec[PLANE_HEADER + LOG_BYTES + RING_ALIGN] __attribute__((aligned(128)));
 static uint32_t s_log_seq;
 
@@ -843,6 +881,7 @@ static void write_log_record(void)
     memcpy(h, "P4LG", 4);
     h[1] = s_log_seq++;
     h[2] = (uint32_t)len;
+    h[3] = s_run_id;
     memcpy(s_log_rec + PLANE_HEADER, text, len);
     size_t n = (PLANE_HEADER + len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
     memset(s_log_rec + PLANE_HEADER + len, 0, n - PLANE_HEADER - len);
@@ -857,6 +896,78 @@ static void log_flush(void)
     rec_t r = {.frame = REC_LOG};
     xQueueSend(s_rec_q, &r, portMAX_DELAY);
 }
+
+// The commit. Planes go to the card as they are encoded, and are a frame only once a commit says so.
+// A frame's commit goes out in front of the next frame's first plane, in the same write, so the card has
+// taken the whole frame by then and no write is added; the last one goes with the end record. A
+// frame lost or overwritten gets an entry too, saying which it was and why.
+#define COMMIT_BYTES RING_ALIGN
+enum { COMMIT_GOOD = 1, COMMIT_OVERWRITTEN, COMMIT_NEVER_SPLIT, COMMIT_NOT_WRITTEN, COMMIT_REASONS };
+typedef struct {
+    uint32_t status, frame, sensor_frame, pulse;
+    float err_us;
+    uint32_t len[4], exposure_lines;
+    int64_t end_us;
+    uint32_t zero[4];
+} commit_t;
+#define COMMITS_PER_SECTOR 7
+typedef struct {
+    char magic[4];  // "P4CM"
+    uint32_t run_id, count, crc;  // the CRC-32 of the entries
+    uint32_t zero[12];
+    commit_t entry[COMMITS_PER_SECTOR];
+} commit_sector_t;
+_Static_assert(sizeof(commit_t) == 64 && sizeof(commit_sector_t) == COMMIT_BYTES, "commit layout");
+
+static commit_t s_pending[64];
+static int s_npending;
+static int s_commits[COMMIT_REASONS];
+
+static void commit(uint32_t status, uint32_t frame, const label_t *l, const uint32_t *len)
+{
+    commit_t c = {.status = status, .frame = frame, .sensor_frame = l->sensor_frame, .pulse = l->pulse,
+                  .err_us = l->err_us, .exposure_lines = EXPOSURE_LINES, .end_us = l->end_us};
+    if (len) {
+        memcpy(c.len, len, sizeof(c.len));
+    }
+    s_commits[status]++;
+    if (s_npending < (int)(sizeof(s_pending) / sizeof(s_pending[0]))) {
+        s_pending[s_npending++] = c;
+    } else {
+        s_write_failure = "commits";
+    }
+}
+
+static void take_commits(commit_sector_t *sector)
+{
+    int n = s_npending < COMMITS_PER_SECTOR ? s_npending : COMMITS_PER_SECTOR;
+    memset(sector, 0, sizeof(*sector));
+    memcpy(sector->magic, "P4CM", 4);
+    sector->run_id = s_run_id;
+    sector->count = n;
+    memcpy(sector->entry, s_pending, n * sizeof(commit_t));
+    sector->crc = esp_rom_crc32_le(0, (const uint8_t *)sector->entry, sizeof(sector->entry));
+    s_npending -= n;
+    memmove(s_pending, s_pending + n, s_npending * sizeof(commit_t));
+}
+
+#define STREAM_HEADER 128u
+#define STREAM_SECTOR 512u
+
+struct stream_walk {
+    const char *want;  // NULL: just find the end
+    int frame, plane;  // the plane to find, if want
+    off_t found_off;   // its JPEG's offset, or -1
+    uint32_t found_len;
+    off_t end;         // bytes up to and including the end record (or the last plane)
+    size_t log_bytes;  // log text in the stream
+    int planes, log_records;
+    int commits[COMMIT_REASONS];  // entries by status
+    bool ended;                   // it has its end record
+    commit_t last;                // the last entry
+    uint32_t run_id;              // the run it belongs to; 0 takes the file's first
+    httpd_req_t *log;  // if set, the log text is sent here as it is found
+};
 
 // The stream's files: run.p4s, then run-1.p4s and on. Each is reserved whole before it is written.
 // The next one is reserved in the background, by a task below the writer: once the card has stalled
@@ -943,9 +1054,31 @@ static void reserve_task(void *arg)
     }
 }
 
+// What the last run left, before it is deleted: how it ended, and the last frame it committed.
+static void last_run(void)
+{
+    int part = 0, fd;
+    uint32_t run_id = 0;
+    char path[40];
+    for (part_path(0, path, sizeof(path)); (fd = open(path, O_RDONLY)) >= 0;
+         part_path(++part, path, sizeof(path))) {
+        stream_walk_t w = {.frame = -1, .run_id = run_id};
+        stream_walk(fd, &w, NULL);
+        close(fd);
+        run_id = w.run_id;
+        record("RESULT test=\"last run\" part=%d ended=%d planes=%d good=%d overwritten=%d never_split=%d "
+               "last_sensor_frame=%lu last_pulse=%lu last_status=%lu end_bytes=%lld",
+               part, w.ended, w.planes, w.commits[COMMIT_GOOD], w.commits[COMMIT_OVERWRITTEN],
+               w.commits[COMMIT_NEVER_SPLIT], (unsigned long)w.last.sensor_frame,
+               (unsigned long)w.last.pulse, (unsigned long)w.last.status, (long long)w.end);
+    }
+}
+
 static bool open_stream(void)
 {
     mkdir(RUN_DIR, 0775);
+    last_run();
+    s_run_id = esp_random() | 1;
     int64_t t0 = esp_timer_get_time();
     for (int i = 0; i < 100; i++) {
         char path[40];
@@ -963,11 +1096,20 @@ static bool open_stream(void)
 
 static void end_part(void)
 {
-    static uint32_t end_rec[RING_ALIGN / 4] __attribute__((aligned(128)));
-    memset(end_rec, 0, sizeof(end_rec));
+    // What is left to commit, then the end record, in one write.
+    static uint8_t tail[(sizeof(s_pending) / sizeof(s_pending[0]) / COMMITS_PER_SECTOR + 2) * COMMIT_BYTES]
+        __attribute__((aligned(128)));
+    size_t n = 0;
+    while (s_npending > 0) {
+        take_commits((commit_sector_t *)(tail + n));
+        n += COMMIT_BYTES;
+    }
+    uint32_t *end_rec = (uint32_t *)(tail + n);
+    memset(end_rec, 0, COMMIT_BYTES);
     memcpy(end_rec, "P4EN", 4);
     end_rec[1] = (uint32_t)s_part_frames;
-    if (write(s_fd, end_rec, sizeof(end_rec)) != (ssize_t)sizeof(end_rec)) {
+    n += COMMIT_BYTES;
+    if (write(s_fd, tail, n) != (ssize_t)n) {
         s_write_failure = "write";
     }
     fsync(s_fd);
@@ -1001,11 +1143,26 @@ static void writer_task(void *arg)
 {
     (void)arg;
     int64_t frame_us = 0;
+    uint32_t len[4] = {0};
     for (;;) {
         rec_t r;
         xQueueReceive(s_rec_q, &r, portMAX_DELAY);
         if (r.frame == REC_LOG) {
             write_log_record();
+            continue;
+        }
+        if (r.frame == REC_LOST) {
+            commit(COMMIT_NEVER_SPLIT, UINT32_MAX, &r.label, NULL);
+            continue;
+        }
+        if (r.frame == REC_VOID) {
+            commit(COMMIT_OVERWRITTEN, r.num, &r.label, NULL);
+            frame_us = 0;
+            if (r.plane > 0) {
+                taskENTER_CRITICAL(&s_ring_mux);
+                s_frames_held--;
+                taskEXIT_CRITICAL(&s_ring_mux);
+            }
             continue;
         }
         if (r.frame < 0) {
@@ -1015,7 +1172,12 @@ static void writer_task(void *arg)
             next_part(r.frame);
         }
         int64_t t0 = esp_timer_get_time();
-        size_t n = (PLANE_HEADER + r.len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
+        size_t n = r.pre + (PLANE_HEADER + r.len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
+        if (r.pre) {
+            take_commits((commit_sector_t *)(s_ring + r.off));
+            esp_cache_msync(s_ring + r.off, r.pre, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+        }
+        len[r.plane] = r.len;
         if (!s_write_failure && (s_fd < 0 || write(s_fd, s_ring + r.off, n) != (ssize_t)n)) {
             s_write_failure = "write";
         }
@@ -1024,6 +1186,7 @@ static void writer_task(void *arg)
         frame_us += esp_timer_get_time() - t0;
         ring_free(&r);
         if (r.plane == 3) {
+            commit(s_write_failure ? COMMIT_NOT_WRITTEN : COMMIT_GOOD, r.frame, &r.label, len);
             printf("  frame %03d written in %.1f ms, ring %.1f MB\n", r.frame, frame_us / 1000.0,
                    s_used / 1e6);
             log_line("written frame=%d write_ms=%.1f ring_mb=%.2f reserving=%d", r.frame,
@@ -1078,20 +1241,6 @@ static void close_stream(void)
 // next 512-byte boundary after it. The walk ends at the end record, or at the first record that
 // is not the next plane in order (a run cut short: what follows is preallocated space that may
 // hold an earlier run's records), the same rule as split_stream.py.
-#define STREAM_HEADER 128u
-#define STREAM_SECTOR 512u
-
-struct stream_walk {
-    const char *want;  // NULL: just find the end
-    int frame, plane;  // the plane to find, if want
-    off_t found_off;   // its JPEG's offset, or -1
-    uint32_t found_len;
-    off_t end;         // bytes up to and including the end record (or the last plane)
-    size_t log_bytes;  // log text in the stream
-    int planes, log_records;
-    httpd_req_t *log;  // if set, the log text is sent here as it is found
-};
-
 static const char *STREAM_PLANES[4] = {"R", "Gr", "Gb", "B"};
 
 static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
@@ -1099,8 +1248,10 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
     off_t pos = 0;
     int next_frame = -1, next_plane = 0;  // a file starts at its own first frame and log record
     int64_t next_log = -1;
-    uint32_t h[4];
+    uint32_t h[8];
     static char line[64];
+    uint32_t run_id = w->run_id;
+    bool found_good = false;
     w->found_off = -1;
     for (;;) {
         if (lseek(fd, pos, SEEK_SET) != pos || read(fd, h, sizeof(h)) != (ssize_t)sizeof(h)) {
@@ -1108,12 +1259,37 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
         }
         if (memcmp(h, "P4EN", 4) == 0) {
             pos += STREAM_SECTOR;
+            w->ended = true;
             break;
+        }
+        if (memcmp(h, "P4CM", 4) == 0) {
+            static commit_sector_t c;
+            lseek(fd, pos, SEEK_SET);
+            run_id = run_id ? run_id : h[1];
+            if (h[1] != run_id || read(fd, &c, sizeof(c)) != (ssize_t)sizeof(c) ||
+                c.count > COMMITS_PER_SECTOR ||
+                c.crc != esp_rom_crc32_le(0, (const uint8_t *)c.entry, sizeof(c.entry))) {
+                break;
+            }
+            for (uint32_t i = 0; i < c.count; i++) {
+                const commit_t *e = &c.entry[i];
+                w->commits[e->status < COMMIT_REASONS ? e->status : 0]++;
+                w->last = *e;
+                found_good = found_good || (e->status == COMMIT_GOOD && (int)e->frame == w->frame);
+                for (int p = 0; list && e->status == COMMIT_GOOD && p < 4; p++) {
+                    int n = snprintf(line, sizeof(line), "%03lu_%s.jpg %lu\n", (unsigned long)e->frame,
+                                     STREAM_PLANES[p], (unsigned long)e->len[p]);
+                    httpd_resp_send_chunk(list, line, n);
+                }
+            }
+            pos += STREAM_SECTOR;
+            continue;
         }
         if (memcmp(h, "P4LG", 4) == 0) {
             // A log record: header, then h[2] bytes of text. Out of sequence means stale.
             next_log = next_log < 0 ? h[1] : next_log;
-            if (h[1] != next_log) {
+            run_id = run_id ? run_id : h[3];
+            if (h[1] != next_log || h[3] != run_id) {
                 break;
             }
             if (w->log) {
@@ -1135,15 +1311,15 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
             pos += (STREAM_HEADER + h[2] + STREAM_SECTOR - 1) / STREAM_SECTOR * STREAM_SECTOR;
             continue;
         }
-        next_frame = next_frame < 0 && h[2] == 0 ? (int)h[1] : next_frame;
-        if (memcmp(h, "P4PL", 4) != 0 || (int)h[1] != next_frame || (int)h[2] != next_plane) {
+        // The next plane of this frame, or the first of a later one: a frame given up part-way leaves
+        // fewer than four.
+        if (memcmp(h, "P4PL", 4) != 0 || h[4] != run_id ||
+            (!((int)h[1] == next_frame && (int)h[2] == next_plane) &&
+             !(h[2] == 0 && (int)h[1] >= next_frame))) {
             break;
         }
-        if (list) {
-            int n = snprintf(line, sizeof(line), "%03d_%s.jpg %lu\n", next_frame,
-                             STREAM_PLANES[next_plane], (unsigned long)h[3]);
-            httpd_resp_send_chunk(list, line, n);
-        }
+        next_frame = (int)h[1];
+        next_plane = (int)h[2];
         w->planes++;
         if (w->want && next_frame == w->frame && next_plane == w->plane) {
             w->found_off = pos + STREAM_HEADER;
@@ -1156,6 +1332,10 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
         }
     }
     w->end = pos;
+    w->run_id = run_id;
+    if (!found_good) {
+        w->found_off = -1;  // not a frame, whatever is there
+    }
 }
 
 // Send len bytes of fd from off.
@@ -1366,7 +1546,7 @@ static void console_get(const char *name)
         }
     }
     int fd = plane >= 0 ? open(RUN_DIR "/run.p4s", O_RDONLY) : -1;
-    stream_walk_t w = {.want = "plane", .frame = frame, .plane = plane, .found_off = -1};
+    stream_walk_t w = {.want = "plane", .frame = frame, .plane = plane};
     if (fd >= 0) {
         stream_walk(fd, &w, NULL);
     }
@@ -1488,7 +1668,7 @@ void app_main(void)
         }
     }
     if (ok) {
-        s_frame_sem = xSemaphoreCreateCounting(64, 0);
+        s_label_q = xQueueCreate(64, sizeof(label_t));
         s_rec_q = xQueueCreate(16, sizeof(rec_t));
         s_space = xSemaphoreCreateCounting(1000, 0);
         s_writer_done = xSemaphoreCreateBinary();
@@ -1516,21 +1696,23 @@ void app_main(void)
         int last_seen = 0;
         int64_t last_flush = esp_timer_get_time();
         unsigned gain_code = ANALOG_GAIN, med_sum = 0;
-        int64_t prev_end = 0;
         for (int f = 0; f < RUN_FRAMES && !failure; f++) {
-            if (xSemaphoreTake(s_frame_sem, pdMS_TO_TICKS(3000)) != pdTRUE) {
+            label_t label, newer;
+            if (xQueueReceive(s_label_q, &label, pdMS_TO_TICKS(3000)) != pdTRUE) {
                 timeouts++;
                 failure = "no frame within 3 s";
                 break;
             }
-            // Frames that ended while the last one was being handled are lost.
-            while (xSemaphoreTake(s_frame_sem, 0) == pdTRUE) {
+            // Frames that ended while the last one was being handled are lost, and said to be.
+            while (xQueueReceive(s_label_q, &newer, 0) == pdTRUE) {
+                rec_t r = {.frame = REC_LOST, .label = label};
+                xQueueSend(s_rec_q, &r, portMAX_DELAY);
+                label = newer;
                 dropped++;
             }
-            int64_t end = s_frame_end_us, t0 = esp_timer_get_time();
-            int64_t period = prev_end ? end - prev_end : 1000000;
-            prev_end = end;
-            last_seen = s_frames_seen;
+            int64_t end = label.end_us, t0 = esp_timer_get_time();
+            last_seen = (int)label.sensor_frame;
+            bool overwritten = false;
             if (!first_end) {
                 first_end = end;
                 record("RESULT test=\"first frame\" after_streaming_ms=%.0f after_boot_ms=%.0f",
@@ -1543,14 +1725,23 @@ void app_main(void)
             for (unsigned p = 0; p < 4 && !failure; p++) {
                 split_raw10_plane(s_raw, plane, p);
                 split_done = esp_timer_get_time();
+                if (split_done - end > label.window_us) {
+                    // The next frame has been arriving over this one: what is split is not to be used.
+                    overwritten = true;
+                    rec_t r = {.frame = REC_VOID, .plane = (int)p, .num = processed, .label = label};
+                    xQueueSend(s_rec_q, &r, portMAX_DELAY);
+                    break;
+                }
                 if (processed == 0) {
                     s_check_bad += check_plane(s_raw, plane, p);
                 }
-                rec_t r = {.frame = processed, .plane = (int)p};
+                rec_t r = {.frame = processed, .plane = (int)p, .label = label,
+                           .pre = p == 0 ? COMMIT_BYTES : 0};
                 size_t room = 0;
                 r.off = ring_reserve(&room, &frame_wait);
                 if (jpeg_encoder_process(enc, &cfg, plane, PLANE_BYTES,
-                                         s_ring + r.off + PLANE_HEADER, room - PLANE_HEADER,
+                                         s_ring + r.off + r.pre + PLANE_HEADER,
+                                         room - r.pre - PLANE_HEADER,
                                          &r.len) != ESP_OK) {
                     failure = "encode";
                     break;
@@ -1562,12 +1753,15 @@ void app_main(void)
                     r.len = CONFIG_BENCH_PLANE_MIN_BYTES;
                 }
 #endif
-                uint32_t *hdr = (uint32_t *)(s_ring + r.off);
+                uint32_t *hdr = (uint32_t *)(s_ring + r.off + r.pre);
                 memset(hdr, 0, PLANE_HEADER);
                 memcpy(hdr, "P4PL", 4);
                 hdr[1] = (uint32_t)processed;
                 hdr[2] = p;
                 hdr[3] = r.len;
+                hdr[4] = s_run_id;
+                hdr[5] = label.sensor_frame;
+                hdr[6] = label.pulse;
                 esp_cache_msync(hdr, PLANE_HEADER, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
                 plane_len[p] = r.len;
                 ring_push(&r, p == 0);
@@ -1575,19 +1769,21 @@ void app_main(void)
             // Gain for a later frame, from this one, while the buffer still holds it. The CPU
             // reads it through the cache, so the DMA'd frame is synced first.
             esp_cache_msync(s_raw, FRAME_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
-            unsigned med = green_median(s_raw);
-            double signal = med > 72 ? med - 64.0 : 8.0;
-            gain_code = code_of(gain_of(gain_code) * (256.0 - 64.0) / signal);
-            write16(REG_ANALOG_GAIN, gain_code);
+            unsigned med = overwritten ? 0 : green_median(s_raw);
+            if (!overwritten) {
+                double signal = med > 72 ? med - 64.0 : 8.0;
+                gain_code = code_of(gain_of(gain_code) * (256.0 - 64.0) / signal);
+                write16(REG_ANALOG_GAIN, gain_code);
+            }
             med_sum += med;
             int64_t split_us = split_done - end;
             worst_split_us = split_us > worst_split_us ? split_us : worst_split_us;
             // The next frame's first line arrives about one period less the readout after
             // this frame ended.
-            if (split_us > period - READOUT_US) {
+            if (overwritten) {
                 overrun++;
                 printf("  frame %03d overrun: split done %.0f ms after its end, window %.0f ms\n",
-                       processed, split_us / 1000.0, (period - READOUT_US) / 1000.0);
+                       processed, split_us / 1000.0, label.window_us / 1000.0);
             }
             int64_t c = esp_timer_get_time() - t0 - frame_wait;
             compute_us += c;
@@ -1610,7 +1806,7 @@ void app_main(void)
         log_line("capture end frames=%d dropped=%d overrun=%d failure=%s", processed, dropped,
                  overrun, failure ? failure : "none");
         log_flush();
-        rec_t stop = {.frame = -1};
+        rec_t stop = {.frame = REC_STOP};
         xQueueSend(s_rec_q, &stop, portMAX_DELAY);
         xSemaphoreTake(s_writer_done, portMAX_DELAY);
         close_stream();
@@ -1626,6 +1822,9 @@ void app_main(void)
             }
             stream_walk_t w = {0};
             stream_walk(rfd, &w, NULL);
+            record("RESULT test=\"commits\" part=%d good=%d overwritten=%d never_split=%d not_written=%d",
+                   part, w.commits[COMMIT_GOOD], w.commits[COMMIT_OVERWRITTEN],
+                   w.commits[COMMIT_NEVER_SPLIT], w.commits[COMMIT_NOT_WRITTEN]);
             record("RESULT test=\"stream readback\" part=%d planes=%d frames=%d log_records=%d "
                    "log_bytes=%u end_bytes=%lld log_lines_dropped=%u",
                    part, w.planes, w.planes / 4, w.log_records, (unsigned)w.log_bytes,

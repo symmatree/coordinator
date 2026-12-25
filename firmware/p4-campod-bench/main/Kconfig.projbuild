@@ -8,4 +8,10 @@ menu "campod bench"
         help
             A dark or indoor scene encodes far smaller than an aerial one. Padding gives the card
             and the ring a real frame's load.
+    config BENCH_MARK_FRAMES
+        bool "Each frame a flat colour that says which it is"
+        default n
+        help
+            The sensor's solid-colour pattern at a level that steps with the frame number, so that a
+            saved frame shows which it is, and whether two are mixed in it.
 endmenu
