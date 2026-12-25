@@ -171,7 +171,7 @@ def main() -> None:
             (d / "steps.json").write_text(json.dumps(steps, indent=1) + "\n")
             subprocess.run(["scp", "-q", "-r", *SSH, str(here / "pod_bus.py"),
                             str(here.parent / "p4-campod-bench/dsdl"), f"{HOST}:{REMOTE}/"], check=True)
-            subprocess.run(["ssh", *SSH, HOST, f"sudo slcand -o -c -s8 {bench['can_port']} can0 && sleep 1 && "
+            subprocess.run(["ssh", *SSH, HOST, f"sudo slcand -o -c -s5 {bench['can_port']} can0 && sleep 1 && "
                             "sudo ip link set can0 up"], check=True)
             # The image's own ID, as the pod gives it: the start of its ELF's SHA-256.
             app = (d / "image.bin").read_bytes()[0x10000 + 0x20 :]

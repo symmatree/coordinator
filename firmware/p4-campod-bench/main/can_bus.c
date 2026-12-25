@@ -17,7 +17,9 @@
 // The CAN Pal: ../p4-link-bench/README.md.
 #define CAN_TX_GPIO GPIO_NUM_22
 #define CAN_RX_GPIO GPIO_NUM_23
-#define BITRATE 1000000
+// The coordinator's bridge (../p4-link-bench/feather-slcan) takes about 250 us to pass a frame on. At
+// 1 Mbit/s they come every 130 us or so in a burst, and it loses every second one; at this, every 500.
+#define BITRATE 250000
 #define TX_DEPTH 32
 
 typedef struct {

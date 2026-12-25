@@ -10,7 +10,7 @@
     "card": "PNY Elite-X 64 GB",
     "camera": "Raspberry Pi Camera Module 3 (IMX708)",
     "supply": "5 V wall adapter, barrel jack, XT30, Wago bus, pigtail to POE_PWR1; the P4's USB in the coordinator as well",
-    "can": "Adafruit CAN Pal to an RP2040 CAN Feather on the coordinator, 1 Mbit/s",
+    "can": "Adafruit CAN Pal to an RP2040 CAN Feather on the coordinator, 250 kbit/s",
     "pps": "the coordinator's PPS (DS3234), falling edge, on GPIO21"
   }
 }

@@ -31,6 +31,7 @@ os.environ["HOME"] = tempfile.mkdtemp()
 import dronecan  # noqa: E402
 from dronecan.app.dynamic_node_id import CentralizedServer  # noqa: E402
 from dronecan.app.node_monitor import NodeMonitor  # noqa: E402
+from dronecan.transport import TransferError  # noqa: E402
 
 MY_ID = 120
 SEND_AT = 0.4
@@ -55,7 +56,7 @@ class Bench:
     def __init__(self, interface: str, plan: dict) -> None:
         info = dronecan.uavcan.protocol.GetNodeInfo.Response()
         info.name = "coordinator.pod_bus"
-        self.node = dronecan.make_node(interface, node_id=MY_ID, node_info=info, bitrate=1000000)
+        self.node = dronecan.make_node(interface, node_id=MY_ID, node_info=info, bitrate=250000)
         self.monitor = NodeMonitor(self.node)
         self.ids = CentralizedServer(self.node, self.monitor, dynamic_node_id_range=(1, 119))
         self.plan, self.pods, self.status, self.waiting = plan, {}, {}, 0
@@ -83,7 +84,10 @@ class Bench:
                 m.timestamp.usec = int(time.time() * 1e6)
                 self.node.broadcast(m)
                 self.next_time = now // 1 + 1 + SEND_AT
-            self.node.spin(min(0.01, max(until - now, 0.001)))
+            try:
+                self.node.spin(min(0.01, max(until - now, 0.001)))
+            except TransferError as e:  # a frame lost on the way
+                say("bad_transfer", why=str(e))
 
     def ask(self, n: int, what: str, request, show) -> None:
         self.waiting += 1
