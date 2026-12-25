@@ -153,6 +153,14 @@
         "output_mount": "/out",
         "artifact_glob": "*.bin"
       },
+      "p4-pps-bench": {
+        "paths": [
+          "firmware/p4-pps-bench/**"
+        ],
+        "context": "firmware/p4-pps-bench",
+        "output_mount": "/out",
+        "artifact_glob": "*.bin"
+      },
       "feather-slcan": {
         "paths": [
           "firmware/p4-link-bench/feather-slcan/**"
