@@ -48,3 +48,20 @@ The console has one line per event; counts are the capture timer's, 32 bits, wra
 
 `analyze.py console.log` puts every stamp on PPS time, so the P4's own clock drops out, and
 prints the drift, the scatter and each step's effect.
+
+## Measured (2026-12-25)
+
+Main at 74c5cfd, chip v1.3, one Camera Module 3, on the coordinator's bench with its HAT's PPS;
+1499 pulses and 1498 frames, none missing.
+
+- **A frame-length write takes effect on the third frame.** With W the frame that ended before
+  the write, the periods ending at W+1 and W+2 were unchanged and the one ending at W+3 moved by
+  100.00 lines. All eight steps did the same, written straight after the frame's end or half a
+  second later.
+- **Drift against the pulse:** 5.4 us a frame over the first 10 frames, 6.2 at four minutes, and
+  6.57 from about 17 minutes on, a quarter of a line. The sensor's temperature register went from
+  24 to 28 C.
+- **The frame-end stamp's scatter:** sd 0.03-0.19 us about each minute's own straight line, worst
+  0.44 us.
+- **`on_trans_finished`** came 14.8 us after the interrupt's first act (sd 0.2, max 22.4).
+- **The P4's own clock** ran 4.74 ppm fast against the PPS; the pulse interval's sd was 0.05 us.

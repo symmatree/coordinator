@@ -30,7 +30,7 @@ would otherwise be re-learned by collision. "Where things stand" goes stale fast
 - `firmware/p4-sd-bench/README.md`: the SD DMA burst fix and card behaviour.
 - `firmware/p4-link-bench/README.md`: CAN and PPS bench, and `feather-slcan/`, the
   coordinator's USB slcan bridge.
-- `firmware/p4-pps-bench/README.md` (coordinator#1034): the camera's frame timing against the PPS.
+- `firmware/p4-pps-bench/README.md`: the camera's frame timing against the PPS.
 - coordinator#1020 (comms design), coordinator#1021 (ADXL345), coordinator#1022 (indicator LEDs),
   coordinator#1031 (locking frames to the PPS).
 
@@ -52,7 +52,7 @@ role runs in the cluster workspace and reaches both by ssh.
 - **CAN by hand:** `sudo slcand -o -c -s8 <Feather> can0; sudo ip link set can0 up`, then
   `candump` and `cansend`. Take `can0` down and kill the slcand after.
 - **flight-platform uses the coordinator too** (its session holds the FC crash-log recovery).
-  Claim it with one message, release it once, when Seth is finished with the pod.
+  While Seth is working on the pod it is in use for that; don't trade messages about it per step.
 - **Images are CI's:** the workspace has the docker client but no daemon.
 
 The board:
@@ -104,9 +104,12 @@ board on its USB. The desktop is his own machine first.
 - **CAN works at 1 Mbit/s** between the P4 and the coordinator over the vehicle-style cable, and
   the P4 sees the HAT's PPS. Numbers are in the link bench's READMEs.
 - **coordinator#1033 (merged):** the CAN/PPS bench and the Feather bridge, both built by CI.
-- **On the P4:** main's `p4-link-bench` image (`08129b6`). No camera code; it sends heartbeats.
-- **coordinator#1034:** `p4-pps-bench`, the first measurement for coordinator#1031. Not run on the
-  board yet.
+- **The first measurement for coordinator#1031 is done** (`p4-pps-bench`): a frame-length write
+  lands on the third frame, the camera drifts 6.57 us a frame warm, and the stamps scatter by
+  well under 1 us with nothing else running.
+- **On the P4:** main's `p4-pps-bench` image (`74c5cfd`). It sends nothing on CAN.
+- **The camera is pointed at the PPS LED on the coordinator's board** (Seth). With the loop locked
+  and frames saved, where the light changes in the picture shows the pulse without any timestamp.
 - **The coordinator side of CAN is not written.** Agreed with Seth:
   - in `host/ansible/roles/coordinator-hardware`, a udev rule matching the bridge
     (239a:812f) that symlinks `/dev/can-bridge` and sets `SYSTEMD_WANTS=can-bridge.service`;
@@ -121,18 +124,17 @@ board on its USB. The desktop is his own machine first.
 
 ## Next
 
-1. Run `p4-pps-bench` and record what it gives.
-2. The loop in coordinator#1031. Seth, 2026-12-25:
+1. The loop in coordinator#1031. Seth, 2026-12-25:
    - centered means the middle of the capture time falls on the pulse;
-   - a PID, with the correction delay as a known dead time;
+   - a PID, with the correction delay as a known dead time (3 frames);
    - the PPS through the P4's capture hardware;
    - the CAN label is believed as sent, with no guard against late messages.
 
    Then run it with encoding and card writes; error against the pulse is the test of it.
-3. The coordinator side of CAN, above.
-4. The pod side of coordinator#1020: TWAI CAN-FD on this chip revision? A DroneCAN stack for
+2. The coordinator side of CAN, above.
+3. The pod side of coordinator#1020: TWAI CAN-FD on this chip revision? A DroneCAN stack for
    ESP-IDF? Flashing over CAN, so the USB can come off.
-5. ADXL345 (coordinator#1021) and the indicator LEDs (coordinator#1022).
+4. ADXL345 (coordinator#1021) and the indicator LEDs (coordinator#1022).
 
 ## Working with Seth
 
