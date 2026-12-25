@@ -1538,9 +1538,11 @@ void app_main(void)
                 }
                 // A bench frame can be made as big as an aerial one: the record carries whatever the
                 // ring held after the JPEG, which a decoder ignores.
+#if CONFIG_BENCH_PLANE_MIN_BYTES > 0
                 if (r.len < CONFIG_BENCH_PLANE_MIN_BYTES) {
                     r.len = CONFIG_BENCH_PLANE_MIN_BYTES;
                 }
+#endif
                 uint32_t *hdr = (uint32_t *)(s_ring + r.off);
                 memset(hdr, 0, PLANE_HEADER);
                 memcpy(hdr, "P4PL", 4);

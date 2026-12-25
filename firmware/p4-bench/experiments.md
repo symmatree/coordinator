@@ -1,0 +1,99 @@
+# Experiments: the ESP32-P4 pod on the bench
+
+*What has been tried on the P4 pod, what was observed, and what would decide the open questions. Form
+follows [`mapping/sim/experiments.md`](../../mapping/sim/experiments.md).*
+
+**Nothing here is marked confirmed.** One board, one card (PNY Elite-X 64 GB), one camera module,
+indoors.
+
+## Method
+
+- **A run** is a directory under `p4-bench/` on the NAS `datasets` share, never edited: the raw
+  console and stream logs, the image that ran, and `run.json` with its commit, CI build and hashes.
+- **Running one:** [`bench_run.py`](bench_run.py) takes an image from a CI build, flashes it, records
+  from reset and writes the directory.
+- **Results** come from a notebook or script here, run on that directory. The executed notebook goes
+  beside the run.
+- **A question is written down before its run,** with what would decide it.
+- The runs marked * were assembled afterwards from a session's scratch files. What is missing from
+  each is in its `run.json`.
+
+## Runs
+
+| run | firmware | what | topic |
+|---|---|---|---|
+| `20261225-pps-free-run`* | `p4-pps-bench` 74c5cfd | camera free-running at 1 s, 25 min, eight frame-length steps | 1 |
+| `20261225-brownout-loop`* | `p4-campod-bench` f764dc9 | 330 s of resets at the card switch-on; the run never starts | 2 |
+| `20261225-brownout-ab`* | 74c5cfd, f764dc9 | 15 resets of each build, A-B-A | 2 |
+| `20261225-pps-lock-dark`* | f764dc9 + e00e0a9 | 15 resets, then 240 frames with the lock, 0.24 MB a frame | 1, 2 |
+| `20261225-pps-lock-cold-start`* | the same | power removed and restored; 240 frames | 1, 2 |
+| `20261225-stream-open-timing`* | 27e8fbc | three starts, the steps before the first frame timed | 3 |
+| `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
+
+## 1. Holding the capture on the PPS
+
+**Observed.**
+- Free-running: a frame-length write moved the third frame after it, on 8 of 8 steps. The camera
+  drifted 5.4 us a frame at the start and 6.57 after 17 min; the frame-end stamp scattered by at
+  most 0.44 us about a minute's straight line ([p4-pps-bench](../p4-pps-bench/README.md)).
+- Locked, twice, 240 frames each: inside 200 us from the sixth frame. In `pps-lock-dark`, 225
+  frames from ten later: none outside, worst 36.5 us.
+- The PPS LED on the coordinator's board, in `pps-lock-cold-start`'s frames: lit in 7 of 7 locked
+  frames, at rows read about 5 ms before the pulse by our stamps; off in one unlocked frame, read
+  about 330 ms after one.
+
+**Not established.**
+- That the stamps say when the light was collected. The LED agrees with them only to within the
+  5 ms. *Would decide it:* the lock point moved so the pulse falls on the LED's rows, and the
+  row where it goes out compared with the row the stamps predict.
+- That the lock holds with the card busy. Both runs wrote 0.24 MB a frame. Topic 3's run has it.
+- More than one camera module, or any temperature but the room's.
+
+## 2. The brownout at card switch-on
+
+**Observed.**
+- Same board, card, cable and supply, minutes apart: 0 of 15 resets browned out on 74c5cfd, 15 of
+  15 on f764dc9, 0 of 15 on 74c5cfd again. The two have the same switch-on code.
+- The reset comes 1.0 s after the firmware starts, when the switch-on pulses begin.
+- With the pulses timed by the LEDC and spread over a second (coordinator#1037): 0 of 30 resets, and 0 of 15
+  merged with f764dc9. The 30-reset console was not kept.
+- One cold start, both supplies removed, the card left alone: it came up.
+
+**Theory.** The old pulses were as long as the code took to run; a build that stretches one connects
+the card's empty 47 uF to the 3.3 V rail for long enough to pull it under the detector's 2.6 V.
+Neither a pulse nor the rail has been measured. *Would decide it:* the LEDC version with one pulse
+made deliberately long, looking for the length at which the brownout comes back; or a scope on
+EXT1 pin 1.
+
+## 3. Recording past one file
+
+The stream is written to files reserved whole beforehand, 1,006,632,960 bytes each. A flight needs
+several.
+
+**Observed.**
+- Reserving one took 6.0, 3.0 and 2.9 s, and deleting the last run's 1.9 s (2 GB) and 1.0 s (1 GB)
+  (`stream-open-timing`).
+- 180 stills from the middle of two flights, as four planes at quality 90: median 4.1 and 3.9 MB a
+  frame, 95th percentile 5.6 and 4.7, largest 6.6 (`planar-sizes`). Taken from finished JPEGs, so
+  without sensor noise.
+- The buffer is 14.9 MB. In the 2026-12-19 runs at 4.8 MB a frame, card stalls of up to 3.1 s took it to
+  13.8 MB with nothing else on the card
+  ([p4-jpeg-bench](../p4-jpeg-bench/README.md)).
+
+**Question.** Can the next file be reserved while this one is being written, without losing frames?
+(Seth: reserve the next as soon as this one is started.)
+
+**The run,** written before it: `rollover`, 600 frames at 1 Hz, each padded to 5 MB, in files of
+1,006,632,960 bytes: three rollovers. A task below the writer reserves the next file as soon as one is started, 16 MB
+a step, because FatFs locks the card for the length of a call.
+
+- **It works** if all 600 frames are written, none is dropped or overrun, the encoder never
+  waits for the buffer, and each switch finds its next file ready.
+- **It fails** if frames are lost, or the buffer fills, while a file is being reserved or switched.
+- **It says nothing** if the losses come with no reservation running: that is this card's own stalls
+  at 5 MB, and needs the same run without the reservation.
+- **Expected,** from the 2026-12-19 runs: about 250 ms a frame, some over 1 s from card stalls. No
+  expectation for the reservation's effect.
+- **One run is one observation.** The stalls are irregular, so it is run three times.
+
+**Not modelled:** every frame is the same size, where a flight's vary; the padding is not image data.
