@@ -14,6 +14,3 @@ build() {
 }
 
 build rev-lt3 "sdkconfig.defaults;sdkconfig.defaults.rev-lt3"
-build rev-lt3-rollover "sdkconfig.defaults;sdkconfig.defaults.rev-lt3;sdkconfig.defaults.rollover"
-build rev-lt3-overrun "sdkconfig.defaults;sdkconfig.defaults.rev-lt3;sdkconfig.defaults.overrun"
-build rev-lt3-ledsweep "sdkconfig.defaults;sdkconfig.defaults.rev-lt3;sdkconfig.defaults.ledsweep"

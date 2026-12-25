@@ -29,7 +29,7 @@ SECTOR = 512
 HEADER = 128
 PLANES = ("R", "Gr", "Gb", "B")
 STATUS = {1: "good", 2: "overwritten", 3: "never split", 4: "not written"}
-ENTRY = struct.Struct("<4If4IIq16x")
+ENTRY = struct.Struct("<4If4IIqI12x")
 NONE = 0xFFFFFFFF
 
 
@@ -62,9 +62,10 @@ class Stream:
                     break
                 self.has_commits = True
                 for i in range(b):
-                    st, fr, sensor, pulse, err, *lens, exposure, end = ENTRY.unpack_from(entries, i * ENTRY.size)
+                    st, fr, sensor, pulse, err, *lens, exposure, end, second = ENTRY.unpack_from(entries, i * ENTRY.size)
                     self.commits.append({"status": STATUS.get(st, str(st)), "frame": None if fr == NONE else fr,
                                          "sensor_frame": sensor, "pulse": None if pulse == NONE else pulse,
+                                         "second": second or None,
                                          "err_us": round(err, 2), "end_us": end, "exposure_lines": exposure,
                                          "bytes": sum(lens)})
                 size = SECTOR
@@ -102,7 +103,7 @@ def main() -> None:
             sys.exit(f"{src}: committed as good but not all there: {sorted(good - whole)}")
         rows = s.commits + [{"status": "unconfirmed", "frame": f} for f in sorted(set(s.planes) - set(said))]
         with (out / f"{src.stem}_frames.csv").open("w", newline="") as f:
-            w = csv.DictWriter(f, ["status", "frame", "sensor_frame", "pulse", "err_us", "end_us",
+            w = csv.DictWriter(f, ["status", "frame", "sensor_frame", "pulse", "second", "err_us", "end_us",
                                    "exposure_lines", "bytes"])
             w.writeheader()
             w.writerows(rows)

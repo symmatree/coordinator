@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pod_node against pydronecan, the library the coordinator uses, with two pods on one bus of pipes.
 
-    test_pod_node.py <pod_node_host binary> <firmware/dsdl>
+    test_pod_node.py <pod_node_host binary> <dsdl>
 """
 
 import os
