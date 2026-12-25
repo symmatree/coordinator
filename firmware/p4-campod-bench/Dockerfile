@@ -7,4 +7,6 @@ FROM espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e8581
 
 WORKDIR /project
 COPY . .
+RUN cc -Wall -Wextra -Werror -o /tmp/test_pps_lock test/test_pps_lock.c main/pps_lock.c -lm \
+    && /tmp/test_pps_lock
 CMD ["./build.sh"]
