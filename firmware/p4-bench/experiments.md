@@ -170,4 +170,18 @@ frames.
 **Open.** How to keep them apart, or make either smaller. What 6.6 MB frames do: the buffer already
 reaches 13.7 MB with 5 MB ones.
 
+**Smaller frames: differences between the colour planes** (Seth's idea; [`planar_diff.py`](planar_diff.py),
+`20261225-planar-diff`). One green plane plus three differences, against four planes at quality 90, each rebuilt
+and compared at the same error. 12 stills of map attempt 2, made linear:
+
+| | no noise added | noise for 4,000 electrons at full scale |
+|---|---|---|
+| differences from the green as captured | 11% bigger | 19% bigger |
+| differences from the green as it will be decoded | 9% smaller | 7% smaller |
+
+The second needs each green plane decoded before the next is encoded, and room for it. Demosaicing has made
+a still's channels more alike than the sensor's, so the gain on raw planes should be less. 4,000 electrons
+is a guess at this sensor, not a figure for it. For comparison, on the board, one still's planes took
+4.8 MB at quality 90, 3.9 at 85 and 2.9 at 75 ([p4-jpeg-bench](../p4-jpeg-bench/README.md)).
+
 **Not modelled:** every frame is the same size, where a flight's vary; the padding is not image data.
