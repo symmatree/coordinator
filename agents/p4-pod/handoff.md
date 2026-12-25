@@ -107,9 +107,15 @@ board on its USB. The desktop is his own machine first.
 - **The first measurement for coordinator#1031 is done** (`p4-pps-bench`): a frame-length write
   lands on the third frame, the camera drifts 6.57 us a frame warm, and the stamps scatter by
   well under 1 us with nothing else running.
-- **On the P4:** main's `p4-pps-bench` image (`74c5cfd`). It sends nothing on CAN.
+- **The PPS lock works** (coordinator#1036): 240 frames with encoding and card writes, none outside
+  200 us once settled, worst 36.5. The scene was dark, so heavy card writes are untested with it.
+- **On the P4:** a bench build of coordinator#1036 with coordinator#1037. It captures 240 frames at
+  boot, then serves them at `http://campod-p4-e2e56b.local.symmatree.com/p4cap/run/`. It sends
+  nothing on CAN.
 - **The camera is pointed at the PPS LED on the coordinator's board** (Seth). With the loop locked
   and frames saved, where the light changes in the picture shows the pulse without any timestamp.
+  In the locked frames it is lit, at rows read about 5 ms before the pulse; in an unlocked one read
+  about 330 ms after a pulse it is off. The change itself has not been caught.
 - **The coordinator side of CAN is not written.** Agreed with Seth:
   - in `host/ansible/roles/coordinator-hardware`, a udev rule matching the bridge
     (239a:812f) that symlinks `/dev/can-bridge` and sets `SYSTEMD_WANTS=can-bridge.service`;
@@ -117,23 +123,31 @@ board on its USB. The desktop is his own machine first.
     few seconds' retry, bound to the device;
   - nothing at boot, nothing if the Feather is absent;
   - bitrate in one role variable.
-- **Not tested:** the P4 on `POE_PWR1` power alone (its USB has been in throughout), and HTTP
-  serving of a stream with log records on the board.
-- **Brownout at card power-on:** the log of one run recorded `reset_reason=brownout` even on the
-  powered hub. Not root-caused; the camera module's draw is Seth's suspicion.
+- **Not tested:** the P4 on `POE_PWR1` power alone; its USB has been in throughout, but for the
+  cold start below.
+- **The brownout at card power-on is fixed** (coordinator#1037). It was the firmware's own
+  switch-on of the card after a warm reset, in pulses timed by code, so it came and went with the
+  build: 0 of 30 resets on one, 15 of 15 on another, same board and supply. The pulses are now timed
+  in hardware. A cold start with both supplies removed came up with the card left alone.
+  `p4-sd-bench` and `p4-jpeg-bench` still have the old switch-on.
 
 ## Next
 
-1. The loop in coordinator#1031. Seth, 2026-12-25:
-   - centered means the middle of the capture time falls on the pulse;
-   - a PID, with the correction delay as a known dead time (3 frames);
-   - the PPS through the P4's capture hardware;
-   - the CAN label is believed as sent, with no guard against late messages.
+1. Start, stop and label by command, over CAN with DroneCAN messages (coordinator#1020). Seth,
+   2026-12-25:
+   - the pod does not capture at boot. It starts on command, stops on command, and updates its
+     label for the second on command, as the campods do;
+   - these are commands, not repeated statements of state. What should happen after a reset is a
+     conversation about the whole state machine, not one bit of it;
+   - the pod's ID is the one it is born with (its MAC). Which ID is on which corner is written
+     down with the flight's data, in its README if not before, in a format still to be defined so
+     look direction can be recovered from it. The coordinator is not told and holds no mapping;
+   - the CAN pairs are a daisy chain;
+   - fleet-control does not treat a P4 as a Pi: there is no stack to stop and nothing to converge.
 
-   Then run it with encoding and card writes; error against the pulse is the test of it.
-2. The coordinator side of CAN, above.
-3. The pod side of coordinator#1020: TWAI CAN-FD on this chip revision? A DroneCAN stack for
-   ESP-IDF? Flashing over CAN, so the USB can come off.
+   Today's firmware deletes the last run when it starts one; each start needs its own file.
+2. Firmware update over CAN, so the USB can come off. The pod has one app partition today.
+3. The coordinator side of CAN, above.
 4. ADXL345 (coordinator#1021) and the indicator LEDs (coordinator#1022).
 
 ## Working with Seth
