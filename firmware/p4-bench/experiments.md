@@ -64,6 +64,7 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-commits-overrun-1` | 4ef8f15, overrun image | 200 marked frames of 7.6 MB | 4 |
 | `20261225-commits-reset-1` | the same image | four starts, each reset about 45 s in | 4 |
 | `20261225-led-sweep-1` | d658db1, ledsweep image | the lock point stepped +/-32 ms at 5 ms exposure, a dark room | 5 |
+| `20261225-led-sweep-2` | 5824aad, ledsweep image | the same at 20 ms exposure | 5 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -290,3 +291,13 @@ light. The edge is then a ramp 760 rows tall, with about five offsets on each bl
 - **Expected:** 26.3 us a row, as the mains bands say, and the middle row read 9.99 ms after the pulse at offset 0.
 - **If the row time is again near 25,** the fault is in the sweep or its fit, since the bands say otherwise.
 - **It says nothing** if the room is lit, or the scene has moved.
+
+**Observed, `led-sweep-2`.** 338 blocks passed, from 152, over rows 712-1336.
+- **The middle row is read 10.04 +/- 0.06 ms after the light goes out** at offset 0, with the row time held at 26.29 us,
+  where 9.99 was expected: 0.05 ms apart. Leaving out the fainter blocks gives 9.88 to 10.00. Run 1's 0.34 ms
+  is not there.
+- **The row time is again low,** 25.2 +/- 0.6 us, and 25.1 +/- 0.3 on the brightest blocks. By the terms above, that is a
+  fault in the sweep or its fit. It has not been found; the mains bands remain the figure for the row time.
+
+**So far.** By light, the middle of the capture is on the pulse to about 0.1 ms, which takes the LED to go out
+at the pulse and rests on a row time measured another way. The tolerance between pods is 200 us.
