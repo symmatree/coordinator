@@ -1,0 +1,3 @@
+# Ten minutes at 5 MB a frame: three rollovers.
+CONFIG_BENCH_RUN_FRAMES=600
+CONFIG_BENCH_PLANE_MIN_BYTES=1250000

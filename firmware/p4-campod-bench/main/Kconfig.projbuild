@@ -1,0 +1,11 @@
+menu "campod bench"
+    config BENCH_RUN_FRAMES
+        int "Frames in the run"
+        default 120
+    config BENCH_PLANE_MIN_BYTES
+        int "Pad each plane's record to at least this many bytes"
+        default 0
+        help
+            A dark or indoor scene encodes far smaller than an aerial one. Padding gives the card
+            and the ring a real frame's load.
+endmenu

@@ -114,11 +114,12 @@ static const char *TAG = "campod_bench";
 #define PLANE_H (HEIGHT / 2)
 #define PLANE_BYTES (PLANE_W * PLANE_H)  // 2,985,984
 #define RUN_QUALITY 90
-#define RUN_FRAMES 120
+#define RUN_FRAMES CONFIG_BENCH_RUN_FRAMES
 #define LOG_FLUSH_US 5000000  // a log record at most every 5 s, plus one at the end
-#define STREAM_BYTES_PER_FRAME (8u * 1024u * 1024u)  // preallocated a frame
+#define PART_BYTES (120u * 8u * 1024u * 1024u)  // a file of the stream, reserved whole: 1,006,632,960
+#define PART_SPARE (16u * 1024u * 1024u)        // a frame and its log no longer fit: on to the next
 
-#define MAX_LINES 24
+#define MAX_LINES 40
 static char s_lines[MAX_LINES][400];
 static int s_nlines;
 
@@ -265,7 +266,7 @@ static sdmmc_card_t *mount_card(sd_pwr_ctrl_handle_t pwr, bool uhs1)
 
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {
         .format_if_mount_failed = false,
-        .max_files = 2,
+        .max_files = 4,
         .allocation_unit_size = 0,
     };
     sdmmc_card_t *card = NULL;
@@ -828,6 +829,8 @@ static unsigned green_median(const uint8_t *f)
 static uint8_t s_log_rec[PLANE_HEADER + LOG_BYTES + RING_ALIGN] __attribute__((aligned(128)));
 static uint32_t s_log_seq;
 
+static size_t s_part_pos;  // bytes written to the current file
+
 static void write_log_record(void)
 {
     size_t len;
@@ -846,12 +849,136 @@ static void write_log_record(void)
     if (!s_write_failure && write(s_fd, s_log_rec, n) != (ssize_t)n) {
         s_write_failure = "write";
     }
+    s_part_pos += n;
 }
 
 static void log_flush(void)
 {
     rec_t r = {.frame = REC_LOG};
     xQueueSend(s_rec_q, &r, portMAX_DELAY);
+}
+
+// The stream's files: run.p4s, then run-1.p4s and on. Each is reserved whole before it is written.
+// The next one is reserved in the background from when the current one is started, by a task below
+// the writer. FatFs locks the volume for the length of a call, so it goes in steps and the writer
+// gets in between them.
+#define RESERVE_STEP (16u * 1024u * 1024u)
+static int s_part, s_part_frames;
+static int s_next_fd = -1;
+static volatile bool s_reserving;
+static SemaphoreHandle_t s_reserve_go, s_reserve_done;
+
+static struct {
+    int n, over_1s;
+    int64_t sum, worst;
+} s_wstat[2];  // frame writes, by whether a reservation was running at the frame's end
+
+static void write_stats(int64_t us, bool reserving)
+{
+    s_wstat[reserving].n++;
+    s_wstat[reserving].sum += us;
+    s_wstat[reserving].over_1s += us > 1000000;
+    s_wstat[reserving].worst = us > s_wstat[reserving].worst ? us : s_wstat[reserving].worst;
+}
+
+static void part_path(int part, char *path, size_t n)
+{
+    if (part == 0) {
+        snprintf(path, n, RUN_DIR "/run.p4s");
+    } else {
+        snprintf(path, n, RUN_DIR "/run-%d.p4s", part);
+    }
+}
+
+// Create a file and reserve it. Returns it open at its start, or -1.
+static int reserve_part(int part)
+{
+    char path[40];
+    part_path(part, path, sizeof(path));
+    int64_t t0 = esp_timer_get_time(), worst = 0;
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    bool ok = fd >= 0;
+    for (off_t at = 0; ok && at < (off_t)PART_BYTES;) {
+        int64_t t = esp_timer_get_time();
+        at = at + RESERVE_STEP < PART_BYTES ? at + RESERVE_STEP : PART_BYTES;
+        ok = lseek(fd, at, SEEK_SET) == at;
+        t = esp_timer_get_time() - t;
+        worst = t > worst ? t : worst;
+    }
+    int64_t t1 = esp_timer_get_time();
+    ok = ok && fsync(fd) == 0 && lseek(fd, 0, SEEK_SET) == 0;
+    int64_t t2 = esp_timer_get_time();
+    record("RESULT test=\"reserve\" part=%d ok=%d bytes=%u ms=%.0f worst_step_ms=%.1f sync_ms=%.1f",
+           part, ok, PART_BYTES, (t2 - t0) / 1000.0, worst / 1000.0, (t2 - t1) / 1000.0);
+    if (!ok && fd >= 0) {
+        close(fd);
+        fd = -1;
+    }
+    return fd;
+}
+
+static void reserve_task(void *arg)
+{
+    for (;;) {
+        xSemaphoreTake(s_reserve_go, portMAX_DELAY);
+        s_reserving = true;
+        s_next_fd = reserve_part(s_part + 1);
+        s_reserving = false;
+        xSemaphoreGive(s_reserve_done);
+    }
+}
+
+static bool open_stream(void)
+{
+    mkdir(RUN_DIR, 0775);
+    int64_t t0 = esp_timer_get_time();
+    for (int i = 0; i < 100; i++) {
+        char path[40];
+        part_path(i, path, sizeof(path));
+        if (unlink(path) != 0 && i > 0) {
+            break;
+        }
+    }
+    int64_t t1 = esp_timer_get_time();
+    s_fd = reserve_part(0);
+    record("RESULT test=\"stream open\" ok=%d delete_old_ms=%.0f total_ms=%.0f", s_fd >= 0,
+           (t1 - t0) / 1000.0, (esp_timer_get_time() - t0) / 1000.0);
+    return s_fd >= 0;
+}
+
+static void end_part(void)
+{
+    static uint32_t end_rec[RING_ALIGN / 4] __attribute__((aligned(128)));
+    memset(end_rec, 0, sizeof(end_rec));
+    memcpy(end_rec, "P4EN", 4);
+    end_rec[1] = (uint32_t)s_part_frames;
+    if (write(s_fd, end_rec, sizeof(end_rec)) != (ssize_t)sizeof(end_rec)) {
+        s_write_failure = "write";
+    }
+    fsync(s_fd);
+    close(s_fd);
+    s_fd = -1;
+}
+
+// Called by the writer before a frame that may not fit.
+static void next_part(int frame)
+{
+    int64_t t0 = esp_timer_get_time();
+    end_part();
+    int64_t t1 = esp_timer_get_time();
+    xSemaphoreTake(s_reserve_done, portMAX_DELAY);
+    int64_t t2 = esp_timer_get_time();
+    s_fd = s_next_fd;
+    s_next_fd = -1;
+    if (s_fd < 0) {
+        s_write_failure = "next file";
+    }
+    s_part++;
+    s_part_pos = 0;
+    s_part_frames = 0;
+    record("RESULT test=\"rollover\" to_part=%d at_frame=%d close_ms=%.1f wait_reserved_ms=%.1f "
+           "ring_mb=%.2f", s_part, frame, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, s_used / 1e6);
+    xSemaphoreGive(s_reserve_go);
 }
 
 static void writer_task(void *arg)
@@ -868,22 +995,28 @@ static void writer_task(void *arg)
         if (r.frame < 0) {
             break;
         }
+        if (r.plane == 0 && s_part_pos > PART_BYTES - PART_SPARE) {
+            next_part(r.frame);
+        }
         int64_t t0 = esp_timer_get_time();
         size_t n = (PLANE_HEADER + r.len + RING_ALIGN - 1) / RING_ALIGN * RING_ALIGN;
         if (!s_write_failure && (s_fd < 0 || write(s_fd, s_ring + r.off, n) != (ssize_t)n)) {
             s_write_failure = "write";
         }
+        s_part_pos += n;
         s_bytes_written += r.len;
         frame_us += esp_timer_get_time() - t0;
         ring_free(&r);
         if (r.plane == 3) {
             printf("  frame %03d written in %.1f ms, ring %.1f MB\n", r.frame, frame_us / 1000.0,
                    s_used / 1e6);
-            log_line("written frame=%d write_ms=%.1f ring_mb=%.2f", r.frame, frame_us / 1000.0,
-                     s_used / 1e6);
+            log_line("written frame=%d write_ms=%.1f ring_mb=%.2f reserving=%d", r.frame,
+                     frame_us / 1000.0, s_used / 1e6, s_reserving);
             s_write_us += frame_us;
             s_worst_write_us = frame_us > s_worst_write_us ? frame_us : s_worst_write_us;
             s_frames_written++;
+            s_part_frames++;
+            write_stats(frame_us, s_reserving);
             frame_us = 0;
         }
     }
@@ -891,43 +1024,18 @@ static void writer_task(void *arg)
     vTaskDelete(NULL);
 }
 
-static bool open_stream(void)
+// The end of the run. The file reserved for a next part that never came is deleted.
+static void close_stream(void)
 {
-    mkdir(RUN_DIR, 0775);
-    const char *path = RUN_DIR "/run.p4s";
-    int64_t t0 = esp_timer_get_time();
-    unlink(path);
-    int64_t t1 = esp_timer_get_time();
-    off_t size = (off_t)RUN_FRAMES * STREAM_BYTES_PER_FRAME;
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    bool ok = fd >= 0 && lseek(fd, size - 1, SEEK_SET) == size - 1 && write(fd, "", 1) == 1;
-    if (fd >= 0) {
-        ok = fsync(fd) == 0 && ok;
-        close(fd);
+    end_part();
+    xSemaphoreTake(s_reserve_done, portMAX_DELAY);
+    if (s_next_fd >= 0) {
+        close(s_next_fd);
+        char path[40];
+        part_path(s_part + 1, path, sizeof(path));
+        unlink(path);
     }
-    int64_t t2 = esp_timer_get_time();
-    s_fd = ok ? open(path, O_WRONLY) : -1;
-    record("RESULT test=\"stream open\" ok=%d reserved_bytes=%lld delete_old_ms=%.0f reserve_ms=%.0f "
-           "reopen_ms=%.0f",
-           s_fd >= 0, (long long)size, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0,
-           (esp_timer_get_time() - t2) / 1000.0);
-    return s_fd >= 0;
 }
-
-static void close_stream(int frames)
-{
-    static uint32_t end_rec[RING_ALIGN / 4];
-    memset(end_rec, 0, sizeof(end_rec));
-    memcpy(end_rec, "P4EN", 4);
-    end_rec[1] = (uint32_t)frames;
-    if (write(s_fd, end_rec, sizeof(end_rec)) != (ssize_t)sizeof(end_rec)) {
-        s_write_failure = "write";
-    }
-    fsync(s_fd);
-    close(s_fd);
-    s_fd = -1;
-}
-
 
 // After the run: a read-only HTTP server on the board's Ethernet port, so a capture can be
 // pulled at the bench without taking the card out. GET a directory under the card for a
@@ -969,8 +1077,8 @@ static const char *STREAM_PLANES[4] = {"R", "Gr", "Gb", "B"};
 static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
 {
     off_t pos = 0;
-    int next_frame = 0, next_plane = 0;
-    uint32_t next_log = 0;
+    int next_frame = -1, next_plane = 0;  // a file starts at its own first frame and log record
+    int64_t next_log = -1;
     uint32_t h[4];
     static char line[64];
     w->found_off = -1;
@@ -984,6 +1092,7 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
         }
         if (memcmp(h, "P4LG", 4) == 0) {
             // A log record: header, then h[2] bytes of text. Out of sequence means stale.
+            next_log = next_log < 0 ? h[1] : next_log;
             if (h[1] != next_log) {
                 break;
             }
@@ -1006,6 +1115,7 @@ static void stream_walk(int fd, stream_walk_t *w, httpd_req_t *list)
             pos += (STREAM_HEADER + h[2] + STREAM_SECTOR - 1) / STREAM_SECTOR * STREAM_SECTOR;
             continue;
         }
+        next_frame = next_frame < 0 && h[2] == 0 ? (int)h[1] : next_frame;
         if (memcmp(h, "P4PL", 4) != 0 || (int)h[1] != next_frame || (int)h[2] != next_plane) {
             break;
         }
@@ -1366,6 +1476,10 @@ void app_main(void)
         xTaskCreatePinnedToCore(writer_task, "sd_writer", 6144, NULL, 5, NULL, 1);
         // The boot and setup lines are the stream's first record.
         log_flush();
+        s_reserve_go = xSemaphoreCreateBinary();
+        s_reserve_done = xSemaphoreCreateBinary();
+        xTaskCreatePinnedToCore(reserve_task, "reserve", 6144, NULL, 3, NULL, 1);
+        xSemaphoreGive(s_reserve_go);
         lock_start();
         ESP_ERROR_CHECK(esp_cam_ctlr_start(cam));
         s_streaming = true;
@@ -1422,6 +1536,11 @@ void app_main(void)
                     failure = "encode";
                     break;
                 }
+                // A bench frame can be made as big as an aerial one: the record carries whatever the
+                // ring held after the JPEG, which a decoder ignores.
+                if (r.len < CONFIG_BENCH_PLANE_MIN_BYTES) {
+                    r.len = CONFIG_BENCH_PLANE_MIN_BYTES;
+                }
                 uint32_t *hdr = (uint32_t *)(s_ring + r.off);
                 memset(hdr, 0, PLANE_HEADER);
                 memcpy(hdr, "P4PL", 4);
@@ -1473,16 +1592,22 @@ void app_main(void)
         rec_t stop = {.frame = -1};
         xQueueSend(s_rec_q, &stop, portMAX_DELAY);
         xSemaphoreTake(s_writer_done, portMAX_DELAY);
-        close_stream(s_frames_written);
+        close_stream();
         // Read the stream back as the server and split_stream.py will: what is on the card,
         // not what was meant to be.
-        int rfd = open(RUN_DIR "/run.p4s", O_RDONLY);
-        if (rfd >= 0) {
+        for (int part = 0; part <= s_part; part++) {
+            char path[40];
+            part_path(part, path, sizeof(path));
+            int rfd = open(path, O_RDONLY);
+            if (rfd < 0) {
+                record("RESULT test=\"stream readback\" part=%d failed=\"open\"", part);
+                continue;
+            }
             stream_walk_t w = {0};
             stream_walk(rfd, &w, NULL);
-            record("RESULT test=\"stream readback\" planes=%d frames=%d log_records=%d "
+            record("RESULT test=\"stream readback\" part=%d planes=%d frames=%d log_records=%d "
                    "log_bytes=%u end_bytes=%lld log_lines_dropped=%u",
-                   w.planes, w.planes / 4, w.log_records, (unsigned)w.log_bytes,
+                   part, w.planes, w.planes / 4, w.log_records, (unsigned)w.log_bytes,
                    (long long)w.end, s_log_dropped);
             // The log's first record, on the console.
             uint32_t h[4];
@@ -1514,6 +1639,11 @@ void app_main(void)
                s_write_us / 1000.0 / written, s_worst_write_us / 1000.0,
                (unsigned long long)(s_bytes_written / written), s_peak_used / 1e6,
                s_peak_frames_held, last_seen);
+        for (int i = 0; i < 2; i++) {
+            record("RESULT test=\"frame writes\" reserving=%d frames=%d mean_ms=%.1f worst_ms=%.1f "
+                   "over_1s=%d", i, s_wstat[i].n, s_wstat[i].sum / 1000.0 / (s_wstat[i].n ? s_wstat[i].n : 1),
+                   s_wstat[i].worst / 1000.0, s_wstat[i].over_1s);
+        }
         double lock_n = s_lock.counted ? s_lock.counted : 1, lock_mean = s_lock.sum / lock_n;
         record("RESULT test=\"pps lock\" sensor_frames=%d inside_%.0fus_from_frame=%d jumps=%d "
                "then_frames=%d outside=%d err_us_mean=%.2f err_us_rms=%.2f err_us_worst=%.2f "
