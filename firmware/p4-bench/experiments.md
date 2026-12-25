@@ -57,6 +57,7 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-pps-lock-cold-start`* | the same | power removed and restored; 240 frames | 1, 2 |
 | `20261225-stream-open-timing`* | 27e8fbc | three starts, the steps before the first frame timed | 3 |
 | `20261225-rollover-1`, `-2`, `-3` | `p4-campod-bench` 3b67b61, rollover image | 600 frames of 5 MB, the next file reserved from the start of each | 1, 3 |
+| `20261225-rollover-quiet-1`, `-2`, `-3` | d70087f, rollover image | the same, reserving only after a stall has passed | 3 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -166,6 +167,23 @@ frames.
 - **If reserving brings a stall on,** stalls turn up during or just after the reservations, ahead of
   schedule.
 - **It says nothing about** frames over 5 MB.
+
+**Observed, three `rollover-quiet` runs** (d70087f).
+- 1800 frames written; none dropped, none overrun. The buffer still filled once, in run 2, and the
+  encoder waited 0.18 s.
+- **Four of the nine reservations met a stall, 2 to 5 frames after they started,** when none was due. The
+  card's own schedule carried on around it: the next came where it would have anyway.
+- None of the four added to a scheduled stall: 2.6 s beyond a normal write at the median, 2.8 at most,
+  against 2.5 and 2.9 for the 98 others.
+- In all three runs the third reservation's stall was at frame 414, though it had started at 412, 411
+  and 409. The first three runs, with nothing being reserved then, have none there. Not explained.
+
+So reserving does bring on a stall, about half the time, and waiting for a quiet spot keeps it from landing
+on top of a scheduled one. Three runs without a lost frame against one lost in three is not yet
+evidence that it loses fewer.
+
+**What a loss may be** (Seth, 2026-12-25): some loss is acceptable and can't be ruled out. It has to be
+counted, and no frame may be mislabelled.
 
 **Open.** How to keep them apart, or make either smaller. What 6.6 MB frames do: the buffer already
 reaches 13.7 MB with 5 MB ones.
