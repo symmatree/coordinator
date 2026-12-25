@@ -16,3 +16,4 @@ build() {
 build rev3 "sdkconfig.defaults"
 build rev-lt3 "sdkconfig.defaults;sdkconfig.defaults.rev-lt3"
 build rev-lt3-rollover "sdkconfig.defaults;sdkconfig.defaults.rev-lt3;sdkconfig.defaults.rollover"
+build rev3-rollover "sdkconfig.defaults;sdkconfig.defaults.rollover"

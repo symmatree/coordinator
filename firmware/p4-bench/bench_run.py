@@ -9,6 +9,10 @@ Takes the image from a build-firmware run, flashes it through the coordinator's 
 console from reset, fetches files the firmware serves, and writes it all to
 <dest>/<YYYYMMDD>-<run name>/ with run.json saying what it was. A run directory is never reused.
 --resets N resets N times and records each console, for a question about starting up.
+
+What the bench was is copied from boards.json into run.json: --board picks the entry, and --set
+card="..." changes one part of it for this run. --from-run <directory> takes the image an earlier run
+kept, in place of --ci-run and --image; CI's own copies expire.
 """
 
 import argparse
@@ -24,9 +28,7 @@ import urllib.request
 HOST = "pi@coordinator.local.symmatree.com"
 SSH = ["-i", str(pathlib.Path.home() / ".ssh/OnePKey"), "-o", "IdentitiesOnly=yes",
        "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15"]
-PORT = "/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_E8:F6:0A:E2:E5:6B-if00"
-BOARD = "Olimex ESP32-P4-DevKit, chip v1.3, MAC e8:f6:0a:e2:e5:6b"
-HTTP = "http://campod-p4-e2e56b.local.symmatree.com/p4cap/"
+BOARDS = pathlib.Path(__file__).with_name("boards.json")
 ESPTOOL = "5.7.0"
 REMOTE = "/tmp/p4-bench-run"
 
@@ -66,9 +68,12 @@ def out(*cmd: str) -> str:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("name")
-    p.add_argument("--ci-run", type=int, required=True, help="the build-firmware run the image is from")
-    p.add_argument("--component", required=True)
-    p.add_argument("--image", required=True, help="the image's file name in that artifact")
+    p.add_argument("--ci-run", type=int, help="the build-firmware run the image is from")
+    p.add_argument("--component")
+    p.add_argument("--image", help="the image's file name in that artifact")
+    p.add_argument("--from-run", type=pathlib.Path, help="an earlier run's directory, for its image")
+    p.add_argument("--board", default="p4-a", help="an entry in boards.json")
+    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--seconds", type=float, required=True, help="longest console recording")
     p.add_argument("--until", default="", help="stop recording at a line holding this")
     p.add_argument("--resets", type=int, default=1)
@@ -77,17 +82,34 @@ def main() -> None:
     p.add_argument("--dest", type=pathlib.Path, default=pathlib.Path.home() / "datasets/p4-bench")
     a = p.parse_args()
 
+    if not a.from_run and not (a.ci_run and a.component and a.image):
+        p.error("give --from-run, or --ci-run, --component and --image")
+    bench = json.loads(BOARDS.read_text())[a.board]
+    for item in a.set:
+        key, value = item.split("=", 1)
+        if key not in bench:
+            p.error(f"{key} is not in boards.json's entry")
+        bench[key] = value
+    port, http = bench["port"], bench["http"]
+
     d = a.dest / f"{datetime.datetime.now(datetime.timezone.utc):%Y%m%d}-{a.name}"
     d.mkdir(parents=True)
-    with tempfile.TemporaryDirectory() as t:
-        out("gh", "run", "download", str(a.ci_run), "-n", f"{a.component}-firmware", "-D", t)
-        (d / "image.bin").write_bytes((pathlib.Path(t) / a.image).read_bytes())
-    ci = json.loads(out("gh", "run", "view", str(a.ci_run), "--json", "headSha,headBranch,conclusion"))
+    if a.from_run:
+        earlier = json.loads((a.from_run / "run.json").read_text())
+        (d / "image.bin").write_bytes((a.from_run / "image.bin").read_bytes())
+        source = {k: earlier.get(k) for k in ("firmware", "image", "commit", "branch", "ci_run")}
+        source["from_run"] = a.from_run.name
+    else:
+        with tempfile.TemporaryDirectory() as t:
+            out("gh", "run", "download", str(a.ci_run), "-n", f"{a.component}-firmware", "-D", t)
+            (d / "image.bin").write_bytes((pathlib.Path(t) / a.image).read_bytes())
+        ci = json.loads(out("gh", "run", "view", str(a.ci_run), "--json", "headSha,headBranch"))
+        source = {"firmware": f"firmware/{a.component}", "image": a.image, "commit": ci["headSha"],
+                  "branch": ci["headBranch"], "ci_run": a.ci_run}
     record = {
-        "name": d.name, "started": now(), "finished": None, "board": BOARD,
-        "firmware": f"firmware/{a.component}", "image": a.image, "image_sha256": sha256(d / "image.bin"),
-        "commit": ci["headSha"], "branch": ci["headBranch"], "ci_run": a.ci_run,
-        "command": sys.argv[1:], "runner_commit": out("git", "rev-parse", "HEAD"),
+        "name": d.name, "started": now(), "finished": None, "bench": {"id": a.board, **bench},
+        **source, "image_sha256": sha256(d / "image.bin"), "command": sys.argv[1:],
+        "runner_commit": out("git", "rev-parse", "HEAD"),
         "runner_dirty": bool(out("git", "status", "--porcelain", "--", str(pathlib.Path(__file__).parent))),
         "note": a.note,
     }
@@ -105,16 +127,16 @@ def main() -> None:
         with open(d / "flash.log", "w") as log:
             subprocess.run(["ssh", *SSH, HOST, f"cd {REMOTE} && python3 -m venv venv && "
                             f"venv/bin/pip install -q esptool=={ESPTOOL} && venv/bin/esptool --chip esp32p4 "
-                            f"-p {PORT} write-flash 0x0 image.bin"], stdout=log, stderr=log, check=True)
+                            f"-p {port} write-flash 0x0 image.bin"], stdout=log, stderr=log, check=True)
         for i in range(a.resets):
             name = "console.log" if a.resets == 1 else f"console-{i:03d}.log"
             with open(d / name, "w") as log:
-                subprocess.run(["ssh", *SSH, HOST, f"cd {REMOTE} && venv/bin/python record.py {PORT} "
+                subprocess.run(["ssh", *SSH, HOST, f"cd {REMOTE} && venv/bin/python record.py {port} "
                                 f"{a.seconds} '{a.until}'"], stdout=log, stderr=log, check=True)
         for path in a.fetch:
             f = d / path.replace("/", "_")
             try:
-                with urllib.request.urlopen(HTTP + path, timeout=120) as r:
+                with urllib.request.urlopen(http + path, timeout=120) as r:
                     f.write_bytes(r.read())
             except OSError as e:
                 record.setdefault("fetch_failed", {})[path] = str(e)

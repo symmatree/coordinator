@@ -17,6 +17,31 @@ indoors.
 - **A question is written down before its run,** with what would decide it.
 - The runs marked * were assembled afterwards from a session's scratch files. What is missing from
   each is in its `run.json`.
+- **The bench** a run was on is an entry in [`boards.json`](boards.json) -- board, chip, card, camera
+  module, supply, wiring -- copied into `run.json`. A part changed for one run is given with `--set`.
+
+## Doing it again
+
+For another board or chip, or when something nobody was watching turns out to matter:
+
+1. **Another board** gets its own entry in `boards.json`. A v3 chip takes the `rev3` images, not
+   `rev-lt3`; the camera's register partition is flashed once per board
+   ([p4-imx708-bench](../p4-imx708-bench/README.md)).
+2. **The same source on another chip:** `gh workflow run build-firmware.yaml --ref <branch>` builds a
+   branch's head; every build has both chips' images. A run's `commit` is the source it was built from.
+3. **The same image again:** `--from-run <run directory>`.
+4. **Run each topic's command** and compare with its *Observed*:
+
+| topic | command, after `bench_run.py <name> --board <id>` and the image | result |
+|---|---|---|
+| 1, free-running | `p4-pps-bench`: `--seconds 1500` | [`analyze.py`](../p4-pps-bench/analyze.py) on `console.log` |
+| 1, locked | `p4-campod-bench`: `--seconds 330 --until 'summary (done; repeat 1' --fetch run/log.txt` | `RESULT test="pps lock"` |
+| 2 | `p4-campod-bench`: `--resets 15 --seconds 8 --until 'chip_id='` | consoles holding `Brownout` |
+| 3 | `p4-campod-bench`'s rollover image: `--seconds 760 --until 'summary (done; repeat 1' --fetch run/log.txt --fetch run-1/log.txt --fetch run-2/log.txt --fetch run-3/log.txt` | [`rollover.ipynb`](rollover.ipynb), with `run_dir` |
+
+5. **A variable found late:** `run.json` and the console's first lines (reset reason, chip revision,
+   card, register source, ELF hash) say what is known of each past run. Add it to `boards.json` from
+   then on, and vary it alone against an earlier image.
 
 ## Runs
 
