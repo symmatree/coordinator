@@ -278,3 +278,12 @@ its own errors away from that, on a narrow strip of rows with one or two offsets
 **Not established.** Whether the middle is on the pulse to better than about half a millisecond. The 0.34 ms
 left over could be the light going out late, the frame-end stamp, or the fit. *Would decide it:* the same sweep in
 0.5 ms steps over the range where the light goes out, with something pale filling the frame's height near the LED.
+
+**The next run,** written before it: `led-sweep-2`, the same scene and steps at 20 ms exposure (760 lines), for four times the
+light. The edge is then a ramp 760 rows tall, with about five offsets on each block's.
+
+- **It is better** if blocks over more of the frame's height pass the same threshold, and the row time's error
+  comes down from 0.6 us.
+- **Expected:** 26.3 us a row, as the mains bands say, and the middle row read 9.99 ms after the pulse at offset 0.
+- **If the row time is again near 25,** the fault is in the sweep or its fit, since the bands say otherwise.
+- **It says nothing** if the room is lit, or the scene has moved.

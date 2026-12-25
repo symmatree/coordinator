@@ -1,4 +1,4 @@
-# The PPS LED's edge walked down the frame: 17 steps of 30 frames at 5 ms exposure.
+# The PPS LED's edge walked down the frame: 17 steps of 30 frames at 20 ms exposure.
 CONFIG_BENCH_RUN_FRAMES=510
-CONFIG_BENCH_EXPOSURE_LINES=190
+CONFIG_BENCH_EXPOSURE_LINES=760
 CONFIG_BENCH_LOCK_SWEEP=y
