@@ -114,7 +114,7 @@ static const char *TAG = "campod_bench";
 #define PLANE_H (HEIGHT / 2)
 #define PLANE_BYTES (PLANE_W * PLANE_H)  // 2,985,984
 #define RUN_QUALITY 90
-#define RUN_FRAMES 240  // the preallocated stream stays under off_t's 2 GiB
+#define RUN_FRAMES 120
 #define LOG_FLUSH_US 5000000  // a log record at most every 5 s, plus one at the end
 #define STREAM_BYTES_PER_FRAME (8u * 1024u * 1024u)  // preallocated a frame
 
@@ -895,7 +895,9 @@ static bool open_stream(void)
 {
     mkdir(RUN_DIR, 0775);
     const char *path = RUN_DIR "/run.p4s";
+    int64_t t0 = esp_timer_get_time();
     unlink(path);
+    int64_t t1 = esp_timer_get_time();
     off_t size = (off_t)RUN_FRAMES * STREAM_BYTES_PER_FRAME;
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     bool ok = fd >= 0 && lseek(fd, size - 1, SEEK_SET) == size - 1 && write(fd, "", 1) == 1;
@@ -903,7 +905,12 @@ static bool open_stream(void)
         ok = fsync(fd) == 0 && ok;
         close(fd);
     }
+    int64_t t2 = esp_timer_get_time();
     s_fd = ok ? open(path, O_WRONLY) : -1;
+    record("RESULT test=\"stream open\" ok=%d reserved_bytes=%lld delete_old_ms=%.0f reserve_ms=%.0f "
+           "reopen_ms=%.0f",
+           s_fd >= 0, (long long)size, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0,
+           (esp_timer_get_time() - t2) / 1000.0);
     return s_fd >= 0;
 }
 
@@ -1363,6 +1370,8 @@ void app_main(void)
         ESP_ERROR_CHECK(esp_cam_ctlr_start(cam));
         s_streaming = true;
         ESP_ERROR_CHECK(write8(REG_MODE_SELECT, 1));
+        int64_t streaming_us = esp_timer_get_time();
+        record("sensor streaming at t=%.3f s", streaming_us / 1e6);
 
         // Each frame: wait for its end, split and encode its four planes, push them to the
         // writer. The next frame starts arriving about one period less the readout after
@@ -1389,7 +1398,11 @@ void app_main(void)
             int64_t period = prev_end ? end - prev_end : 1000000;
             prev_end = end;
             last_seen = s_frames_seen;
-            first_end = first_end ? first_end : end;
+            if (!first_end) {
+                first_end = end;
+                record("RESULT test=\"first frame\" after_streaming_ms=%.0f after_boot_ms=%.0f",
+                       (end - streaming_us) / 1000.0, end / 1000.0);
+            }
             last_end = end;
             worst_late_start_us = t0 - end > worst_late_start_us ? t0 - end : worst_late_start_us;
             int64_t frame_wait = 0, split_done = 0;

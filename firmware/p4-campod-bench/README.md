@@ -20,7 +20,7 @@ are in `../p4-sd-bench` and `../p4-jpeg-bench`.
    analog gain 112 (the sensor's minimum) and digital gain 0x100 (1x).
 3. Allocates one RAW10 frame buffer (14.9 MB), one plane buffer (3 MB), and a ring of encoded
    planes in the rest (14.9 MB).
-4. Captures `RUN_FRAMES` (240) frames. For each frame end, one core splits the four planes
+4. Captures `RUN_FRAMES` (120) frames. For each frame end, one core splits the four planes
    (each pixel's top 8 bits, the RAW10 group's high bytes) and encodes them at quality 90 into
    the ring. A task on the other core writes them to `p4cap/run.p4s`: the stream format in
    `../p4-jpeg-bench/README.md`, read back by its `split_stream.py`.
@@ -213,7 +213,9 @@ write pattern on the card: small writes elsewhere, and the same tail sector rewr
 every flush. That is the scattered writing that made four files a frame slow in
 `../p4-jpeg-bench`.
 
-- **Lines:** `t=<us since boot> <text>`, collected in RAM. Every `RESULT` line goes into the
+- **Lines:** `t=<us since boot> <text>`, collected in RAM. The time from boot to the first frame is
+  accounted for: `stream open` gives the time to delete the last run and to reserve the new file,
+  and `first frame` the time from there. Every `RESULT` line goes into the
   log, plus:
   - at boot: the reset reason by name, the firmware's ELF hash, the IDF version and the chip
     revision;
