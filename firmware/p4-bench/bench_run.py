@@ -175,7 +175,7 @@ def main() -> None:
                             "sudo ip link set can0 up"], check=True)
             # The image's own ID, as the pod gives it: the start of its ELF's SHA-256.
             app = (d / "image.bin").read_bytes()[0x10000 + 0x20 :]
-            wanted = f"{int.from_bytes(app[0xB0 : 0xB8], 'little'):016x}"
+            wanted = f"{int.from_bytes(app[0x90 : 0x98], 'little'):016x}"
             there = bus({"steps": [], "give_up": 10, "after": 0}, d / "bus-before.jsonl")
             record["flashed"] = wanted not in [x["image"] for x in there if x["kind"] == "pod"]
             if record["flashed"]:

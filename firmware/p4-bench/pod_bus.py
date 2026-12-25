@@ -14,7 +14,10 @@ is on the PPS. Steps go to every pod in "pods" (unique IDs in hex; all that are 
       {"at": 603, "restart": true}]}
 
 "at" is in seconds from when wait_for pods were first seen. It ends once each pod has answered the last
-step and has been idle for "after" seconds (5). A step no pod answers in 3 s is written down as such.
+step and has been idle for "after" seconds (5). A pod is asked one thing at a time, up to three times;
+one it never answers is written down as such, and "end" is then not ok.
+
+"other_pods": 3 puts as many more pods' status messages on the bus, for its load.
 """
 
 import json
@@ -59,7 +62,8 @@ class Bench:
         self.node = dronecan.make_node(interface, node_id=MY_ID, node_info=info, bitrate=250000)
         self.monitor = NodeMonitor(self.node)
         self.ids = CentralizedServer(self.node, self.monitor, dynamic_node_id_range=(1, 119))
-        self.plan, self.pods, self.status, self.waiting = plan, {}, {}, 0
+        self.plan, self.pods, self.status = plan, {}, {}
+        self.queue, self.unanswered = {}, 0  # by pod: what is still to be asked, the first of them asked
         self.node.add_handler(dronecan.thirdparty.campod.PodStatus, self.on_status)
         self.next_time = time.time() // 1 + 1 + SEND_AT
 
@@ -83,6 +87,9 @@ class Bench:
                 m = dronecan.dronecan.protocol.GlobalTime()
                 m.timestamp.usec = int(time.time() * 1e6)
                 self.node.broadcast(m)
+                for _ in range(self.plan.get("other_pods", 0)):
+                    self.node.broadcast(dronecan.thirdparty.campod.PodStatus())
+                    self.node.broadcast(dronecan.uavcan.protocol.debug.KeyValue(key="x", value=0.0))
                 self.next_time = now // 1 + 1 + SEND_AT
             try:
                 self.node.spin(min(0.01, max(until - now, 0.001)))
@@ -90,12 +97,23 @@ class Bench:
                 say("bad_transfer", why=str(e))
 
     def ask(self, n: int, what: str, request, show) -> None:
-        self.waiting += 1
+        q = self.queue.setdefault(n, [])
+        q.append((what, request, show, []))
+        if len(q) == 1:
+            self.send_first(n)
+
+    def send_first(self, n: int) -> None:
+        what, request, show, tries = self.queue[n][0]
 
         def answered(e) -> None:
-            self.waiting -= 1
-            say(what, pod=self.pods[n], **(show(e.response) if e else {"answer": None}))
-        self.node.request(request, n, answered, timeout=3)
+            tries.append(1)
+            if e or len(tries) == 3:
+                say(what, pod=self.pods[n], tries=len(tries), **(show(e.response) if e else {"answer": None}))
+                self.unanswered += not e
+                self.queue[n].pop(0)
+            if self.queue[n]:
+                self.send_first(n)
+        self.node.request(request, n, answered, timeout=1)
 
     def do(self, step: dict) -> None:
         p, c = dronecan.uavcan.protocol, dronecan.thirdparty.campod.Capture.Request
@@ -130,9 +148,9 @@ class Bench:
         quiet = time.time()
         while time.time() < quiet + self.plan.get("after", 5):
             self.spin(0.1)
-            if self.waiting or any(self.status[n].state != 0 for n in self.pods):
+            if any(self.queue.values()) or any(self.status[n].state != 0 for n in self.pods):
                 quiet = time.time()
-        return True
+        return not self.unanswered
 
 
 def main() -> None:

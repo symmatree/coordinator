@@ -6,8 +6,8 @@ follows [`mapping/sim/experiments.md`](../../mapping/sim/experiments.md).*
 **Nothing here is marked confirmed.** One board, one card (PNY Elite-X 64 GB), one camera module,
 indoors.
 
-**None of the camera or card runs had CAN in the firmware** (Seth, 2026-12-25). A pod handles the bus while it
-captures, so what they say about timing, stalls and losses is to be seen again with it running.
+**The runs of topics 1 to 5 had no CAN in the firmware** (Seth, 2026-12-25). A pod handles the bus while it
+captures, so what they say about timing, stalls and losses is to be seen again with it running: topic 6.
 
 ## Method
 
@@ -65,6 +65,8 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-commits-reset-1` | the same image | four starts, each reset about 45 s in | 4 |
 | `20261225-led-sweep-1` | d658db1, ledsweep image | the lock point stepped +/-32 ms at 5 ms exposure, a dark room | 5 |
 | `20261225-led-sweep-2` | 5824aad, ledsweep image | the same at 20 ms exposure | 5 |
+| `20261225-can-1mbit-frames-lost` | c8bd6c1 | the first image on the bus, at 1 Mbit/s; it answers, and its messages arrive in part | 6 |
+| `20261225-can-smoke` | 8c6ba13 | the same at 250 kbit/s: two starts under one name | 6 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -301,3 +303,19 @@ light. The edge is then a ramp 760 rows tall, with about five offsets on each bl
 
 **So far.** By light, the middle of the capture is on the pulse to about 0.1 ms, which takes the LED to go out
 at the pulse and rests on a row time measured another way. The tolerance between pods is 200 us.
+
+## 6. The same with the bus running
+
+One image, driven over CAN from 8c6ba13 on: it is on the bus from boot, reports every second, and records
+between a start and a stop. Runs are lists of steps, in [`steps/`](steps).
+
+**Observed, `can-smoke`:** 30 and 20 frames, all good, the second start in a second file. The first frame was the second
+after the start. The pod answered a start in 5 to 8 ms. Two of its status messages in about 70 arrived with a frame missing, and
+it counted two bus errors.
+
+**The repeats,** written before them. The bus carries three more pods' worth of status messages, sent by the
+coordinator.
+- *`can-rollover`* ([`rollover.json`](steps/rollover.json)), as `rollover-quiet`: 600 s at 5 MB a frame. The same terms as topic 3, and the
+  lock's as topic 1: none outside 200 us once settled.
+- *`can-overrun`* ([`overrun.json`](steps/overrun.json)), as `commits-overrun`: 200 s at 7.6 MB, frames marked. The same terms as topic 4.
+- **If they come out as before,** the bus costs nothing that shows. **If there are more losses or a wider lock,** it does.

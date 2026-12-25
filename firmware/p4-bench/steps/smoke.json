@@ -1,1 +1,30 @@
-{"steps": [{"at": 0, "set": {"exposure_lines": 38, "lock_offset_us": 0, "jpeg_quality": 90, "test_plane_bytes": 0, "test_mark_frames": 0}}, {"at": 3, "start": "{run}"}, {"at": 33, "stop": true}, {"at": 43, "start": "{run}"}, {"at": 63, "stop": true}]}
+{
+ "steps": [
+  {
+   "at": 0,
+   "set": {
+    "exposure_lines": 38,
+    "lock_offset_us": 0,
+    "jpeg_quality": 90,
+    "test_plane_bytes": 0,
+    "test_mark_frames": 0
+   }
+  },
+  {
+   "at": 3,
+   "start": "{run}"
+  },
+  {
+   "at": 33,
+   "stop": true
+  },
+  {
+   "at": 43,
+   "start": "{run}"
+  },
+  {
+   "at": 63,
+   "stop": true
+  }
+ ]
+}
