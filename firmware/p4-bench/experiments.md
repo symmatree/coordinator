@@ -56,6 +56,7 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-pps-lock-dark`* | f764dc9 + e00e0a9 | 15 resets, then 240 frames with the lock, 0.24 MB a frame | 1, 2 |
 | `20261225-pps-lock-cold-start`* | the same | power removed and restored; 240 frames | 1, 2 |
 | `20261225-stream-open-timing`* | 27e8fbc | three starts, the steps before the first frame timed | 3 |
+| `20261225-rollover-1`, `-2`, `-3` | `p4-campod-bench` 3b67b61, rollover image | 600 frames of 5 MB, the next file reserved from the start of each | 1, 3 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -70,11 +71,13 @@ For another board or chip, or when something nobody was watching turns out to ma
   frames, at rows read about 5 ms before the pulse by our stamps; off in one unlocked frame, read
   about 330 ms after one.
 
+- Locked with 5 MB a frame going to the card (`rollover-1` to `-3`): 585 frames counted in each,
+  none outside 200 us, worst 33.0, 35.8 and 33.9 us.
+
 **Not established.**
 - That the stamps say when the light was collected. The LED agrees with them only to within the
   5 ms. *Would decide it:* the lock point moved so the pulse falls on the LED's rows, and the
   row where it goes out compared with the row the stamps predict.
-- That the lock holds with the card busy. Both runs wrote 0.24 MB a frame. Topic 3's run has it.
 - More than one camera module, or any temperature but the room's.
 
 ## 2. The brownout at card switch-on
@@ -123,5 +126,33 @@ a step, because FatFs locks the card for the length of a call.
 - **Expected,** from the 2026-12-19 runs: about 250 ms a frame, some over 1 s from card stalls. No
   expectation for the reservation's effect.
 - **One run is one observation.** The stalls are irregular, so it is run three times.
+
+**Observed, three runs.** By the terms above, runs 1 and 3 worked and run 2 failed.
+
+| | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| frames written, dropped | 600, 0 | 600, 0 | 600, 0 |
+| frames overrun | 0 | **1** | 0 |
+| encoder waited for the buffer | 0 | **1.0 s** | 0 |
+| fullest buffer, of 14.9 MB | 13.7 | 13.7 | 13.7 |
+| switches; longest | 3; 4.9 ms | 3; 4.7 ms | 3; 9.5 ms |
+| reserving, s | 4.0-7.9 | 4.0-9.8 | 4.1-9.9 |
+
+- **Run 2's loss** was 5 s after its first switch, with the next file being reserved: two writes of
+  3.1 and 1.5 s back to back filled the buffer, and frame 203's split finished after the next frame
+  had started arriving over it.
+- **The card stalls every 17 or 18 frames,** about 90 MB, reservation or not ([`stalls.py`](stalls.py)). 93 stalls
+  with no reservation running took 2.4 s beyond a normal write at the median and 3.2 at most.
+  Five came during a reservation: 2.4, 2.8, 2.9, 4.1 and 4.1. This comparison was thought of after
+  seeing run 2.
+- With neither stall nor reservation a frame takes about 0.26 s; reserving, about 0.35.
+- Every switch found its file ready.
+
+**Theory.** Reserving makes a stall longer when they coincide, and there was room for the stall alone
+but not for both. Two of five against none of 93 is what there is for it. *Would decide it:* the
+same run with no reservation at the stall, and one that reserves throughout.
+
+**Open.** How to keep them apart, or make either smaller. What 6.6 MB frames do: the buffer already
+reaches 13.7 MB with 5 MB ones.
 
 **Not modelled:** every frame is the same size, where a flight's vary; the padding is not image data.
