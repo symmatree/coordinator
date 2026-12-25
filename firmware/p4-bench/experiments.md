@@ -208,3 +208,25 @@ is a guess at this sensor, not a figure for it. For comparison, on the board, on
 4.8 MB at quality 90, 3.9 at 85 and 2.9 at 75 ([p4-jpeg-bench](../p4-jpeg-bench/README.md)).
 
 **Not modelled:** every frame is the same size, where a flight's vary; the padding is not image data.
+
+## 4. Counting losses, and never mislabelling a frame
+
+Some loss can't be ruled out (topic 3). What is saved has to be what it says it is, and what is missing
+has to be named (Seth, 2026-12-25).
+
+**How it is done:** each plane carries the sensor's frame number and the pulse it is centred on. A frame exists
+once a commit says so, and its commit goes out in front of the next frame's first plane, in the same
+write (Seth). Frames overwritten or never split get an entry too.
+
+**The runs,** written before them.
+
+*`commits-overrun`:* the overrun image, 200 frames padded to 7.6 MB, more than the card can take through a stall. The sensor
+paints each frame a flat colour that says which it is, so the picture checks the label.
+[`check_commits.py`](check_commits.py).
+- **It works** if there are losses; every sensor frame has exactly one entry; one offset between colour and
+  label fits every good frame; and every good frame is one colour throughout.
+- **It fails** if any frame has no entry, or a good one is mixed or off that offset.
+- **It says nothing** if nothing was lost.
+
+*`commits-reset`:* the same image, reset partway through. On the next boot, `RESULT test="last run"` should have
+no end record, commits up to a frame or a few before the reset, and nothing from any earlier run.
