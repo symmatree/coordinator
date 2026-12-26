@@ -1,0 +1,42 @@
+{
+ "steps": [
+  {
+   "at": 0,
+   "restart": true
+  },
+  {
+   "at": 10,
+   "restart": true
+  },
+  {
+   "at": 20,
+   "restart": true
+  },
+  {
+   "at": 27,
+   "start": "{run}"
+  },
+  {
+   "at": 30,
+   "update": "good.bin"
+  },
+  {
+   "at": 300,
+   "set": {
+    "exposure_lines": 38,
+    "lock_offset_us": 0,
+    "jpeg_quality": 90,
+    "test_plane_bytes": 0,
+    "test_mark_frames": 0
+   }
+  },
+  {
+   "at": 302,
+   "start": "{run}"
+  },
+  {
+   "at": 322,
+   "stop": true
+  }
+ ]
+}

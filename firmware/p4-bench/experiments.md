@@ -69,6 +69,8 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-can-smoke` | 8c6ba13 | the same at 250 kbit/s: two starts under one name | 6 |
 | `20261225-can-rollover-1` | 8c6ba13 | 600 frames of 5 MB with the bus running | 1, 3, 6 |
 | `20261225-can-overrun-1` | the same | 200 marked frames of 7.6 MB with the bus running | 4, 6 |
+| `20261226-can-slots` | 5947135 | two starts, reports in slots; the last flash over USB | 6 |
+| `20261226-update-good`, `-crash`, `-mute`, `-cut` | from 5947135, to images of 61a3dd0 | updates over CAN | 7 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -350,3 +352,16 @@ minutes without, goes back to the one before. A pod that resets three times runn
 - **It fails** if any of them leaves a pod that only USB can reach.
 
 Not among them: the power going during an update, and an image that is kept and goes bad later.
+
+**Observed, one run of each: all four worked.** Each ended with a recording of 20 or 21 frames, all good.
+- `update-good`: 152 s to send 739 KB, back on the bus 2 s later on the new image, on trial, and kept at 60 s. It was then sent the
+  first image back the same way, and kept that.
+- `update-crash`: the image aborted 2.3 s after its boot began. The next boot was the image before, on the bus 4 s after the
+  crash.
+- `update-mute`: off the bus for 302 s, restarted by the trial's timer, and back on the image before.
+- `update-cut`: the pod gave the update up 10 s after the last answer and went on as it was. The good updates since show the slot
+  takes another.
+- While an image is sent, half or more of the pod's reports are lost, with gaps of up to 15 s: the bridge again.
+
+**Next, written before it:** *`held-back`:* restarted three times, 10 s apart, over the bus. **Works** if the fourth boot reports itself held back
+with the card and camera left alone, refuses a start, takes an update, and records on the new image. `update-*` did not reach this.
