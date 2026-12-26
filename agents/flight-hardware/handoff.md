@@ -72,7 +72,7 @@ Read these in order at the start of a session. The first three are loaded alread
 12. **`~/ardupilot`** for what a driver or default actually does. Behaviour claims come from
     the source, not the wiki.
 
-## Where things stand (2026-12-14)
+## Where things stand (2026-12-22)
 
 What is built and how it is wired is in the docs; this is what is in motion.
 
@@ -127,6 +127,9 @@ failsafes are on the issue: capacity is the primary check and voltage the backup
 must never block a normal flight, and remaining capacity counts only from a full pack. The
 in-flight voltage failsafes are still off (`BATT_LOW_TIMER` 0); proposing the numbers is the next
 step. Power against speed is coordinator#924 (3 m/s took about 6% less than hover).
+2026-12-19-calibration, mostly hover, is the deepest draw so far: 6110 mAh in 886.5 s armed
+(6.9 mAh/s), hover 522 W at 24.9 A, lowest loaded 18.63 V, 20.45 V at rest after disarm
+(`derived/power-sensors-fc-log-23.json`).
 
 **Balance (coordinator#169):** front/rear rpm^2 1.40-1.68 on the rebuilt airframe. A diagonal
 offset has the CW pair commanded 2-5% harder in steady hover at every heading, on every flight back
@@ -136,7 +139,19 @@ frame twist.
 
 **Vibration:** compare `VIBE` over airborne time only; whole-log means are diluted by ground time.
 Airborne X means are 7-12 (IMU0) and 10-16 (IMU1), no clipping. Seth reviewed the notch in the
-Filter Review web tool.
+Filter Review web tool. `INS_HNTCH_OPTS` 6 does not set bit 3 (all IMUs), so only the primary is
+notched: IMU1's post-filter gyro keeps about 0.4 deg/s at 1x rev, IMU0's 0.01.
+
+**FC raw IMU, 2026-12-19-calibration against 2026-12-13-map-attempt-2** (GYR0/1 are pre-filter
+and GYR2/3 post, `INS_RAW_LOG_OPT` 9), steady segments by mode:
+- 1x rev unchanged: ACC0 about 2.7-3.1 m/s^2, raw gyro about 4 deg/s, mostly pitch.
+- Blade-pass up: ACC0 5.9-6.5 to 7.9-8.5 m/s^2, ACC1 9.4-10.7 to 14.8-16.0, raw gyro about +30%.
+- SW's blade-pass line is about twice SE's at the same frequency (300-310 Hz: 7.0 against 3.4
+  m/s^2 on ACC0), on both flights. At matched frequency NE, NW and SE are up 35-80% on 12-13; the
+  12-13 side rests on 3-18 two-second windows per bin. The response also rises toward 300 Hz.
+- What changed on the vehicle between the flights, beyond software, is not recorded; campod-ne
+  was aboard on 12-19 but did not boot.
+The scripts were in the 2026-12-19 session's scratchpad, not the repo.
 
 The campod ADXL345s are labelled by chip select only: `accel1` is CE0 (`spidev0.0`), `accel2` is CE1
 (`spidev0.1`) (coordinator#974; captures before that say `camera` and `arm`). Where each sat is in
@@ -171,7 +186,31 @@ they share is the likely place to look.
   coordinator#975). UART4 has no DMA, but in-flight traffic is about 2 KB/s, so only bench
   downloads are at stake. Flight-platform has the measurements.
 
-**Planned, recorded as he described them:** a campod mount holding the Zero with the ribbon between
+**ESP32-P4 pods** (the p4-pod role, `agents/p4-pod/handoff.md`, owns the bench): Olimex
+ESP32-P4-DevKit, hardware files at github.com/OLIMEX/ESP32-P4-DevKit (cloned at
+`~/roles/flight-hardware/ESP32-P4-DevKit`). From the Rev F schematic:
+- **External 5 V goes in on `POE_PWR1`**, a 4-pin 2.0 mm PH-style header: 1 PW-, 2 PW+ (the PoE
+  pair from the LAN jack), 3 GND, 4 +5VP. +5VP reaches +5V through D1 (SS34) and holds FET2
+  (IRLML6402, gate on +5VP, source +5V, drain USB VBUS) off, so external power takes over from
+  USB without back-feeding it. +5V feeds U4 (TPS62A02A, 3.3 V, input 2.5-5.5 V) and, by the
+  `DCDC_Vin1` bridge, U5 (TLV62569P, VDD_CORE). Feed 5.0-5.2 V. +5VP is on no header pin, only
+  test pad `5V_PoE1`.
+- **Headers:** EXT2 pin 1 is +5V after the selector, so a supply there back-feeds USB VBUS; 3.3 V
+  is on EXT1 pin 1 (GND pin 2) and UEXT, not EXT2. The CSI connector has the Pi 15-pin pinout,
+  with pins 11 and 12 pulled to 3.3 V by 10k (camera always powered).
+- **Coordinator HAT legs** drive PPS at 3.3 V (U5/U6 on the Pi's 3.3 V rail, 1k series); leg
+  pin 1 is 5 V.
+
+**Planned, recorded as he described them:** the P4 pods on CAN, alongside or replacing the Zero
+campods. For now, no PCB: a HAT leg's XA 3-pin brings 5 V, GND and PPS, with the CAN trio
+bundled alongside, unwrapped at the P4. 5 V and GND go to `POE_PWR1` pins 4 and 3 on PH
+pigtails (24-26 AWG, crimped with his SOMELINE 2030M); one ground serves supply, CAN and PPS (the
+transceiver is non-isolated). A 3-pin Dupont carries CAN TX, RX and PPS, a 2-pin Dupont 3.3 V and
+GND to the transceiver, which sits on a standoff at one corner of the P4. A daughterboard comes
+later, with accelerometer support. Seth is drawing a campod mount for the P4 in place of the
+Zero 2 W, leaning the pods back, somewhat or a lot, so the blackfly can shoot over them.
+
+Also planned: a campod mount holding the Zero with the ribbon between
 fixed points (`campod.md`, *Zero mounts*); the Coordinator on the side of the battery holder, cables
 through its tunnel (`sensor-raft.md`). He models in Fusion: a STEP round trip loses the timeline,
 a Fusion API script keeps it.
