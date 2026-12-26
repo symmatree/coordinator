@@ -36,14 +36,21 @@ For another board or chip, or when something nobody was watching turns out to ma
 2. **The same source on another chip:** `gh workflow run build-firmware.yaml --ref <branch>` builds a
    branch's head. A run's `commit` is the source it was built from.
 3. **The same image again:** `--from-run <run directory>`.
-4. **Run each topic's command** and compare with its *Observed*:
+4. **Run each topic's steps** and compare with its *Observed*:
 
-| topic | command, after `bench_run.py <name> --board <id>` and the image | result |
+| topic | steps, for `bench_run.py <name> --steps` | result |
 |---|---|---|
-| 1, free-running | `p4-pps-bench`: `--seconds 1500` | [`analyze.py`](../p4-pps-bench/analyze.py) on `console.log` |
-| 1, locked | `p4-campod-bench`: `--seconds 330 --until 'summary (done; repeat 1' --fetch run/log.txt` | `RESULT test="pps lock"` |
-| 2 | `p4-campod-bench`: `--resets 15 --seconds 8 --until 'chip_id='` | consoles holding `Brownout` |
-| 3 | `p4-campod-bench`'s rollover image: `--seconds 760 --until 'summary (done; repeat 1' --fetch run/log.txt --fetch run-1/log.txt --fetch run-2/log.txt --fetch run-3/log.txt` | [`rollover.ipynb`](rollover.ipynb), with `run_dir` |
+| 1, 3 | [`rollover.json`](steps/rollover.json) | [`stall_schedule.py`](stall_schedule.py); the `lock` lines of the recording's log |
+| 4 | [`overrun.json`](steps/overrun.json) | [`check_commits.py`](check_commits.py) |
+| 5 | [`led-sweep.json`](steps/led-sweep.json) | `split_stream.py`, then [`led_sweep.py`](led_sweep.py) with `--exposure-lines 760` and the recording's `--stem` |
+| 7 | `update-*.json`, [`held-back.json`](steps/held-back.json), with `--put` and the test images kept in those runs | `bus.jsonl` |
+| 8 | [`stall-rest.json`](steps/stall-rest.json) | [`stall_schedule.py`](stall_schedule.py) |
+
+   Not steps, and needing an image of their own: topic 1's free-running camera ([`p4-pps-bench`](../p4-pps-bench/README.md)); topic
+   2's brownout; topic 3's reserving at once, which only its runs' kept image does.
+
+   **A run stands on its directory, not on a branch.** Each keeps its image. The commits named here from before 5947135 were tried on the way,
+   and some are on no branch any more.
 
 5. **A variable found late:** `run.json` and the console's first lines (reset reason, chip revision,
    card, register source, ELF hash) say what is known of each past run. Add it to `boards.json` from
