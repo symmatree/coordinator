@@ -202,8 +202,8 @@ counted, and no frame may be mislabelled.
 **Open.** How to keep them apart, or make either smaller. What 6.6 MB frames do: the buffer already
 reaches 13.7 MB with 5 MB ones.
 
-**Smaller frames: differences between the colour planes** (Seth's idea; [`planar_diff.py`](planar_diff.py),
-`20261225-planar-diff`). One green plane plus three differences, against four planes at quality 90, each rebuilt
+**Smaller frames: differences between the colour planes** (Seth's idea; `20261225-planar-diff`, which
+has the script). One green plane plus three differences, against four planes at quality 90, each rebuilt
 and compared at the same error. 12 stills of map attempt 2, made linear:
 
 | | no noise added | noise for 4,000 electrons at full scale |
