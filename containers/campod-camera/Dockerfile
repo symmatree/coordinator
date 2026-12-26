@@ -14,7 +14,7 @@
 
 # Declared before the first FROM so it is a GLOBAL arg: an ARG after a FROM
 # belongs to that stage only, and the final `FROM ${BASE_IMAGE}` could not see it.
-ARG BASE_IMAGE=debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+ARG BASE_IMAGE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 # The accelerometer reader is Go, not Python, because it needs to build a proper
 # multi-transfer SPI message with explicit inter-transfer delays -- which py-spidev
