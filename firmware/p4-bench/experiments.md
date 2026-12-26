@@ -71,6 +71,7 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-can-overrun-1` | the same | 200 marked frames of 7.6 MB with the bus running | 4, 6 |
 | `20261226-can-slots` | 5947135 | two starts, reports in slots; the last flash over USB | 6 |
 | `20261226-update-good`, `-crash`, `-mute`, `-cut` | from 5947135, to images of 61a3dd0 | updates over CAN | 7 |
+| `20261226-three-restarts`, `-held-back` | from 5947135, to an image of 61a3dd0 | restarted quickly over the bus; then an update and a recording | 7 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -366,3 +367,9 @@ Not among them: the power going during an update, and an image that is kept and 
 **Next, written before it:** *`held-back`:* restarted four times, 10 s apart, over the bus; the first comes after a long time up and does not
 count (`20261226-three-restarts`, which had three, was not held back). **Works** if the boot after reports itself held back
 with the card and camera left alone, refuses a start, takes an update, and records on the new image. `update-*` did not reach this.
+
+**Observed, `held-back`: it worked.** Held back from the third quick restart on, with the card and camera left alone. It refused a start with
+"held back after quick resets; restart to try again", took the update in 154 s, kept it after its minute, and recorded 21 good frames.
+
+**Not tested.** The power going during an update. A second pod on the bus. The pod with its USB out: it has been powered and watched
+through it in every run.
