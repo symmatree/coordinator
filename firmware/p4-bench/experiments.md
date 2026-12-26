@@ -373,3 +373,24 @@ with the card and camera left alone, refuses a start, takes an update, and recor
 
 **Not tested.** The power going during an update. A second pod on the bus. The pod with its USB out: it has been powered and watched
 through it in every run.
+
+## 8. What the card's stalls go by
+
+**Theory** (Seth, 2026-12-26): the card has a small fast buffer in front of slower flash, as an SSD may, and stalls when it is full. If so,
+a card given time to drain it should stall later, or not at all.
+
+**Observed,** from the runs of topics 3 to 6, all on the one card:
+
+| written | runs | MB between stalls, median | card busy |
+|---|---|---|---|
+| 0.25 MB/s | 2 of 128 MB | no stall | 2-3% |
+| 5 MB/s | 7 of 3,000 MB | 90 in each | 36-39% |
+| 7.6 MB/s | 2 of 1,340-1,390 MB | 84 in each | 55-57% |
+
+A frame is the grain of these: 5 or 7.6 MB. So from 5 to 7.6 MB/s it goes mostly by volume, though the card is idle over half the
+time at 5. If it drains between frames, it is by little.
+
+**The run,** written before it: `stall-rest` ([`steps/stall-rest.json`](steps/stall-rest.json)). 60 MB at 5 MB/s, then 30 s at 0.25, twelve times over, about 810 MB in all.
+- **If the stalls go by volume alone,** about nine, as at a steady 5 MB/s.
+- **If a rest drains the buffer,** none: no burst reaches 85 MB.
+- **In between** if a rest drains part of it.
