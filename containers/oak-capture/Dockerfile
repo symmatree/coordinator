@@ -7,7 +7,7 @@
 #
 # Local build (arm64 box, or QEMU):
 #   docker build -t coordinator-oak-capture:local -f containers/oak-capture/Dockerfile containers
-FROM ghcr.io/symmatree/coordinator-oak-capture-base:main@sha256:8d84b57e7824afd6a08ace48691c018a84b679b3454532caffd7814a0efd342e AS builder
+FROM ghcr.io/symmatree/coordinator-oak-capture-base:main@sha256:3e74351f07e3b084db2b5183e8629666c2b6b2de181e6db9cc7fd15a52f108ef AS builder
 
 WORKDIR /src
 COPY capture-common/ capture-common/
@@ -19,7 +19,7 @@ RUN cmake -S oak-capture -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PRE
   && ./build/capture-common/test_session
 
 # The same Debian as coordinator-mavlink, so the base layer is already on the coordinator.
-FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
