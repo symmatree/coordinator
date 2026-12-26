@@ -1,0 +1,30 @@
+{
+ "steps": [
+  {
+   "at": 0,
+   "update": "good.bin"
+  },
+  {
+   "at": 40,
+   "stop_serving": true
+  },
+  {
+   "at": 80,
+   "set": {
+    "exposure_lines": 38,
+    "lock_offset_us": 0,
+    "jpeg_quality": 90,
+    "test_plane_bytes": 0,
+    "test_mark_frames": 0
+   }
+  },
+  {
+   "at": 82,
+   "start": "{run}"
+  },
+  {
+   "at": 102,
+   "stop": true
+  }
+ ]
+}

@@ -97,6 +97,8 @@ def main() -> None:
     p.add_argument("--board", default="p4-a", help="an entry in boards.json")
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--steps", type=pathlib.Path)
+    p.add_argument("--put", action="append", default=[], metavar="NAME=IMAGE",
+                   help="a merged image whose app the steps can send as an update")
     p.add_argument("--usb", action="store_true", help="flash over USB")
     p.add_argument("--leave", action="store_true", help="leave the recordings on the card")
     p.add_argument("--seconds", type=float, default=60, help="longest console recording")
@@ -175,6 +177,9 @@ def main() -> None:
                             str(here.parent / "p4-campod-bench/dsdl"), f"{HOST}:{REMOTE}/"], check=True)
             subprocess.run(["ssh", *SSH, HOST, f"sudo slcand -o -c -s5 {bench['can_port']} can0 && sleep 1 && "
                             "sudo ip link set can0 up"], check=True)
+            for name, image in (x.split("=", 1) for x in a.put):
+                (d / name).write_bytes(pathlib.Path(image).read_bytes()[0x10000:])
+                subprocess.run(["scp", "-q", *SSH, str(d / name), f"{HOST}:{REMOTE}/{name}"], check=True)
             # The image's own ID, as the pod gives it: the start of its ELF's SHA-256.
             app = (d / "image.bin").read_bytes()[0x10000 + 0x20 :]
             wanted = f"{int.from_bytes(app[0x90 : 0x98], 'little'):016x}"

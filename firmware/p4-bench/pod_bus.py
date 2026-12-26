@@ -14,6 +14,8 @@ is on the PPS. Steps go to every pod in "pods" (unique IDs in hex; all that are 
       {"at": 603, "restart": true},
       {"at": 610, "update": "app.bin"}]}      a file beside the steps, sent as each pod asks for it
 
+{"stop_serving": true} in a step cuts an update off, for testing.
+
 "at" is in seconds from when wait_for pods were first seen. It ends once each pod has answered the last
 step and has been idle for "after" seconds (5). A pod is asked one thing at a time, up to three times;
 one it never answers is written down as such, and "end" is then not ok.
@@ -154,6 +156,8 @@ class Bench:
         for step in sorted(self.plan["steps"], key=lambda s: s["at"]):
             self.spin(max(0.0, t0 + step["at"] - time.time()))
             say("step", **step)
+            if step.get("stop_serving"):
+                self.files.close()
             self.do(step)
         quiet, kept = time.time(), self.plan.get("until_kept")
         while time.time() < quiet + self.plan.get("after", 5):
