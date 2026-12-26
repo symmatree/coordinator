@@ -37,7 +37,7 @@ would otherwise be re-learned by collision. "Where things stand" goes stale fast
 ## Experiments: how they are kept
 
 Everything tried on the board is meant to be repeatable by someone else, on another board or chip.
-The ledger is `firmware/p4-bench/experiments.md` (on branch `p4-rollover` until its PR merges), and
+The ledger is `firmware/p4-bench/experiments.md` (on branch `p4-rollover` until coordinator#1039 merges), and
 it is the place to start: what was asked, what was seen, what is only a theory, and what would decide
 it.
 
@@ -48,9 +48,8 @@ it.
 - **The bench itself** -- board, chip, card, camera module, supply, wiring -- is described in
   `firmware/p4-bench/boards.json` and copied into every run. A variable nobody was tracking goes in
   there once it's noticed.
-- **For a v3 chip, or any second board:** the ledger's "Doing it again" has the steps, and the command
-  and comparison for each topic. The code builds images for both chip families; nothing here has run
-  on a v3.
+- **For a second board, or another chip:** the ledger's "Doing it again" has the steps, and the command
+  and comparison for each topic. CI builds for chips below v3.0 only.
 - **Write the question and what would decide it in the ledger before the run.**
 - **"Fixed" and "works" are not "understood".** The ledger says which is which; the brownout's cause,
   for one, is still a theory.
@@ -69,14 +68,14 @@ role runs in the cluster workspace and reaches both by ssh.
 - **By id, under `/dev/serial/by-id/`:** the P4 is
   `usb-Espressif_USB_JTAG_serial_debug_unit_E8:F6:0A:E2:E5:6B-if00`, the Feather
   `usb-Adafruit_Feather_RP2040_CAN_DF63344893112F34-if00`.
-- **Flash:** a venv in `/tmp` with `esptool` 5.7.0 and the main build's image, removed after
-  (`/tmp` is tmpfs). The coordinator has no pyserial of its own.
-- **Console:** `stty -F <port> raw -echo; timeout 40 cat <port>`. Opening it does not reset the P4.
-- **CAN by hand:** `sudo slcand -o -c -s8 <Feather> can0; sudo ip link set can0 up`, then
-  `candump` and `cansend`. Take `can0` down and kill the slcand after.
+- **Everything goes over CAN,** by `firmware/p4-bench/bench_run.py`: a run is a list of steps, and a new image is sent as
+  an update. `--usb` flashes over USB instead, for a pod that isn't on the bus or a change of flash layout.
+- **The bridge is the weak part.** It loses every second frame of a burst at 1 Mbit/s, so the bus runs at 250 kbit/s, and it
+  loses what is sent while it is sending. New firmware for it is a job for the bench: a bad flash is recovered with its button.
 - **flight-platform uses the coordinator too** (its session holds the FC crash-log recovery).
   While Seth is working on the pod it is in use for that; don't trade messages about it per step.
-- **Images are CI's:** the workspace has the docker client but no daemon.
+- **Images are CI's:** the workspace has the docker client but no daemon. A push to a branch with a PR cancels its running build.
+- **Commits:** `pre-commit install` if `.git/hooks/pre-commit` is missing.
 
 The board:
 
@@ -122,44 +121,27 @@ board on its USB. The desktop is his own machine first.
   3. It comes back as a new USB device, so it needs a fresh usbipd attach (when on the
      desktop).
 
-## Where things stand (2026-12-25)
+## Where things stand (2026-12-26)
 
-- **CAN works at 1 Mbit/s** between the P4 and the coordinator over the vehicle-style cable, and
-  the P4 sees the HAT's PPS. Numbers are in the link bench's READMEs.
-- **coordinator#1033 (merged):** the CAN/PPS bench and the Feather bridge, both built by CI.
-- **The first measurement for coordinator#1031 is done** (`p4-pps-bench`): a frame-length write
-  lands on the third frame, the camera drifts 6.57 us a frame warm, and the stamps scatter by
-  well under 1 us with nothing else running.
-- **The PPS lock works** (coordinator#1036): 240 frames with encoding and card writes, none outside
-  200 us once settled, worst 36.5. The scene was dark, so heavy card writes are untested with it.
-- **In progress:** recording past one file, by reserving the next while writing this one; ledger, topic
-  3. The firmware is on `p4-rollover`, which is on top of coordinator#1036.
-- **On the P4:** a bench build of coordinator#1036 with coordinator#1037. It captures 240 frames at
-  boot, then serves them at `http://campod-p4-e2e56b.local.symmatree.com/p4cap/run/`. It sends
-  nothing on CAN.
-- **The camera is pointed at the PPS LED on the coordinator's board** (Seth). With the loop locked
-  and frames saved, where the light changes in the picture shows the pulse without any timestamp.
-  In the locked frames it is lit, at rows read about 5 ms before the pulse; in an unlocked one read
-  about 330 ms after a pulse it is off. The change itself has not been caught.
-- **The coordinator side of CAN is not written.** Agreed with Seth:
-  - in `host/ansible/roles/coordinator-hardware`, a udev rule matching the bridge
-    (239a:812f) that symlinks `/dev/can-bridge` and sets `SYSTEMD_WANTS=can-bridge.service`;
-  - that unit runs `slcand -F -o -c -s8 /dev/can-bridge can0` and brings `can0` up with a
-    few seconds' retry, bound to the device;
-  - nothing at boot, nothing if the Feather is absent;
-  - bitrate in one role variable.
-- **Not tested:** the P4 on `POE_PWR1` power alone; its USB has been in throughout, but for the
-  cold start below.
-- **The brownout at card power-on has not come back** since coordinator#1037 timed the card's
-  switch-on in hardware. It came and went with the build, on the same board and supply. Why is a
-  theory; ledger, topic 2.
-  `p4-sd-bench` and `p4-jpeg-bench` still have the old switch-on.
+- **Merged:** the CAN bench and Feather bridge (coordinator#1033), `p4-pps-bench` (coordinator#1034), the PPS lock (coordinator#1036), the
+  card's switch-on (coordinator#1037).
+- **coordinator#1039,** branch `p4-rollover`: the ledger and runner, and the camera firmware driven over CAN. The READMEs in
+  `firmware/p4-campod-bench` and the ledger say how it works and what was tested.
+- **On the P4:** an image of that branch with a line of test output more (`61a3dd0`). The next run puts its own on.
+- **Still theory, or odd:** why the card stalls and why reserving brings a stall on (ledger, topic 3); the brownout's cause (topic 2); the
+  LED sweep's low row time (topic 5).
 
 ## Next
 
-1. Control of the pod over CAN: the design is being worked out with Seth and is not in a file yet.
-2. Firmware update over CAN, so the USB can come off. The pod has one app partition today.
-3. The coordinator side of CAN, above.
+1. More runs with the bus running: there is one of each so far (ledger, topic 6). Frames of 6.6 MB have not been tried.
+2. The coordinator side of CAN. `pod_bus.py` is a bench tool; nothing starts at boot. Agreed with Seth before this
+   firmware, and for 1 Mbit/s where the bus now runs at 250 kbit/s:
+   - in `host/ansible/roles/coordinator-hardware`, a udev rule matching the bridge
+     (239a:812f) that symlinks `/dev/can-bridge` and sets `SYSTEMD_WANTS=can-bridge.service`;
+   - that unit runs `slcand` on it and brings `can0` up with a few seconds' retry, bound to the device;
+   - nothing at boot, nothing if the Feather is absent;
+   - bitrate in one role variable.
+3. At the bench: the pod with its USB out; the power cut during an update; the bridge's firmware.
 4. ADXL345 (coordinator#1021) and the indicator LEDs (coordinator#1022).
 
 ## Working with Seth
@@ -180,5 +162,6 @@ board on its USB. The desktop is his own machine first.
 - Open the PR when a piece works; don't hold it for the next piece, and don't ask whether to.
   The CAN bench sat unmerged, and out of CI, until the day it was needed.
 - When the next step is his, say what is ready and stop. No watchers or polls for his merge.
+- One image, and settings. A number to change is a setting over CAN, not a build.
 - Don't look for changes to make to a design that stands. Agreeing and measuring is an answer.
 - What an earlier session wrote down here is known; don't ask him for it.
