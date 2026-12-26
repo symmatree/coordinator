@@ -22,6 +22,13 @@ typedef struct {
     void (*time)(uint64_t utc_us, uint64_t at_us);  // it was utc_us when now_us() read at_us
     void (*status)(struct campod_PodStatus *s);
     void (*restart)(void);
+    uint64_t (*last_pulse_us)(void);  // now_us() at the last PPS edge, or 0
+    // A firmware update: begin returns NULL or why not; the image follows in order; end returns NULL and
+    // the node restarts, or what was wrong with it. abandon after either has failed, or the source has.
+    const char *(*update_begin)(void);
+    bool (*update_write)(const uint8_t *data, uint16_t len);
+    const char *(*update_end)(void);
+    void (*update_abandon)(void);
     const pod_setting_t *settings;
     int nsettings;
     uint8_t unique_id[16];
@@ -32,3 +39,4 @@ void pod_node_init(const pod_node_config_t *c);
 void pod_node_receive(uint32_t id, const uint8_t *data, uint8_t len, uint64_t at_us);
 void pod_node_poll(void);  // every few ms: what is due, and the transmit queue
 uint8_t pod_node_id(void);  // 0 until the coordinator has given one
+bool pod_node_updating(void);

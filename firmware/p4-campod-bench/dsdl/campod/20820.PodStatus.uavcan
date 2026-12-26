@@ -10,7 +10,8 @@ bool card_mounted
 bool camera_streaming
 bool time_known
 bool reserving              # setting a file aside on the card
-void2
+bool image_on_trial         # new, and not yet up long enough on the bus to be kept
+bool held_back              # after quick resets: on the bus, card and camera left alone
 
 # The last frame that ended.
 uint32 sensor_frame         # since the sensor started

@@ -13,6 +13,27 @@ static uint64_t s_next_status, s_next_cleanup;
 static bool s_restart;
 static uint64_t s_restart_at;
 
+// Reports go out at a time of its own after the pulse, by node ID, so that pods don't talk over each other or
+// the coordinator, which sends 0.4 s after it: its bridge can't take a frame in while it sends one.
+#define REPORT_US 550000u
+#define REPORT_SLOT_US 40000u
+
+// The update under way: one uavcan.protocol.file.Read at a time.
+#define READ_TIMEOUT_US 1000000
+#define READ_TRIES 10
+static struct {
+    bool on;
+    uint8_t source, tid, tries;
+    char path[201];
+    uint32_t at;  // bytes written
+    uint64_t asked_us;
+} s_update;
+
+bool pod_node_updating(void)
+{
+    return s_update.on;
+}
+
 // Asking for a node ID: the 16-byte unique ID goes out in three messages, each after the allocator
 // has echoed what it has (uavcan.protocol.dynamic_node_id.Allocation).
 static uint64_t s_ask_at;
@@ -71,6 +92,10 @@ static void node_status(struct uavcan_protocol_NodeStatus *s)
 {
     memset(s, 0, sizeof(*s));
     s->uptime_sec = (uint32_t)(s_c.now_us() / 1000000);
+    if (s_update.on) {
+        s->mode = UAVCAN_PROTOCOL_NODESTATUS_MODE_SOFTWARE_UPDATE;
+        s->vendor_specific_status_code = (uint16_t)(s_update.at / 1024);  // KiB so far
+    }
 }
 
 static void on_node_info(CanardRxTransfer *t)
@@ -159,6 +184,96 @@ static void on_restart(CanardRxTransfer *t)
     }
 }
 
+static void read_more(void)
+{
+    struct uavcan_protocol_file_ReadRequest q;
+    memset(&q, 0, sizeof(q));
+    q.offset = s_update.at;
+    q.path.path.len = (uint8_t)strlen(s_update.path);
+    memcpy(q.path.path.data, s_update.path, q.path.path.len);
+    static uint8_t b[UAVCAN_PROTOCOL_FILE_READ_REQUEST_MAX_SIZE];
+    uint32_t n = uavcan_protocol_file_ReadRequest_encode(&q, b);
+    s_update.asked_us = s_c.now_us();
+    canardRequestOrRespond(&s_ins, s_update.source, UAVCAN_PROTOCOL_FILE_READ_SIGNATURE,
+                           UAVCAN_PROTOCOL_FILE_READ_ID, &s_update.tid, CANARD_TRANSFER_PRIORITY_MEDIUM,
+                           CanardRequest, b, (uint16_t)n);
+}
+
+static void on_begin_update(CanardRxTransfer *t)
+{
+    struct uavcan_protocol_file_BeginFirmwareUpdateRequest q;
+    if (uavcan_protocol_file_BeginFirmwareUpdateRequest_decode(t, &q)) {
+        return;
+    }
+    struct uavcan_protocol_file_BeginFirmwareUpdateResponse r;
+    memset(&r, 0, sizeof(r));
+    const char *why = NULL;
+    if (s_update.on) {
+        r.error = UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_RESPONSE_ERROR_IN_PROGRESS;
+        why = "an update is under way";
+    } else if ((why = s_c.update_begin()) != NULL) {
+        r.error = UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_RESPONSE_ERROR_INVALID_MODE;
+    } else {
+        memset(&s_update, 0, sizeof(s_update));
+        s_update.on = true;
+        s_update.source = q.source_node_id ? q.source_node_id : t->source_node_id;
+        memcpy(s_update.path, q.image_file_remote_path.path.data, q.image_file_remote_path.path.len);
+    }
+    if (why) {
+        r.optional_error_message.len = (uint8_t)strlen(why);
+        memcpy(r.optional_error_message.data, why, r.optional_error_message.len);
+    }
+    static uint8_t b[UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_RESPONSE_MAX_SIZE];
+    respond(t, UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_SIGNATURE, UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_ID,
+            b, uavcan_protocol_file_BeginFirmwareUpdateResponse_encode(&r, b));
+}
+
+static void give_up(void)
+{
+    s_update.on = false;
+    s_c.update_abandon();
+}
+
+static void on_read(CanardRxTransfer *t)
+{
+    // The answer to the request now out, and no other: its transfer ID is one behind the next.
+    if (!s_update.on || t->source_node_id != s_update.source || s_update.asked_us == 0 ||
+        t->transfer_id != ((s_update.tid - 1) & 31)) {
+        return;
+    }
+    static struct uavcan_protocol_file_ReadResponse r;
+    if (uavcan_protocol_file_ReadResponse_decode(t, &r)) {
+        return;
+    }
+    if (r.error.value != 0 || (r.data.len && !s_c.update_write(r.data.data, r.data.len))) {
+        give_up();
+        return;
+    }
+    s_update.at += r.data.len;
+    s_update.tries = 0;
+    s_update.asked_us = 0;  // the next at the next poll
+    if (r.data.len < sizeof(r.data.data)) {
+        if (s_c.update_end() != NULL) {
+            give_up();
+        } else {
+            s_restart = true;
+            s_restart_at = s_c.now_us() + 200000;
+        }
+    }
+}
+
+static void poll_update(uint64_t now)
+{
+    if (!s_update.on || s_restart || (s_update.asked_us && now < s_update.asked_us + READ_TIMEOUT_US)) {
+        return;
+    }
+    if (s_update.asked_us && ++s_update.tries == READ_TRIES) {
+        give_up();
+        return;
+    }
+    read_more();
+}
+
 // What the node listens to. It asks for an ID only while it has none.
 static bool should_accept(const CanardInstance *ins, uint64_t *signature, uint16_t type,
                           CanardTransferType kind, uint8_t source)
@@ -172,14 +287,18 @@ static bool should_accept(const CanardInstance *ins, uint64_t *signature, uint16
         *signature = DRONECAN_PROTOCOL_GLOBALTIME_SIGNATURE;
         return type == DRONECAN_PROTOCOL_GLOBALTIME_ID;
     }
-    if (kind != CanardTransferTypeRequest) {
-        return false;
+    if (kind == CanardTransferTypeResponse) {
+        *signature = UAVCAN_PROTOCOL_FILE_READ_SIGNATURE;
+        return type == UAVCAN_PROTOCOL_FILE_READ_ID;
     }
     switch (type) {
     case UAVCAN_PROTOCOL_GETNODEINFO_ID: *signature = UAVCAN_PROTOCOL_GETNODEINFO_SIGNATURE; return true;
     case UAVCAN_PROTOCOL_PARAM_GETSET_ID: *signature = UAVCAN_PROTOCOL_PARAM_GETSET_SIGNATURE; return true;
     case UAVCAN_PROTOCOL_RESTARTNODE_ID: *signature = UAVCAN_PROTOCOL_RESTARTNODE_SIGNATURE; return true;
     case CAMPOD_CAPTURE_ID: *signature = CAMPOD_CAPTURE_SIGNATURE; return true;
+    case UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_ID:
+        *signature = UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_SIGNATURE;
+        return true;
     default: return false;
     }
 }
@@ -198,7 +317,12 @@ static void on_transfer(CanardInstance *ins, CanardRxTransfer *t)
         }
         return;
     }
+    if (t->transfer_type == CanardTransferTypeResponse) {
+        on_read(t);
+        return;
+    }
     switch (t->data_type_id) {
+    case UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_ID: on_begin_update(t); break;
     case UAVCAN_PROTOCOL_GETNODEINFO_ID: on_node_info(t); break;
     case UAVCAN_PROTOCOL_PARAM_GETSET_ID: on_setting(t); break;
     case UAVCAN_PROTOCOL_RESTARTNODE_ID: on_restart(t); break;
@@ -249,13 +373,22 @@ void pod_node_poll(void)
             ask_for_id();
         }
     } else if (now >= s_next_status) {
-        s_next_status = now + 1000000;
         send_status();
+        uint64_t pulse = s_c.last_pulse_us(), mine = REPORT_US + pod_node_id() % 10 * REPORT_SLOT_US;
+        s_next_status = now + 1000000;
+        if (pulse && now - pulse < 3000000) {
+            // The one after now that is nearest a second away.
+            s_next_status = pulse + mine;
+            while (s_next_status < now + 500000) {
+                s_next_status += 1000000;
+            }
+        }
     }
     if (now >= s_next_cleanup) {
         s_next_cleanup = now + 1000000;
         canardCleanupStaleTransfers(&s_ins, now);
     }
+    poll_update(now);
     for (const CanardCANFrame *f; (f = canardPeekTxQueue(&s_ins)) != NULL;) {
         if (!s_c.send(f->id & CANARD_CAN_EXT_ID_MASK, f->data, f->data_len)) {
             break;  // the controller's queue is full: the rest at the next poll

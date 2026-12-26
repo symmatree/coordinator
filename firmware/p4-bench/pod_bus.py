@@ -11,11 +11,15 @@ is on the PPS. Steps go to every pod in "pods" (unique IDs in hex; all that are 
       {"at": 2, "start": "led-1"},
       {"at": 32, "set": {"lock_offset_us": 4000}},
       {"at": 602, "stop": true},
-      {"at": 603, "restart": true}]}
+      {"at": 603, "restart": true},
+      {"at": 610, "update": "app.bin"}]}      a file beside the steps, sent as each pod asks for it
 
 "at" is in seconds from when wait_for pods were first seen. It ends once each pod has answered the last
 step and has been idle for "after" seconds (5). A pod is asked one thing at a time, up to three times;
 one it never answers is written down as such, and "end" is then not ok.
+
+"until_kept": an image ID ends it once every pod runs that image and has kept it; "end" is not ok if
+that hasn't happened when "after" is up.
 
 "other_pods": 3 puts as many more pods' status messages on the bus, for its load.
 """
@@ -33,6 +37,7 @@ os.environ["HOME"] = tempfile.mkdtemp()
 
 import dronecan  # noqa: E402
 from dronecan.app.dynamic_node_id import CentralizedServer  # noqa: E402
+from dronecan.app.file_server import FileServer  # noqa: E402
 from dronecan.app.node_monitor import NodeMonitor  # noqa: E402
 from dronecan.transport import TransferError  # noqa: E402
 
@@ -62,23 +67,24 @@ class Bench:
         self.node = dronecan.make_node(interface, node_id=MY_ID, node_info=info, bitrate=250000)
         self.monitor = NodeMonitor(self.node)
         self.ids = CentralizedServer(self.node, self.monitor, dynamic_node_id_range=(1, 119))
-        self.plan, self.pods, self.status = plan, {}, {}
+        self.plan, self.pods, self.status, self.info = plan, {}, {}, {}
         self.queue, self.unanswered = {}, 0  # by pod: what is still to be asked, the first of them asked
         self.node.add_handler(dronecan.thirdparty.campod.PodStatus, self.on_status)
+        self.files = FileServer(self.node, [str(pathlib.Path(sys.argv[3]).resolve().parent)])
         self.next_time = time.time() // 1 + 1 + SEND_AT
 
     def on_status(self, e) -> None:
         n = e.transfer.source_node_id
         self.status[n] = e.message
-        if n in self.pods:
-            say("status", pod=self.pods[n], **plain(e.message))
-            return
         entry = self.monitor.get(n) if self.monitor.exists(n) else None
-        if entry and entry.info:
+        if entry and entry.info and self.info.get(n) is not entry.info:  # new, or it has restarted
             unique = bytes(entry.info.hardware_version.unique_id).hex()[:12]
             if unique in self.plan.get("pods", [unique]):
-                self.pods[n] = unique
+                self.info[n], self.pods[n] = entry.info, unique
                 say("pod", pod=unique, node=n, image=f"{entry.info.software_version.image_crc:016x}")
+        if n in self.pods:
+            k = entry.status.vendor_specific_status_code if entry else 0
+            say("status", pod=self.pods[n], **({"update_kib": k} if k else {}), **plain(e.message))
 
     def spin(self, seconds: float) -> None:
         until = time.time() + seconds
@@ -128,6 +134,10 @@ class Bench:
                          lambda r: {"id": step["start"], "error": r.error, "reason": str(r.reason)})
             if step.get("stop"):
                 self.ask(n, "stop", c(action=0), lambda r: {"error": r.error})
+            if "update" in step:
+                u = p.file.BeginFirmwareUpdate.Request(source_node_id=MY_ID)
+                u.image_file_remote_path.path = step["update"]
+                self.ask(n, "update", u, lambda r: {"error": r.error, "why": str(r.optional_error_message)})
             if step.get("restart"):
                 q = p.RestartNode.Request()
                 q.magic_number = q.MAGIC_NUMBER
@@ -145,12 +155,15 @@ class Bench:
             self.spin(max(0.0, t0 + step["at"] - time.time()))
             say("step", **step)
             self.do(step)
-        quiet = time.time()
+        quiet, kept = time.time(), self.plan.get("until_kept")
         while time.time() < quiet + self.plan.get("after", 5):
             self.spin(0.1)
             if any(self.queue.values()) or any(self.status[n].state != 0 for n in self.pods):
                 quiet = time.time()
-        return not self.unanswered
+            if kept and all(f"{self.info[n].software_version.image_crc:016x}" == kept and
+                            not self.status[n].image_on_trial for n in self.pods):
+                return True
+        return not self.unanswered and not kept
 
 
 def main() -> None:

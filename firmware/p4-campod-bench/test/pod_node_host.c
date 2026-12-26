@@ -55,12 +55,37 @@ static void restart(void)
     exit(0);
 }
 
+static uint32_t s_got, s_sum;
+static const char *update_begin(void)
+{
+    printf("# update begin\n");
+    s_got = s_sum = 0;
+    return NULL;
+}
+static bool update_write(const uint8_t *d, uint16_t n)
+{
+    for (int i = 0; i < n; i++) {
+        s_sum = s_sum * 31 + d[i];
+    }
+    s_got += n;
+    return true;
+}
+static const char *update_end(void)
+{
+    printf("# update end %u %u\n", s_got, s_sum);
+    return s_got == 1000 ? "not an image" : NULL;
+}
+static void update_abandon(void) { printf("# update abandoned at %u\n", s_got); }
+static uint64_t last_pulse_us(void) { return now_us() / 1000000 * 1000000; }
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
     pod_node_config_t c = {.send = send, .now_us = now_us, .capture = capture, .time = on_time,
                            .status = status, .restart = restart, .settings = SETTINGS, .nsettings = 2,
-                           .image_id = 0x1122334455667788};
+                           .last_pulse_us = last_pulse_us, .update_begin = update_begin,
+                           .update_write = update_write, .update_end = update_end,
+                           .update_abandon = update_abandon, .image_id = 0x1122334455667788};
     memset(c.unique_id, argc > 1 ? atoi(argv[1]) : 1, 16);
     pod_node_init(&c);
     static char buf[4096];

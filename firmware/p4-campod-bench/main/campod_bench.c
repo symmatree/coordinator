@@ -62,6 +62,7 @@
 #include "soc/isp_struct.h"
 #include "soc/sdmmc_struct.h"
 
+#include "base.h"
 #include "can_bus.h"
 #include "pps_lock.h"
 
@@ -1566,6 +1567,10 @@ static uint8_t on_capture(bool start, const char *id, char reason[91])
         s_want = false;
         return CAMPOD_CAPTURE_RESPONSE_OK;
     }
+    if (pod_node_updating()) {
+        snprintf(reason, 91, "taking an update");
+        return CAMPOD_CAPTURE_RESPONSE_ERROR_BUSY;
+    }
     if (s_unable) {
         snprintf(reason, 91, "%s", s_unable);
         return CAMPOD_CAPTURE_RESPONSE_ERROR_NOT_ABLE;
@@ -1614,6 +1619,7 @@ static void on_time(uint64_t utc_us, uint64_t at_us)
 }
 
 static temperature_sensor_handle_t s_chip_temp;
+static bool s_held_back;  // on the bus and nothing else: base.h
 
 static void on_status(struct campod_PodStatus *p)
 {
@@ -1623,6 +1629,8 @@ static void on_status(struct campod_PodStatus *p)
     p->camera_streaming = s_streaming;
     p->time_known = s_time_known;
     p->reserving = s_reserving;
+    p->image_on_trial = base_on_trial();
+    p->held_back = s_held_back;
     p->sensor_frame = l.sensor_frame;
     p->second = l.second;
     p->offset_us = l.err_us;
@@ -1646,6 +1654,19 @@ static void on_status(struct campod_PodStatus *p)
     if (s_chip_temp && temperature_sensor_get_celsius(s_chip_temp, &c) == ESP_OK) {
         p->chip_celsius = (int8_t)lrintf(c);
     }
+}
+
+static uint64_t last_pulse_us(void)
+{
+    taskENTER_CRITICAL(&s_time_mux);
+    int64_t t = s_pulse_us;
+    taskEXIT_CRITICAL(&s_time_mux);
+    return (uint64_t)t;
+}
+
+static const char *on_update(void)
+{
+    return s_want || s_state != CAMPOD_PODSTATUS_IDLE ? "recording" : base_update_begin();
 }
 
 static jpeg_encoder_handle_t s_enc;
@@ -1833,12 +1854,14 @@ void app_main(void)
     usb_serial_jtag_vfs_use_driver();
     ESP_LOGI(TAG, "start");
     // The bus before anything that can fail.
+    s_held_back = base_start();
     temperature_sensor_config_t temp_cfg = TEMPERATURE_SENSOR_CONFIG_DEFAULT(-10, 80);
     if (temperature_sensor_install(&temp_cfg, &s_chip_temp) != ESP_OK ||
         temperature_sensor_enable(s_chip_temp) != ESP_OK) {
         s_chip_temp = NULL;
     }
     pod_node_config_t node = {.capture = on_capture, .time = on_time, .status = on_status,
+                              .last_pulse_us = last_pulse_us, .update_begin = on_update,
                               .settings = SETTINGS, .nsettings = sizeof(SETTINGS) / sizeof(SETTINGS[0])};
     can_bus_start(&node);
     {
@@ -1857,6 +1880,14 @@ void app_main(void)
                  rr >= 0 && rr < (int)(sizeof(REASONS) / sizeof(REASONS[0])) ? REASONS[rr] : "?",
                  rr, app->project_name, app->version, app->idf_ver, sha, chip.revision / 100,
                  chip.revision % 100);
+    }
+
+    if (s_held_back) {
+        s_unable = "held back after quick resets; restart to try again";
+        record("RESULT test=\"held back\"");
+        for (;;) {
+            vTaskDelay(portMAX_DELAY);
+        }
     }
 
     // Card first: power-cycle, mount (SDR50, else high speed), 16-beat SD DMA burst.

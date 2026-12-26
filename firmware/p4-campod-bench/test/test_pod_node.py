@@ -20,6 +20,7 @@ os.environ["HOME"] = tempfile.mkdtemp()
 
 import dronecan  # noqa: E402
 from dronecan.app.dynamic_node_id import CentralizedServer  # noqa: E402
+from dronecan.app.file_server import FileServer  # noqa: E402
 from dronecan.app.node_monitor import NodeMonitor  # noqa: E402
 from dronecan.driver.common import CANFrame  # noqa: E402
 from dronecan.node import Node  # noqa: E402
@@ -123,11 +124,41 @@ def main() -> None:
     wait("the time at both pods", lambda: sum(x[1].startswith("time 1798176061400000 age") for x in bus.said) == 2, 3)
     assert all(int(x[1].split()[-1]) < 50000 for x in bus.said if x[1].startswith("time")), bus.said
 
+    # Updates: a whole one, whose length is a multiple of a read's; one the pod turns down at the end; and
+    # one whose source goes quiet.
+    U = dronecan.uavcan.protocol.file.BeginFirmwareUpdate.Request
+    where = pathlib.Path(tempfile.mkdtemp())
+    files = FileServer(node, [str(where)])
+
+    def update(n: int, to: int):
+        data = bytes((i * 7 + i // 256) % 256 for i in range(n))
+        (where / f"{n}.bin").write_bytes(data)
+        q = U(source_node_id=100)
+        q.image_file_remote_path.path = f"{n}.bin"
+        assert ask(q, to).error == 0
+        total = 0
+        for b in data:
+            total = (total * 31 + b) % 2**32
+        return total
+
+    total = update(1000, ids[0])
+    wait("an update turned down at its end", lambda: bus.said[-2:] ==
+         [(pod, f"update end 1000 {total}"), (pod, "update abandoned at 1000")], 10)
+    update(100000, ids[0])
+    q = U(source_node_id=100)
+    q.image_file_remote_path.path = "1000.bin"
+    assert ask(q, ids[0]).error == 2, "a second update was begun"
+    files.close()
+    wait("an update given up when its source goes quiet", lambda: "abandoned" in bus.said[-1][1], 15)
+    files = FileServer(node, [str(where)])
+    total = update(51200, ids[1])
+    wait("a whole update, and the restart into it",
+         lambda: (1 - pod, f"update end 51200 {total}") in bus.said and bus.pods[1 - pod].poll() == 0, 20)
+
     R = dronecan.uavcan.protocol.RestartNode.Request
     assert not ask(R(magic_number=1), ids[0]).ok
     assert ask(R(magic_number=R().MAGIC_NUMBER), ids[0]).ok
-    wait("the restart, of that pod only", lambda: bus.pods[pod].poll() == 0, 3)
-    assert bus.pods[1 - pod].poll() is None
+    wait("the restart", lambda: bus.pods[pod].poll() == 0, 3)
     server.close()
     bus.close()
     print("all ok")

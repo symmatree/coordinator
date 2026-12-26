@@ -8,8 +8,9 @@ Takes the image from a build-firmware run and writes everything about the run to
 <dest>/<YYYYMMDD>-<run name>/, with run.json saying what it was. A run directory is never reused.
 
 --steps is a list for pod_bus.py: the settings, starts and stops, sent over CAN from the coordinator.
-{run} in it stands for the run directory's name. The pod is flashed over USB only if it isn't
-running this image already, and what it says on the bus is kept in bus.jsonl, and its console. The
+{run} in it stands for the run directory's name. If the pod isn't running this image already it is
+sent it over CAN, or flashed over USB with --usb or if it isn't on the bus. A new image is on trial for its
+first minute (../p4-campod-bench/main/base.h), and the steps wait for it to be kept. what it says on the bus is kept in bus.jsonl, and its console. The
 recordings the steps started are fetched after, unless --leave, and deleted from the card once they
 are here whole.
 
@@ -96,6 +97,7 @@ def main() -> None:
     p.add_argument("--board", default="p4-a", help="an entry in boards.json")
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--steps", type=pathlib.Path)
+    p.add_argument("--usb", action="store_true", help="flash over USB")
     p.add_argument("--leave", action="store_true", help="leave the recordings on the card")
     p.add_argument("--seconds", type=float, default=60, help="longest console recording")
     p.add_argument("--until", default="", help="stop recording at a line holding this")
@@ -177,10 +179,19 @@ def main() -> None:
             app = (d / "image.bin").read_bytes()[0x10000 + 0x20 :]
             wanted = f"{int.from_bytes(app[0x90 : 0x98], 'little'):016x}"
             there = bus({"steps": [], "give_up": 10, "after": 0}, d / "bus-before.jsonl")
-            record["flashed"] = wanted not in [x["image"] for x in there if x["kind"] == "pod"]
-            if record["flashed"]:
+            on_it = [x["image"] for x in there if x["kind"] == "pod"]
+            record["flashed"] = None if wanted in on_it else "usb" if a.usb or not on_it else "can"
+            if record["flashed"] == "usb":
                 flash()
                 time.sleep(12)
+            elif record["flashed"] == "can":
+                (d / "app.bin").write_bytes((d / "image.bin").read_bytes()[0x10000:])
+                subprocess.run(["scp", "-q", *SSH, str(d / "app.bin"), f"{HOST}:{REMOTE}/app.bin"], check=True)
+                (d / "app.bin").unlink()
+                began = time.time()
+                bus({"steps": [{"at": 0, "update": "app.bin"}], "after": 300, "until_kept": wanted},
+                    d / "bus-update.jsonl")
+                record["update_s"] = round(time.time() - began)
             console = subprocess.Popen(["ssh", *SSH, HOST, f"{remote}timeout 86400 venv/bin/python record.py "
                                         f"{port} 86400 '' stay"], stdout=open(d / "console.log", "w"),
                                        stderr=subprocess.STDOUT)
