@@ -37,7 +37,7 @@ void pps_lock_frame(pps_lock_t *l, uint32_t end_count, pps_lock_out_t *out)
         return;
     }
     // The middle against the last edge, then against the edge nearest it.
-    double t = (int32_t)(end_count - l->pulse_count) / l->second - c->mid_lines * c->line_s;
+    double t = (int32_t)(end_count - l->pulse_count) / l->second - c->mid_lines * c->line_s - c->offset_s;
     double nearest = round(t);
     double err = t - nearest;
     out->valid = true;

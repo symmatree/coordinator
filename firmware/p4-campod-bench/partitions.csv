@@ -1,7 +1,10 @@
 # Name,   Type, SubType, Offset,   Size
-nvs,      data, nvs,     0x9000,   0x6000
+nvs,      data, nvs,     0x9000,   0x4000
+otadata,  data, ota,     0xd000,   0x2000
 phy_init, data, phy,     0xf000,   0x1000
-factory,  app,  factory, 0x10000,  0x200000
-# IMX708 register writes (make_regs.py), flashed on their own; flashing the app does not
-# touch them. 0x400000 on is p4-jpeg-bench's mosaic, left alone.
+# Two images: an update goes to the one that isn't running (main/base.h).
+ota_0,    app,  ota_0,   0x10000,  0x1E0000
+ota_1,    app,  ota_1,   0x1F0000, 0x1E0000
+# IMX708 register writes (../p4-imx708-bench/make_regs.py), flashed on their own; flashing the app does
+# not touch them.
 regs,     data, 0x41,    0x3F0000, 0x10000
