@@ -72,6 +72,7 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261226-can-slots` | 5947135 | two starts, reports in slots; the last flash over USB | 6 |
 | `20261226-update-good`, `-crash`, `-mute`, `-cut` | from 5947135, to images of 61a3dd0 | updates over CAN | 7 |
 | `20261226-three-restarts`, `-held-back` | from 5947135, to an image of 61a3dd0 | restarted quickly over the bus; then an update and a recording | 7 |
+| `20261226-stall-rest` | 5947135 | bursts of 60 MB with 30 s of nearly nothing between | 8 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -394,3 +395,21 @@ time at 5. If it drains between frames, it is by little.
 - **If the stalls go by volume alone,** about nine, as at a steady 5 MB/s.
 - **If a rest drains the buffer,** none: no burst reaches 85 MB.
 - **In between** if a rest drains part of it.
+
+**Observed, `stall-rest`** ([`stall_schedule.py`](stall_schedule.py)). By volume alone: the terms' first case.
+- Nine stalls on one schedule, 85 to 93 MB apart: at 31, 118, 203, 296, 384, 467, 556, 644 and 731 MB. The rests moved none of them. A
+  tenth, at 674 MB, was off it.
+- **It is about 2.8 s of work each time, or 1.2 to 1.3, and is done only as data is written.** The one at 467 MB fell in a rest, and came as 2.8 s spread over 16
+  small frames.
+- **The slow runs have it too.** `led-sweep-1`, at 0.25 MB/s, shows 2.8 s over 17 frames at 7 MB and 2.9 s at 94. No one write passed
+  1 s, which is why the table above has none.
+
+So the buffer that drains with time is not what this card shows. A fast buffer emptied when it is full, and only then, still fits.
+What the card is doing is not known.
+
+**What follows from it.**
+- A pause does not help, and the next stall can be told from what has been written since the last.
+- The memory buffer has to hold what arrives in 2.8 s, and it holds 13.7 MB at most: frames of up to about 4.9 MB. The largest flight still
+  came to 6.6 (topic 3).
+
+**Not established:** any of it on another card, or whether it changes as this one fills or wears.
