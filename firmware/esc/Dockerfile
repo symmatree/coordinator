@@ -10,7 +10,7 @@
 #   docker build -t rekon10-esc .
 #   docker run --rm -v "$PWD/out:/work/obj" rekon10-esc
 #   # -> out/AM32_TBS_6S_4IN1_F421_2.20.hex  (deterministic; md5 ab21eec3)
-FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git make wget ca-certificates tar gzip xz-utils patch python3 \
