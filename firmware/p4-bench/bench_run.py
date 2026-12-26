@@ -189,7 +189,7 @@ def main() -> None:
                 subprocess.run(["scp", "-q", *SSH, str(d / "app.bin"), f"{HOST}:{REMOTE}/app.bin"], check=True)
                 (d / "app.bin").unlink()
                 began = time.time()
-                bus({"steps": [{"at": 0, "update": "app.bin"}], "after": 300, "until_kept": wanted},
+                bus({"steps": [{"at": 0, "update": "app.bin"}], "after": 600, "until_kept": wanted},
                     d / "bus-update.jsonl")
                 record["update_s"] = round(time.time() - began)
             console = subprocess.Popen(["ssh", *SSH, HOST, f"{remote}timeout 86400 venv/bin/python record.py "

@@ -67,6 +67,8 @@ For another board or chip, or when something nobody was watching turns out to ma
 | `20261225-led-sweep-2` | 5824aad, ledsweep image | the same at 20 ms exposure | 5 |
 | `20261225-can-1mbit-frames-lost` | c8bd6c1 | the first image on the bus, at 1 Mbit/s; it answers, and its messages arrive in part | 6 |
 | `20261225-can-smoke` | 8c6ba13 | the same at 250 kbit/s: two starts under one name | 6 |
+| `20261225-can-rollover-1` | 8c6ba13 | 600 frames of 5 MB with the bus running | 1, 3, 6 |
+| `20261225-can-overrun-1` | the same | 200 marked frames of 7.6 MB with the bus running | 4, 6 |
 | `20261225-planar-sizes` | [`planar_sizes.py`](planar_sizes.py) | 180 stills of two flights as four planes | 3 |
 
 ## 1. Holding the capture on the PPS
@@ -319,3 +321,32 @@ coordinator.
   lock's as topic 1: none outside 200 us once settled.
 - *`can-overrun`* ([`overrun.json`](steps/overrun.json)), as `commits-overrun`: 200 s at 7.6 MB, frames marked. The same terms as topic 4.
 - **If they come out as before,** the bus costs nothing that shows. **If there are more losses or a wider lock,** it does.
+
+**Observed, one run of each.**
+- `can-rollover-1`: 600 of 600 good, three switches of 9 to 14 ms, one of three reservations meeting a stall. In the status messages the lock
+  was within 22 us once settled.
+- `can-overrun-1`: 24 of 200 frames overwritten, against 17 without the bus, and all named. The 176 good ones were each
+  one colour, at the one offset.
+- **Messages were lost only while both ends were sending.** In `can-rollover-1`, 83 of 614 status messages did not arrive whole,
+  all while the pod's reports, drifting against the second, passed over the coordinator's at 0.4 s. With them clear of each other, 0 lost in
+  about 450. The bridge cannot take a frame in while it sends one. The pods now report in slots from 0.55 s after the pulse.
+- The "bus errors" those runs count include every time the pod gave way to another frame, which is no error. From e5ee593 they don't.
+
+## 7. Updating over CAN
+
+There will be no USB on the vehicle. An update must not be able to lose a pod (`20261225-brownout-loop` would have been
+one lost).
+
+**How it is done** ([`base.h`](../p4-campod-bench/main/base.h)): the coordinator serves the image and the pod reads it into the slot it isn't running from. A new image is on
+trial until it has been up a minute with a bus address and the coordinator's time coming in. A reset before that, or five
+minutes without, goes back to the one before. A pod that resets three times running, each within 30 s, boots to the bus alone.
+
+**The tests,** written before them, with the USB there to rescue it:
+- *`update-good`:* another good image. **Works** if the pod comes back running it, keeps it, and then records.
+- *`update-crash`:* an image that aborts a second after it starts, before the bus. **Works** if the pod comes back by itself on the one before,
+  and takes a good update after.
+- *`update-mute`:* one that runs and never starts the bus. The same, within about five minutes.
+- *`update-cut`:* the coordinator stops serving partway. **Works** if the pod gives up, runs on as it was, and takes a good update after.
+- **It fails** if any of them leaves a pod that only USB can reach.
+
+Not among them: the power going during an update, and an image that is kept and goes bad later.

@@ -26,6 +26,7 @@ doing. A pod on the vehicle has no USB. Add a line for each flash.*
 | 12-25 | `p4-campod-bench` d658db1, ledsweep | the lock point stepped through +/-32 ms; exposure 5 ms | setting | lock offset; exposure |
 | 12-25 | `p4-campod-bench` ledsweep again | exposure 20 ms, not 5 | setting | exposure |
 | 12-25 | `p4-campod-bench` c8bd6c1, 8c6ba13 | on the bus; start, stop, time and settings over it | code | the base |
+| 12-26 | `p4-campod-bench` with two slots | the last over USB: the flash layout changes | code | what updates over CAN need |
 
 **Not a flash, but only possible over USB today:** the console and its logs, every reset between trials, and
 the sensor's register partition, once per board.
