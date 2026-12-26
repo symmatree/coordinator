@@ -363,5 +363,6 @@ Not among them: the power going during an update, and an image that is kept and 
   takes another.
 - While an image is sent, half or more of the pod's reports are lost, with gaps of up to 15 s: the bridge again.
 
-**Next, written before it:** *`held-back`:* restarted three times, 10 s apart, over the bus. **Works** if the fourth boot reports itself held back
+**Next, written before it:** *`held-back`:* restarted four times, 10 s apart, over the bus; the first comes after a long time up and does not
+count (`20261226-three-restarts`, which had three, was not held back). **Works** if the boot after reports itself held back
 with the card and camera left alone, refuses a start, takes an update, and records on the new image. `update-*` did not reach this.

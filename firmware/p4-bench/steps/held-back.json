@@ -13,15 +13,19 @@
    "restart": true
   },
   {
-   "at": 27,
+   "at": 30,
+   "restart": true
+  },
+  {
+   "at": 40,
    "start": "{run}"
   },
   {
-   "at": 30,
+   "at": 45,
    "update": "good.bin"
   },
   {
-   "at": 300,
+   "at": 320,
    "set": {
     "exposure_lines": 38,
     "lock_offset_us": 0,
@@ -31,11 +35,11 @@
    }
   },
   {
-   "at": 302,
+   "at": 322,
    "start": "{run}"
   },
   {
-   "at": 322,
+   "at": 342,
    "stop": true
   }
  ]
