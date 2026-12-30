@@ -53,6 +53,9 @@ been repeated.
 | `map-test-flown-20261107d-free-fq-ultra-f10k-94da275` | the same with `--min-num-features 10000` | 1272 | (reused) | 95 min | topic 9 |
 | `map-test-flown-20261107d-free-fq-high-f10k-94da275` | the same with `--feature-quality high --min-num-features 10000` | 1272 | (reused) | 96 min | topic 9 |
 | `map-test-flown-20261107d-free-fq-high-94da275` | the settled settings with `--feature-quality high` | 1272 | (reused) | 160 min | topic 9 |
+| `map-test-flown-20261107d-free-fq-ultra-100gi-94da275` | the settled settings, with the 100Gi limit | 1272 | (reused) | 292 min | topic 9 |
+| `map-test-flown-20261107d-free-fq-ultra-f17k-94da275` | the settled settings with `--min-num-features 17000` | 1272 | (reused) | 176 min | topic 9 |
+| `map-test-flown-20261107d-free-fq-ultra-f40k-94da275` | the settled settings with `--min-num-features 40000` | 1272 | (reused) | 386 min | topic 9 |
 
 OpenSfM times are the sum of its stages in `opensfm/profile.log`. The renders before 2026-11-07
 were ray-traced; the rasteriser is now the only renderer. For the `20261107d` runs, stage times
@@ -425,21 +428,33 @@ positions are normalized, so every run matched and bundle-adjusted against the s
 camera model. Nothing was upsampled. All ended at OpenSfM, free poses, image `sha-94da275`, on
 lancer, one at a time.
 
-**Observed** (`score.py`, after its similarity fit; median / p90; each run once):
+**Observed** (`score.py`, after its similarity fit; median / p90; each run once). "Features" is
+what each image kept, the median over every 40th image's `opensfm/features/*.npz`:
 
-| run | features | feature image, px | camera position, mm | camera rotation, millideg | points, median / p90 to the true surface | angular reprojection, mrad | focal error, ppm |
-|---|---|---|---|---|---|---|---|
-| `-fq-ultra-f10k` | 10,000 | 4480 | 0.64 / 1.06 | 1.37 / 2.25 | 918k, 3.0 / 23.6 cm | 0.317 | 12-24 |
-| `-fq-high-f10k` | 10,000 | 2304 | 0.65 / 1.04 | 1.45 / 2.32 | 928k, 2.9 / 23.3 cm | 0.315 | 10-25 |
-| `-fq-high` | 30,000 | 2304 | 0.46 / 0.80 | 0.99 / 1.60 | 1.54M, 2.2 / 16.1 cm | 0.271 | 9-13 |
+| run | asked | features | feature image, px | camera position, mm | camera rotation, millideg | points, median / p90 to the true surface | angular reprojection, mrad | focal error, ppm | OpenSfM | ODM peak |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `-fq-ultra-f10k` | 10,000 | 10,000 | 4480 | 0.64 / 1.06 | 1.37 / 2.25 | 918k, 3.0 / 23.6 cm | 0.317 | 12-24 | 95 min | |
+| `-fq-high-f10k` | 10,000 | 10,000 | 2304 | 0.65 / 1.04 | 1.45 / 2.32 | 928k, 2.9 / 23.3 cm | 0.315 | 10-25 | 96 min | |
+| `-fq-high` | 30,000 | 16,740 | 2304 | 0.46 / 0.80 | 0.99 / 1.60 | 1.54M, 2.2 / 16.1 cm | 0.271 | 9-13 | 160 min | |
+| `-fq-ultra-f17k` | 17,000 | 17,000 | 4480 | 0.48 / 0.82 | 0.97 / 1.62 | 1.58M, 2.2 / 16.0 cm | 0.272 | 9-16 | 176 min | 38 GiB |
+| `-fq-ultra-100gi` | 30,000 | 30,000 | 4480 | 0.32 / 0.54 | 0.67 / 1.10 | 2.83M, 1.7 / 11.1 cm | 0.230 | 3-4 | 292 min | 68 GiB |
+| `-fq-ultra-f40k` | 40,000 | 40,000 | 4480 | 0.28 / 0.47 | 0.59 / 1.06 | 3.90M, 1.4 / 9.3 cm | 0.211 | 1-3 | 386 min | 93 GiB |
 
-- **Feature image size made no measurable difference at the same count:** within about 5% on every
-  measure, and not consistently in one direction.
-- **Feature count did:** at the half size, 30,000 features gave about 30% smaller camera errors, a
-  tighter cloud and a better-fixed focal length than 10,000.
-- **Memory:** `ultra` with 30,000 features (the settled settings) did not fit in the 56 GiB limit on
-  this render, whose images placed with about 12,800-14,600 resection inliers each, in the log lines before the kill. On real stills the
-  same settings peaked at about 20 GiB (map attempt 2, 880 stills).
+- **The features an image actually keeps decide the result, not the image size.** At 10,000 and at
+  about 17,000 features the two sizes agree within about 5% on every measure. A half-size image
+  asked for 30,000 keeps only about 16,700 (14,900-17,000): the detector runs out. Size matters only
+  by capping how many features an image can give.
+- **More features improved every measure at every step,** with diminishing returns. From 30,000 to
+  40,000 the camera position error fell by the factor sqrt(30/40) to within 2%, and from 10,000 to
+  40,000 by a little more than sqrt(10/40) (unconfirmed but possible, from ad hoc analysis: a
+  1/sqrt(N) reading on four points).
+- **The cost grows faster than the gain:** OpenSfM time and memory roughly in proportion to the
+  features, 93 GiB at 40,000 against a 100Gi limit.
+- **Memory, first attempt:** `ultra` with 30,000 features did not fit in the earlier 56 GiB limit
+  (`-fq-ultra-94da275`, OOM-killed in `reconstruct`); with lancer's memory split changed and the
+  limit at 100Gi (tiles#1081) it peaked at 68 GiB. On real stills the same settings peaked at about
+  20 GiB (map attempt 2, 880 stills), with fewer resection inliers per image than this render's
+  12,800-14,600.
 
 **What it cannot say.** The render has no noise, blur, defocus or rolling shutter, and ideal
 texture; real detail may reward the full size differently. The errors are internal precision after
