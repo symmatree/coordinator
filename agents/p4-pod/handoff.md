@@ -2,6 +2,20 @@
 
 For whoever is the p4-pod agent next.
 
+## You do not merge. Ever.
+
+**Seth merges. You do not run `gh pr merge`. Not a small one, not a green one, not one you are sure of, not one he
+says is good.** No auto-merge, no pushing to main, no merging through the API either.
+
+You will think he just told you to. He didn't. On 2026-12-30 he wrote "why don't we merge this increment if you believe
+it's correct"; the agent had read "He merges" in this file, decided this was the exception, and merged
+coordinator#1042. It was not the exception. His answer: "Never never ever merge a pr unless I expressly and directly tell
+you to and give you permission for a very bounded time and task, which I basically never do."
+
+So these are not permission: "why don't we merge it", "let's merge this", "looks good", "go ahead", "move
+forward", approval of the plan the PR is part of, or your own confidence. If you are working out whether a
+sentence lets you merge, it doesn't. Mark the PR ready, say it is ready, and stop.
+
 ## What this role is for
 
 The ESP32-P4 camera pod: the candidate replacement for the Pi Zero 2 W campods
@@ -15,13 +29,17 @@ flight-hardware answers board and PPS-wiring questions from the design files.
 
 ## The charge on this file
 
-Update it at the end of a session. Durable facts go to the firmware READMEs (each bench
-directory has one, with every measurement), work goes to issues, and what is left here is what
-would otherwise be re-learned by collision. "Where things stand" goes stale fastest.
+Keep a draft PR of it open and update it as you go: a session can end without warning. Durable facts go
+to the firmware READMEs (each bench directory has one, with every measurement), plans to issues, designs to
+`docs/`, and what is left here points to them and says what would otherwise be re-learned by
+collision. "Where things stand" goes stale fastest.
 
 ## Reading list
 
-- `firmware/p4-campod-bench/README.md`: the pod end to end (camera, plane split, JPEG, the
+- `docs/pod-model.md` (coordinator#1041): what a pod can be told and what it says, over any channel. The firmware is
+  being written to it.
+- coordinator#1043: the firmware's plan, and why coordinator#1039 is not to be merged.
+- `firmware/p4-campod-bench/README.md`: the pod end to end (its modules, camera, plane split, JPEG, the
   stream, the log, Ethernet serving), and the PIE vectorization tried and dropped.
 - `firmware/p4-imx708-bench/README.md`: the camera bring-up and everything it took (ISP must
   exist when bypassed, software reset, register partition from make_regs.py).
@@ -31,15 +49,16 @@ would otherwise be re-learned by collision. "Where things stand" goes stale fast
 - `firmware/p4-link-bench/README.md`: CAN and PPS bench, and `feather-slcan/`, the
   coordinator's USB slcan bridge.
 - `firmware/p4-pps-bench/README.md`: the camera's frame timing against the PPS.
-- coordinator#1020 (comms design), coordinator#1021 (ADXL345), coordinator#1022 (indicator LEDs),
-  coordinator#1031 (locking frames to the PPS).
+- coordinator#1020 (what the coordinator should see and command), coordinator#1021 (ADXL345), coordinator#1022
+  (indicator LEDs), coordinator#1031 (locking frames to the PPS), coordinator#1044 (the CAN bridge's service on the coordinator).
 
 ## Experiments: how they are kept
 
 Everything tried on the board is meant to be repeatable by someone else, on another board or chip.
-The ledger is `firmware/p4-bench/experiments.md` (on branch `p4-rollover` until coordinator#1039 merges), and
-it is the place to start: what was asked, what was seen, what is only a theory, and what would decide
-it.
+The ledger is `firmware/p4-bench/experiments.md`, and it is the place to start: what was asked, what was
+seen, what is only a theory, and what would decide it. It and the runner are not on main: the newest are on
+branch `p4-card-stalls`, which is coordinator#1039's `p4-rollover` with the card-stall result (topic 8) and the LED sweep as
+settings. Don't delete either branch before step 3 of coordinator#1043 has brought them to main.
 
 - **Raw data** is on the NAS `datasets` share under `p4-bench/`, a directory per run: logs, the image
   that ran, and `run.json` with the commit, the CI build and what was on the bench. Runs are never
@@ -68,13 +87,20 @@ role runs in the cluster workspace and reaches both by ssh.
 - **By id, under `/dev/serial/by-id/`:** the P4 is
   `usb-Espressif_USB_JTAG_serial_debug_unit_E8:F6:0A:E2:E5:6B-if00`, the Feather
   `usb-Adafruit_Feather_RP2040_CAN_DF63344893112F34-if00`.
-- **Everything goes over CAN,** by `firmware/p4-bench/bench_run.py`: a run is a list of steps, and a new image is sent as
-  an update. `--usb` flashes over USB instead, for a pod that isn't on the bus or a change of flash layout.
+- **Running something:** `firmware/p4-bench/bench_run.py`. With coordinator#1039's firmware a run is a list of steps over
+  CAN, and a new image is sent as an update. Main's has no CAN until step 3 of coordinator#1043: it makes one recording from
+  reset, and the runner flashes it over USB when it is given no `--steps`.
+- **Only main's images go on the board.** Not a branch's or a PR's, unless Seth sees a reason for it: "if you start
+  deploying code from branches freely, you really make merging pretty meaningless" (2026-12-30). Step 1's flash
+  replaces coordinator#1039's two-slot layout; the camera's registers stay.
 - **The bridge is the weak part.** It loses every second frame of a burst at 1 Mbit/s, so the bus runs at 250 kbit/s, and it
   loses what is sent while it is sending. New firmware for it is a job for the bench: a bad flash is recovered with its button.
 - **flight-platform uses the coordinator too** (its session holds the FC crash-log recovery).
   While Seth is working on the pod it is in use for that; don't trade messages about it per step.
 - **Images are CI's:** the workspace has the docker client but no daemon. A push to a branch with a PR cancels its running build.
+- **Compiling while you work:** a Job in the `jupyterhub` namespace from the Dockerfile's pinned `espressif/idf` image, running
+  `sleep`; `tar` the source in and run `idf.py` or `ninja` by `kubectl exec`. Name the namespace: kubectl's default
+  here is `mavproxy`. Delete the job after.
 - **Commits:** `pre-commit install` if `.git/hooks/pre-commit` is missing.
 
 The board:
@@ -121,28 +147,19 @@ board on its USB. The desktop is his own machine first.
   3. It comes back as a new USB device, so it needs a fresh usbipd attach (when on the
      desktop).
 
-## Where things stand (2026-12-26)
+## Where things stand (2026-12-30)
 
-- **Merged:** the CAN bench and Feather bridge (coordinator#1033), `p4-pps-bench` (coordinator#1034), the PPS lock (coordinator#1036), the
-  card's switch-on (coordinator#1037).
-- **coordinator#1039,** branch `p4-rollover`: the ledger and runner, and the camera firmware driven over CAN. The READMEs in
-  `firmware/p4-campod-bench` and the ledger say how it works and what was tested.
-- **On the P4:** an image of that branch with a line of test output more (`61a3dd0`). The next run puts its own on.
-- **Still theory, or odd:** why the card stalls and why reserving brings a stall on (ledger, topic 3); the brownout's cause (topic 2); the
-  LED sweep's low row time (topic 5).
-
-## Next
-
-1. More runs with the bus running: there is one of each so far (ledger, topic 6). Frames of 6.6 MB have not been tried.
-2. The coordinator side of CAN. `pod_bus.py` is a bench tool; nothing starts at boot. Agreed with Seth before this
-   firmware, and for 1 Mbit/s where the bus now runs at 250 kbit/s:
-   - in `host/ansible/roles/coordinator-hardware`, a udev rule matching the bridge
-     (239a:812f) that symlinks `/dev/can-bridge` and sets `SYSTEMD_WANTS=can-bridge.service`;
-   - that unit runs `slcand` on it and brings `can0` up with a few seconds' retry, bound to the device;
-   - nothing at boot, nothing if the Feather is absent;
-   - bitrate in one role variable.
-3. At the bench: the pod with its USB out; the power cut during an update; the bridge's firmware.
-4. ADXL345 (coordinator#1021) and the indicator LEDs (coordinator#1022).
+- **The firmware is between two versions,** and coordinator#1043 has the steps from one to the other.
+  - Main has step 1 (coordinator#1042): the camera path in C++ modules, one recording from boot, no CAN. **It has not run on
+    the board.** That is the next thing to do on the bench: `bench_run.py` with main's image, against `20261225-stream-open-timing`
+    for losses, lock error and timings.
+  - coordinator#1039 has recording over CAN, labels and updates, tested on the board. It is a reference, not to be merged.
+- **On the P4, since 2026-12-26:** coordinator#1039's firmware, image `5947135`, for the bus at 250 kbit/s.
+- **Open for Seth to read:** `docs/pod-model.md` (coordinator#1041).
+- **Nothing written yet** for step 2.
+- **Never tried:** the pod with its USB out, the power cut during an update, a second pod on the bus, frames of 6.6 MB.
+- **Still theory, or odd:** what the card does every 88 MB or so (ledger, topic 8) and why reserving brings a stall on (topic 3); the
+  brownout's cause (topic 2); the LED sweep's low row time (topic 5).
 
 ## Working with Seth
 
@@ -155,8 +172,10 @@ board on its USB. The desktop is his own machine first.
 - Public text (PRs, issues, READMEs) states mechanics only: no licence or legal framing.
   Real questions go to him in the chat.
 - One PR per topic, from fresh `origin/main`, never stacked. Fetch before branching and
-  before asking whether something is merged. He merges.
-- He flashes images only from main builds, never a PR branch's artifact.
+  before asking whether something is merged. Who merges is at the top of this file.
+- Structure and libraries are his to weigh before the code is written. coordinator#1039 grew one file to 1,980 lines and
+  hand-wrote what a library had, and he found out from the line count. Bring the outline first, and say what was looked
+  at and passed over.
 - Keep track of the bench's physical state from what he says (what is plugged in, powered,
   wired) before proposing a step that depends on it.
 - Open the PR when a piece works; don't hold it for the next piece, and don't ask whether to.
