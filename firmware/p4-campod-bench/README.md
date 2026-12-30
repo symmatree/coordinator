@@ -31,6 +31,27 @@ frame starts arriving, about 932 ms after this one ended. A frame whose split fi
 counted as *overrun*. Frames that end while the previous one is still being handled are
 *dropped*.
 
+## The code
+
+`main/`, in C++ (coordinator#1020). Each module has one job, and its header says what it is:
+
+| module | |
+|---|---|
+| `camera` | the sensor's registers, the CSI receiver, and the frame buffer |
+| `frame_lock` | the PPS and frame-end stamps, and the task that runs `pps_lock` |
+| `pps_lock` | the control loop alone |
+| `auto_gain` | the next frame's gain from this one's green median |
+| `plane_encoder` | splitting a plane out of the frame, and its JPEG |
+| `ring` | the memory between the encoder and the card |
+| `stream_format` | the recording's bytes: writing the headers, and walking a file |
+| `recording` | one recording: its file, its frames, its writer task, its totals |
+| `card` | the card's power, and mounting it |
+| `log` | the log's lines, until the writer takes them |
+| `web_server`, `console` | reading a recording back, over Ethernet and USB |
+
+`pps_lock`, `auto_gain` and `stream_format` have no ESP-IDF in them. `test/` runs the first and the last on the
+host, in the image build. The big buffers are allocated once, before the camera starts.
+
 ## Measured
 
 2026-12-20, rev-lt3 image sha256 a916cb9b..., SanDisk Extreme 256 GB at high
