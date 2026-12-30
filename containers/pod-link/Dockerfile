@@ -8,7 +8,7 @@
 # where a resident process costs its RSS once and an invoked binary costs a
 # page-cache eviction every time.
 
-ARG BASE_IMAGE=debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+ARG BASE_IMAGE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 # --platform=$BUILDPLATFORM so the compile and the tests run natively on the
 # builder rather than under QEMU; only the output is arm64. Same shape as the

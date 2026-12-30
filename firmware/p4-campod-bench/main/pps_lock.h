@@ -6,6 +6,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // A frame length written after frame n ends sets the period that ends with frame n + 3
 // (measured, ../p4-pps-bench/README.md).
 #define PPS_LOCK_DELAY 3
@@ -46,3 +50,7 @@ double pps_lock_pulse(pps_lock_t *l, uint32_t count);
 
 // A frame's end. Write out->lines to the sensor before the next frame ends.
 void pps_lock_frame(pps_lock_t *l, uint32_t end_count, pps_lock_out_t *out);
+
+#ifdef __cplusplus
+}
+#endif

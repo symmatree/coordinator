@@ -1,7 +1,7 @@
 # The slcan bridge for the Adafruit RP2040 CAN Bus Feather (README.md):
 #   docker build -t feather-slcan . && docker run --rm -v "$PWD/out:/out" feather-slcan
 #   -> out/slcan_bridge.ino.uf2
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl python3 \
     && rm -rf /var/lib/apt/lists/*
 ARG CLI_VERSION=1.6.1
