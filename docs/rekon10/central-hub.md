@@ -130,22 +130,14 @@ The RTC breakout sits on this board rather than at the end of a cable: hookup wi
 1 pF/cm, so six inches between SQW and the first tier would add ~15 pF to a ~50 pF budget and put
 the edge back out of spec.
 
-**The falling edge is the top of the second, and it is also the driven one -- inferred, not
-yet measured.** The DS3234 datasheet (p. 11): "The countdown chain is reset whenever the
-seconds register is written [...] The 1Hz square-wave output, if enabled, transitions high
-500ms after the seconds data transfer." The seconds register increments at write+*n* and the
-output goes high at write+0.5+*n*, so the rising edge sits on the half second -- **provided
-the output is 50% duty, which the datasheet does not state anywhere.** It is near-certain:
-the 1 Hz is a tap off the same binary divider chain that clocks the seconds counter, so it
-is symmetric by construction. But that is an argument from how the part must work, not a
-line to cite, and the timing design rests on it.
+**The falling edge is the top of the second, and it is also the driven one.** The DS3234
+datasheet (p. 11): "The countdown chain is reset whenever the seconds register is written
+[...] The 1Hz square-wave output, if enabled, transitions high 500ms after the seconds data
+transfer." The seconds register increments at write+*n* and the output goes high at
+write+0.5+*n*, so the rising edge sits on the half second, given 50% duty, which the
+datasheet does not state. Seth measured the duty as 50% (2026-12-31).
 
-Two bench tests settle it, neither needing a scope. Poll the seconds register over SPI and
-compare the monotonic timestamp of the increment against the PPS timestamps for each edge --
-whichever edge the increment coincides with is the second. Or set `capture_clear=1` on the
-overlay and read the assert-to-clear spacing; 0.5 s confirms the duty.
-
-If it holds, the edge worth timestamping and the fast edge are the same one, since
+So the edge worth timestamping and the fast edge are the same one, since
 `INT/SQW` is open-drain: the falling edge is actively pulled down while the rising edge is
 the pull-up's RC curve. The design did not arrange that and got it anyway.
 
@@ -163,9 +155,10 @@ no hardware term anyone can tune.
 falling edge the source starts about 50 ns before the output passes 2 V and is nearly done by
 then, the two falling at the same slope; on the rising edge the output starts later than the
 source and finishes sooner, the source rising more slowly. The output lags the source on both
-edges. 2 V is the scope's trigger level, not a threshold of the circuit. An undershoot seen at the
-bottom of the falling edge went away when the probe setup changed; at most about 0.1 V below
-0 V for a couple of microseconds.
+edges. 2 V is the scope's trigger level, not a threshold of the circuit. An undershoot at the bottom
+of the falling edge appeared in one measurement and not in another; neither showed more than
+about 0.1 V below 0 V for a couple of microseconds, nothing near a second edge or the inputs'
+clamp voltage.
 
 **Writing the seconds register moves the edge, and the design does write it.** The chain
 resets on a write, so the correction both steps the phase and makes one second the wrong
