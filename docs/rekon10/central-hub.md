@@ -149,7 +149,9 @@ produce spurious transitions and corrupt the whole waveform including the fallin
 consequence worth having: the jitter eventually measured is the part plus the buffer, with
 no hardware term anyone can tune.
 
-**Measured edges (Seth, scope, 2026-12-31), on one of this board's outputs:** falling, about
+**Measured edges (Seth, scope, 2026-12-31), on one of this board's outputs** (a falling-edge
+capture is `datasets/scope-traces/pps-board/20261231-protoboard.{png,psdata}` on the NAS: the
+breakout's SQW and a pigtail on one output channel, trigger on the output at about 1.8 V)**:** falling, about
 10 ns to pass 2 V, then about another 50 ns to a fraction of a volt; rising, about 20 ns to
 2 V and about 70 ns to 3.3 V. Against the breakout's SQW line (the buffer's input): on the
 falling edge the source starts about 50 ns before the output passes 2 V and is nearly done by
