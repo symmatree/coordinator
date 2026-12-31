@@ -163,7 +163,8 @@ no hardware term anyone can tune.
 falling edge the source starts about 50 ns before the output passes 2 V and is nearly done by
 then, the two falling at the same slope; on the rising edge the output starts later than the
 source and finishes sooner, the source rising more slowly. The output lags the source on both
-edges. 2 V is the scope's trigger level, not a threshold of the circuit.
+edges. 2 V is the scope's trigger level, not a threshold of the circuit. At the bottom of the
+falling edge the output undershoots slightly below 0 V for about 2 us, then returns to 0 V.
 
 **Writing the seconds register moves the edge, and the design does write it.** The chain
 resets on a write, so the correction both steps the phase and makes one second the wrong
