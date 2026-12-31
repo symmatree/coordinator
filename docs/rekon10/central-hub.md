@@ -157,6 +157,10 @@ produce spurious transitions and corrupt the whole waveform including the fallin
 consequence worth having: the jitter eventually measured is the part plus the buffer, with
 no hardware term anyone can tune.
 
+**Measured edges (Seth, scope, 2026-12-31), on one of this board's outputs:** falling, about
+10 ns to pass 2 V, then about another 50 ns to a fraction of a volt; rising, about 20 ns to
+2 V and about 70 ns to 3.3 V.
+
 **Writing the seconds register moves the edge, and the design does write it.** The chain
 resets on a write, so the correction both steps the phase and makes one second the wrong
 length. That is survivable here because the pulse and the seconds label come from the same
