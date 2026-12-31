@@ -162,6 +162,11 @@ of the falling edge appeared in one measurement and not in another; neither show
 about 0.1 V below 0 V for a couple of microseconds, nothing near a second edge or the inputs'
 clamp voltage.
 
+A second capture's samples, the output alone at 0.25 ns per sample
+(`datasets/scope-traces/pps-board/20261231-0002-protoboard.txt`, Channel B; Channel A carries
+no signal): 3.36 V to 0 V, 90-10% fall 44 ns (90-50% in 11.7 ns, 50-10% in 32.6 ns), about
+0.13 V/ns at 50%, one crossing each of 2.0, 1.65 and 0.8 V.
+
 **Writing the seconds register moves the edge, and the design does write it.** The chain
 resets on a write, so the correction both steps the phase and makes one second the wrong
 length. That is survivable here because the pulse and the seconds label come from the same
