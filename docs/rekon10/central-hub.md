@@ -167,6 +167,11 @@ A second capture's samples, the output alone at 0.25 ns per sample
 no signal): 3.36 V to 0 V, 90-10% fall 44 ns (90-50% in 11.7 ns, 50-10% in 32.6 ns), about
 0.13 V/ns at 50%, one crossing each of 2.0, 1.65 and 0.8 V.
 
+These were taken to look for artifacts of the hand-wired construction that traces would clean
+up; none showed. Seth's conclusion: the protoboard's PPS signal is clean, and the move to the
+Coordinator HAT is for its socketed connectors and power distribution, not for PPS signal
+reasons.
+
 **Writing the seconds register moves the edge, and the design does write it.** The chain
 resets on a write, so the correction both steps the phase and makes one second the wrong
 length. That is survivable here because the pulse and the seconds label come from the same
