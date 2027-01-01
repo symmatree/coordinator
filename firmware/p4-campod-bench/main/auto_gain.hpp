@@ -12,6 +12,7 @@ class AutoGain {
 
     // From a frame that is still in the buffer, the code for a later one.
     unsigned update(const uint8_t *raw);
+    void fix(unsigned code) { code_ = code < kMin ? kMin : code; }  // in place of update()
     unsigned code() const { return code_; }
     double gain() const { return 1024.0 / (1024.0 - code_); }
     unsigned green_median() const { return median_; }  // of the last frame, in 10-bit units

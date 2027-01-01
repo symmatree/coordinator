@@ -139,9 +139,11 @@
       },
       "p4-campod-bench": {
         "paths": [
-          "firmware/p4-campod-bench/**"
+          "firmware/p4-campod-bench/**",
+          "containers/pod-model/**"
         ],
-        "context": "firmware/p4-campod-bench",
+        "context": ".",
+        "dockerfile": "firmware/p4-campod-bench/Dockerfile",
         "output_mount": "/out",
         "artifact_glob": "*.bin"
       },

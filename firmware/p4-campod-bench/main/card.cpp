@@ -80,7 +80,7 @@ static void power_cycle(sd_pwr_ctrl_handle_t pwr)
 }
 
 // Mount at UHS-I SDR50 (100 MHz, 1.8 V), or with uhs1 false at high speed (40 MHz, 3.3 V).
-static bool mount(sd_pwr_ctrl_handle_t pwr, bool uhs1)
+static int mount(sd_pwr_ctrl_handle_t pwr, bool uhs1)
 {
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     host.slot = SDMMC_HOST_SLOT_0;
@@ -101,25 +101,25 @@ static bool mount(sd_pwr_ctrl_handle_t pwr, bool uhs1)
     }
 
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {};
-    mount_config.max_files = 2;
+    mount_config.max_files = 4;  // a recording's, the next being reserved, and one being served
     sdmmc_card_t *card = nullptr;
     esp_err_t err = esp_vfs_fat_sdmmc_mount(CARD_MOUNT, &host, &slot, &mount_config, &card);
     if (err != ESP_OK) {
-        g_log.result("RESULT mount_failed=%s mode=%s", esp_err_to_name(err),
+        g_log.event("card mount_failed=%s mode=%s", esp_err_to_name(err),
                      uhs1 ? "SDR50" : "high speed");
-        return false;
+        return 0;
     }
     // A 16-beat SD DMA burst: IDF's P4 driver leaves FIFOTH at reset (single-beat), which held
     // writes near 11 MB/s; ../../p4-sd-bench/README.md has the measurements.
     SDMMC.fifoth.tx_wmark = 256;
     SDMMC.fifoth.dma_multiple_transaction_size = 3;
-    g_log.result("card: name=%s real_freq_khz=%d uhs1=%d fifoth=0x%08lx bmod=0x%08lx",
+    g_log.event("card: name=%s real_freq_khz=%d uhs1=%d fifoth=0x%08lx bmod=0x%08lx",
                  card->cid.name, card->real_freq_khz, card->is_uhs1, (unsigned long)SDMMC.fifoth.val,
                  (unsigned long)SDMMC.bmod.val);
-    return true;
+    return card->real_freq_khz / 1000;
 }
 
-bool card_mount()
+int card_mount()
 {
     sd_pwr_ctrl_ldo_config_t ldo_config = {.ldo_chan_id = kIoLdoChannel};
     sd_pwr_ctrl_handle_t pwr = nullptr;
@@ -130,9 +130,9 @@ bool card_mount()
     if (!cold) {
         power_cycle(pwr);
     }
-    g_log.result("RESULT test=\"card power\" cycled=%d", !cold);
-    if (mount(pwr, true)) {
-        return true;
+    g_log.event("card power_cycled=%d", !cold);
+    if (const int mhz = mount(pwr, true)) {
+        return mhz;
     }
     power_cycle(pwr);
     return mount(pwr, false);

@@ -12,23 +12,14 @@
 
 class PlaneEncoder {
    public:
-    static constexpr int kQuality = 90;
-
     // The plane buffer first, while PSRAM is empty; the rest once the ring has its share.
     bool allocate();
     bool start();
 
     void split(const uint8_t *raw, unsigned plane);  // into the plane buffer
-    bool encode(uint8_t *jpeg, size_t room, uint32_t *bytes);
+    bool encode(int quality, uint8_t *jpeg, size_t room, uint32_t *bytes);
     // Every 97th pixel of the plane last split, against the frame: how many are wrong.
     unsigned check(const uint8_t *raw, unsigned plane) const;
-
-    // Of split(), since the start: waiting for rows to come in, picking bytes, and waiting for the
-    // last to go out.
-    struct Times {
-        int64_t in_us = 0, pick_us = 0, out_us = 0;
-    };
-    const Times &times() const { return times_; }
 
    private:
     struct Chunk {  // in internal RAM
@@ -42,5 +33,4 @@ class PlaneEncoder {
     Chunk chunks_[2] = {};
     async_memcpy_handle_t dma_ = nullptr;
     jpeg_encoder_handle_t jpeg_ = nullptr;
-    Times times_;
 };

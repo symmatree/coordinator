@@ -7,8 +7,10 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "esp_eth.h"
 #include "esp_eth_mac_esp.h"
@@ -42,6 +44,45 @@ class File {
    private:
     int fd_;
 };
+
+static pod::Pod &pod_of(httpd_req_t *req) { return *(pod::Pod *)req->user_ctx; }
+
+static esp_err_t send_json(httpd_req_t *req, const std::string &json)
+{
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, (json + "\n").data(), json.size() + 1);
+}
+
+// What the pod made of it.
+static esp_err_t answer(httpd_req_t *req, const pod::Result &r)
+{
+    switch (r.error) {
+    case pod::Result::kNone: break;
+    case pod::Result::kBusy: httpd_resp_set_status(req, "409 Conflict"); break;
+    case pod::Result::kInvalid: httpd_resp_set_status(req, "400 Bad Request"); break;
+    case pod::Result::kNotFound: httpd_resp_set_status(req, "404 Not Found"); break;
+    case pod::Result::kFailed: httpd_resp_set_status(req, "500 Internal Server Error"); break;
+    }
+    return send_json(req, "{\"ok\": " + std::string(r.ok() ? "true" : "false") + ", \"why\": " +
+                              pod::json_string(r.why) + "}");
+}
+
+// The request's body, in the buffer given: false if it is longer, or did not all come.
+static bool read_body(httpd_req_t *req, std::string *body, size_t most)
+{
+    if (req->content_len > most) {
+        return false;
+    }
+    body->resize(req->content_len);
+    for (size_t at = 0; at < body->size();) {
+        const int n = httpd_req_recv(req, body->data() + at, body->size() - at);
+        if (n <= 0) {
+            return false;
+        }
+        at += n;
+    }
+    return true;
+}
 
 static esp_err_t not_found(httpd_req_t *req, const char *why)
 {
@@ -94,12 +135,14 @@ static esp_err_t send_listing(httpd_req_t *req, int fd)
 {
     struct Lister final : stream::Visitor {
         httpd_req_t *req;
-        void plane(int frame, int plane, off_t, uint32_t bytes) override
+        void commit(const stream::Commit &c) override
         {
-            char line[64];
-            int n = snprintf(line, sizeof(line), "%03d_%s.jpg %lu\n", frame, stream::kPlaneNames[plane],
-                             (unsigned long)bytes);
-            httpd_resp_send_chunk(req, line, n);
+            for (int p = 0; c.fate == stream::kGood && p < 4; p++) {
+                char line[64];
+                const int n = snprintf(line, sizeof(line), "%03lu_%s.jpg %lu\n", (unsigned long)c.frame,
+                                       stream::kPlaneNames[p], (unsigned long)c.bytes[p]);
+                httpd_resp_send_chunk(req, line, n);
+            }
         }
     } lister;
     lister.req = req;
@@ -177,13 +220,24 @@ static esp_err_t send_file(httpd_req_t *req, const std::string &path, off_t size
     return err == ESP_OK ? finish(req) : err;
 }
 
-static esp_err_t on_get(httpd_req_t *req)
+// ---- Recordings: /p4cap/.
+
+static std::string path_of(httpd_req_t *req)
 {
     std::string path = std::string(CARD_MOUNT) + req->uri;
     path.resize(std::min(path.size(), path.find('?')));
     if (path.size() > strlen(CARD_MOUNT) && path.back() == '/') {
         path.pop_back();
     }
+    return path;
+}
+
+static esp_err_t on_get_recording(httpd_req_t *req)
+{
+    if (const pod::Result r = pod_of(req).may_read(); !r.ok()) {
+        return answer(req, r);
+    }
+    const std::string path = path_of(req);
     if (path.find("..") != std::string::npos) {
         return not_found(req, "no such file");
     }
@@ -194,10 +248,103 @@ static esp_err_t on_get(httpd_req_t *req)
     return S_ISDIR(st.st_mode) ? send_directory(req, path) : send_file(req, path, st.st_size);
 }
 
+static esp_err_t on_delete_recording(httpd_req_t *req)
+{
+    const std::string path = path_of(req), in = RECORDINGS "/";
+    return answer(req, pod_of(req).remove(path.starts_with(in) ? path.substr(in.size()) : ""));
+}
+
+// ---- The rest of the model: /pod/.
+
+static esp_err_t on_get_status(httpd_req_t *req) { return send_json(req, pod::to_json(pod_of(req).status())); }
+
+static esp_err_t on_get_identity(httpd_req_t *req)
+{
+    const pod::Identity &who = pod_of(req).identity();
+    char board[13], image[17];
+    snprintf(board, sizeof(board), "%02x%02x%02x%02x%02x%02x", who.board_id[0], who.board_id[1], who.board_id[2],
+             who.board_id[3], who.board_id[4], who.board_id[5]);
+    snprintf(image, sizeof(image), "%016llx", (unsigned long long)who.image_id);
+    return send_json(req, "{\"kind\": " + pod::json_string(who.kind) + ", \"board\": \"" + board + "\", \"image\": \"" +
+                              image + "\", \"chip\": \"" + std::to_string(who.chip_major) + "." +
+                              std::to_string(who.chip_minor) + "\"}");
+}
+
+static esp_err_t on_get_record(httpd_req_t *req)
+{
+    return send_json(req, pod::json_string(pod_of(req).status().wanted));
+}
+
+static esp_err_t on_put_record(httpd_req_t *req)
+{
+    std::string id;
+    if (!read_body(req, &id, 64)) {
+        return answer(req, {pod::Result::kInvalid, "the body is a stream ID, or empty"});
+    }
+    return answer(req, pod_of(req).want(id));
+}
+
+static esp_err_t on_get_settings(httpd_req_t *req)
+{
+    std::string json = "{";
+    for (const pod::Setting *s : pod_of(req).settings()) {
+        json += (json.size() > 1 ? ", " : "") + pod::json_string(s->name) + ": {\"value\": " + std::to_string(*s) +
+                ", \"default\": " + std::to_string(s->initial) + ", \"min\": " + std::to_string(s->min) +
+                ", \"max\": " + std::to_string(s->max) + "}";
+    }
+    return send_json(req, json + "}");
+}
+
+// PUT /pod/settings/<name>, the value as the body.
+static esp_err_t on_put_setting(httpd_req_t *req)
+{
+    std::string value;
+    char *end = nullptr;
+    const long v = read_body(req, &value, 16) ? strtol(value.c_str(), &end, 10) : 0;
+    if (value.empty() || !end || *end) {
+        return answer(req, {pod::Result::kInvalid, "the body is a whole number"});
+    }
+    return answer(req, pod_of(req).set(req->uri + strlen("/pod/settings/"), v));
+}
+
+static esp_err_t on_post_note(httpd_req_t *req)
+{
+    std::string text;
+    if (!read_body(req, &text, 1000) || text.empty()) {
+        return answer(req, {pod::Result::kInvalid, "the body is the note, up to 1000 bytes"});
+    }
+    pod_of(req).note(text);
+    return answer(req, {});
+}
+
+static esp_err_t on_post_restart(httpd_req_t *req) { return answer(req, pod_of(req).restart("HTTP")); }
+
+static esp_err_t on_put_firmware(httpd_req_t *req)
+{
+    pod::Pod &pod = pod_of(req);
+    pod::Result r = pod.update_begin("HTTP");
+    if (!r.ok()) {
+        return answer(req, r);
+    }
+    static uint8_t buf[4096];
+    for (size_t left = req->content_len; r.ok() && left;) {
+        const int n = httpd_req_recv(req, (char *)buf, std::min(left, sizeof(buf)));
+        r = n > 0 ? pod.update_write(buf, n) : pod::Result{pod::Result::kFailed, "it did not all come"};
+        left -= std::max(n, 0);
+    }
+    if (r.ok()) {
+        r = pod.update_end();
+    }
+    if (!r.ok()) {
+        pod.update_abandon(r.why);
+    }
+    return answer(req, r);
+}
+
 static void on_got_ip(void *, esp_event_base_t, int32_t, void *data)
 {
     const auto *e = (const ip_event_got_ip_t *)data;
-    g_log.result("RESULT test=\"ethernet\" ip=" IPSTR " serving=" CARD_MOUNT, IP2STR(&e->ip_info.ip));
+    g_log.event("ethernet ip=" IPSTR " serving=" CARD_MOUNT, IP2STR(&e->ip_info.ip));
 }
 
 static bool ethernet_start()
@@ -216,7 +363,7 @@ static bool ethernet_start()
     esp_eth_config_t eth_cfg = ETH_DEFAULT_CONFIG(mac, phy);
     esp_eth_handle_t eth = nullptr;
     if (!mac || !phy || esp_eth_driver_install(&eth_cfg, &eth) != ESP_OK) {
-        g_log.result("RESULT test=\"ethernet\" failed=\"driver install\"");
+        g_log.event("ethernet failed=\"driver install\"");
         return false;
     }
     ESP_ERROR_CHECK(esp_netif_attach(netif, esp_eth_new_netif_glue(eth)));
@@ -227,14 +374,14 @@ static bool ethernet_start()
     char host[32];
     snprintf(host, sizeof(host), "campod-p4-%02x%02x%02x", m[3], m[4], m[5]);
     ESP_ERROR_CHECK(esp_netif_set_hostname(netif, host));
-    g_log.result("RESULT test=\"ethernet\" hostname=%s mac=%02x:%02x:%02x:%02x:%02x:%02x", host, m[0], m[1], m[2],
+    g_log.event("ethernet hostname=%s mac=%02x:%02x:%02x:%02x:%02x:%02x", host, m[0], m[1], m[2],
                  m[3], m[4], m[5]);
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_got_ip, nullptr));
     ESP_ERROR_CHECK(esp_eth_start(eth));
     return true;
 }
 
-void web_server_start()
+void web_server_start(pod::Pod &pod)
 {
     if (!ethernet_start()) {
         return;
@@ -242,14 +389,30 @@ void web_server_start()
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.uri_match_fn = httpd_uri_match_wildcard;
     cfg.stack_size = 8192;
+    cfg.max_uri_handlers = 16;
     httpd_handle_t server = nullptr;
     if (httpd_start(&server, &cfg) != ESP_OK) {
-        g_log.result("RESULT test=\"http\" failed=\"start\"");
+        g_log.event("http failed=\"start\"");
         return;
     }
-    httpd_uri_t get = {};
-    get.uri = "/*";
-    get.method = HTTP_GET;
-    get.handler = on_get;
-    httpd_register_uri_handler(server, &get);
+    static const struct {
+        const char *uri;
+        httpd_method_t method;
+        esp_err_t (*handler)(httpd_req_t *);
+    } kRoutes[] = {
+        {"/pod/status", HTTP_GET, on_get_status},         {"/pod/identity", HTTP_GET, on_get_identity},
+        {"/pod/record", HTTP_GET, on_get_record},         {"/pod/record", HTTP_PUT, on_put_record},
+        {"/pod/settings", HTTP_GET, on_get_settings},     {"/pod/settings/*", HTTP_PUT, on_put_setting},
+        {"/pod/note", HTTP_POST, on_post_note},           {"/pod/restart", HTTP_POST, on_post_restart},
+        {"/pod/firmware", HTTP_PUT, on_put_firmware},     {"/p4cap/*", HTTP_GET, on_get_recording},
+        {"/p4cap/*", HTTP_DELETE, on_delete_recording},
+    };
+    for (const auto &r : kRoutes) {
+        httpd_uri_t u = {};
+        u.uri = r.uri;
+        u.method = r.method;
+        u.handler = r.handler;
+        u.user_ctx = &pod;
+        ESP_ERROR_CHECK(httpd_register_uri_handler(server, &u));
+    }
 }

@@ -1,7 +1,6 @@
 #include "plane_encoder.hpp"
 
 #include "esp_heap_caps.h"
-#include "esp_timer.h"
 
 #include "geometry.hpp"
 
@@ -80,7 +79,6 @@ void PlaneEncoder::split(const uint8_t *raw, unsigned plane)
     copy(chunks_[0].in, raw, kChunkIn, chunks_[0].in_done);
     for (unsigned i = 0; i < kChunks; i++) {
         Chunk &c = chunks_[i & 1], &next = chunks_[~i & 1];
-        int64_t t0 = esp_timer_get_time();
         xSemaphoreTake(c.in_done, portMAX_DELAY);
         if (i + 1 < kChunks) {
             copy(next.in, raw + (i + 1) * kChunkIn, kChunkIn, next.in_done);
@@ -88,33 +86,27 @@ void PlaneEncoder::split(const uint8_t *raw, unsigned plane)
         if (out_pending[i & 1]) {
             xSemaphoreTake(c.out_done, portMAX_DELAY);
         }
-        int64_t t1 = esp_timer_get_time();
         for (unsigned r = 0; r < kChunkRows / 2; r++) {
             pick(c.in + (2 * r + parity) * kLineBytes, c.out + r * kPlaneW);
         }
-        int64_t t2 = esp_timer_get_time();
         copy(plane_ + i * kChunkOut, c.out, kChunkOut, c.out_done);
         out_pending[i & 1] = true;
-        times_.in_us += t1 - t0;
-        times_.pick_us += t2 - t1;
     }
-    int64_t t3 = esp_timer_get_time();
     for (unsigned b = 0; b < 2; b++) {
         if (out_pending[b]) {
             xSemaphoreTake(chunks_[b].out_done, portMAX_DELAY);
         }
     }
-    times_.out_us += esp_timer_get_time() - t3;
 }
 
-bool PlaneEncoder::encode(uint8_t *jpeg, size_t room, uint32_t *bytes)
+bool PlaneEncoder::encode(int quality, uint8_t *jpeg, size_t room, uint32_t *bytes)
 {
     jpeg_encode_cfg_t cfg = {};
     cfg.width = kPlaneW;
     cfg.height = kPlaneH;
     cfg.src_type = JPEG_ENCODE_IN_FORMAT_GRAY;
     cfg.sub_sample = JPEG_DOWN_SAMPLING_GRAY;
-    cfg.image_quality = kQuality;
+    cfg.image_quality = quality;
     return jpeg_encoder_process(jpeg_, &cfg, plane_, kPlaneBytes, jpeg, room, bytes) == ESP_OK;
 }
 

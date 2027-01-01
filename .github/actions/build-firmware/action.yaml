@@ -7,8 +7,12 @@ inputs:
     description: "Firmware target name; also the artifact name prefix"
     required: true
   context:
-    description: "Directory holding the target's Dockerfile"
+    description: "Build context; holds the target's Dockerfile, unless dockerfile says where that is"
     required: true
+  dockerfile:
+    description: "Path of the Dockerfile, for a context that is not its directory"
+    required: false
+    default: ""
   output_mount:
     description: "Path inside the container that the build writes its output to"
     required: true
@@ -22,7 +26,8 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        docker build -t "rekon10-${{ inputs.target }}" "${{ inputs.context }}"
+        docker build -t "rekon10-${{ inputs.target }}" \
+          -f "${{ inputs.dockerfile || format('{0}/Dockerfile', inputs.context) }}" "${{ inputs.context }}"
 
     - name: Produce firmware artifact
       shell: bash

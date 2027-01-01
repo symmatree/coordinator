@@ -2,66 +2,53 @@
 
 #include <cstdarg>
 #include <cstdio>
-#include <cstring>
+#include <cstdlib>
 
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
+
+// The status is logged each second, recording or not, at about 600 bytes: half an hour of waiting.
+static constexpr size_t kBytes = 1024 * 1024;
 
 Log g_log;
 
-void Log::add(const char *line, size_t n)
+void Log::begin()
 {
-    taskENTER_CRITICAL(&mux_);
-    if (len_ + n <= kBytes) {
-        memcpy(text_[current_] + len_, line, n);
-        len_ += n;
-    } else {
-        dropped_++;
+    char *memory = (char *)heap_caps_malloc(kBytes, MALLOC_CAP_SPIRAM);
+    if (!memory) {
+        abort();
     }
-    taskEXIT_CRITICAL(&mux_);
+    buffer_.emplace(memory, kBytes);
+}
+
+void Log::add(std::string_view line, bool event)
+{
+    buffer_->add(esp_timer_get_time(), line, event);
+    if (event) {
+        printf("%.*s\n", (int)line.size(), line.data());
+    }
+}
+
+static std::string_view format(char (&to)[400], const char *fmt, va_list ap)
+{
+    const int n = vsnprintf(to, sizeof(to), fmt, ap);
+    return {to, n < 0 ? 0 : std::min<size_t>(n, sizeof(to) - 1)};
 }
 
 void Log::line(const char *fmt, ...)
 {
-    char line[kLine];
-    int n = snprintf(line, sizeof(line), "t=%lld ", (long long)esp_timer_get_time());
+    char text[400];
     va_list ap;
     va_start(ap, fmt);
-    n += vsnprintf(line + n, sizeof(line) - n - 1, fmt, ap);
+    add(format(text, fmt, ap), false);
     va_end(ap);
-    if (n > (int)sizeof(line) - 2) {
-        n = sizeof(line) - 2;
-    }
-    line[n++] = '\n';
-    add(line, n);
 }
 
-void Log::result(const char *fmt, ...)
+void Log::event(const char *fmt, ...)
 {
-    if (nresults_ >= kResults) {
-        return;
-    }
-    char *r = results_[nresults_++];
+    char text[400];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(r, kLine, fmt, ap);
+    add(format(text, fmt, ap), true);
     va_end(ap);
-    printf("%s\n", r);
-    line("%s", r);
-}
-
-std::string_view Log::take()
-{
-    taskENTER_CRITICAL(&mux_);
-    std::string_view taken(text_[current_], len_);
-    current_ ^= 1;
-    len_ = 0;
-    taskEXIT_CRITICAL(&mux_);
-    return taken;
-}
-
-void Log::print_results() const
-{
-    for (int i = 0; i < nresults_; i++) {
-        printf("%s\n", results_[i]);
-    }
 }

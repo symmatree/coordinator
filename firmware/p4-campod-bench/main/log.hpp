@@ -1,38 +1,23 @@
-// The run's log: text lines, each "t=<us since boot> <text>", collected in RAM and written into the
-// recording as log records, in order with the planes (stream_format.hpp). No separate file: one
-// sequential stream is what the card writes fastest.
+// The pod's log, for every module: lines that go into the recording (pod::LogBuffer, and recording.cpp).
 #pragma once
 
-#include <cstddef>
-#include <string_view>
+#include <optional>
 
-#include "freertos/FreeRTOS.h"
+#include "log_buffer.hpp"
 
 class Log {
    public:
-    static constexpr size_t kBytes = 16384;
+    void begin();  // before anything logs
 
     void line(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-    // A line for the console too, now and in each summary.
-    void result(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+    // One to be seen without a recording: on the bus and the console as well.
+    void event(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+    void add(std::string_view line, bool event);
 
-    // The lines collected so far; new ones go to the other buffer. Good until the next take().
-    std::string_view take();
-    unsigned dropped() const { return dropped_; }  // lines that did not fit
-    void print_results() const;
+    pod::LogBuffer &buffer() { return *buffer_; }
 
    private:
-    static constexpr int kResults = 24, kLine = 400;
-
-    void add(const char *line, size_t n);
-
-    char text_[2][kBytes];
-    size_t len_ = 0;
-    int current_ = 0;
-    unsigned dropped_ = 0;
-    char results_[kResults][kLine];
-    int nresults_ = 0;
-    portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
+    std::optional<pod::LogBuffer> buffer_;
 };
 
 extern Log g_log;

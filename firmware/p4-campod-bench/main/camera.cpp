@@ -10,6 +10,7 @@
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "soc/isp_struct.h"
 
@@ -25,7 +26,7 @@ static constexpr uint32_t kDataTypeRaw10 = 0x2b;
 static constexpr uint16_t kAddress = 0x1A;
 namespace reg {
 constexpr uint16_t kChipId = 0x0016, kModeSelect = 0x0100, kOrientation = 0x0101, kSoftwareReset = 0x0103,
-                   kExposure = 0x0202, kAnalogGain = 0x0204, kDigitalGain = 0x020e, kFrameLength = 0x0340,
+                   kTemperature = 0x013a, kExposure = 0x0202, kAnalogGain = 0x0204, kDigitalGain = 0x020e, kFrameLength = 0x0340,
                    kTestPattern = 0x0600;
 }
 static constexpr uint16_t kDigitalGain1x = 0x100;
@@ -48,8 +49,33 @@ esp_err_t Camera::read(uint16_t reg, uint8_t *value, size_t n)
     return i2c_master_transmit_receive(i2c_, r, sizeof(r), value, n, 100);
 }
 
-esp_err_t Camera::set_frame_lines(int lines) { return write16(reg::kFrameLength, (uint16_t)lines); }
-esp_err_t Camera::set_gain(unsigned code) { return write16(reg::kAnalogGain, (uint16_t)code); }
+bool Camera::counted(esp_err_t err)
+{
+    i2c_errors_ += err != ESP_OK;
+    return err == ESP_OK;
+}
+
+bool Camera::set_frame_lines(int lines) { return counted(write16(reg::kFrameLength, (uint16_t)lines)); }
+bool Camera::set_exposure(int lines) { return counted(write16(reg::kExposure, (uint16_t)lines)); }
+bool Camera::set_gain(unsigned code) { return counted(write16(reg::kAnalogGain, (uint16_t)code)); }
+
+bool Camera::paint(int level)
+{
+    bool ok = counted(write16(reg::kTestPattern, level ? 1 : 0));  // 1: solid colour, from the four after it
+    for (uint16_t r = reg::kTestPattern + 2; level && r <= reg::kTestPattern + 8; r += 2) {
+        ok = counted(write16(r, (uint16_t)level)) && ok;
+    }
+    return ok;
+}
+
+int Camera::celsius()
+{
+    uint8_t t;
+    if (counted(read(reg::kTemperature, &t, 1))) {
+        celsius_ = (int8_t)t;
+    }
+    return celsius_;
+}
 
 bool Camera::find()
 {
@@ -69,7 +95,7 @@ bool Camera::find()
     ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &dev_cfg, &i2c_));
     uint8_t id[2] = {};
     bool ok = read(reg::kChipId, id, 2) == ESP_OK && (id[0] << 8 | id[1]) == 0x0708;
-    g_log.result("RESULT test=\"camera\" chip_id=0x%02x%02x", id[0], id[1]);
+    g_log.event("camera chip_id=0x%02x%02x", id[0], id[1]);
     return ok;
 }
 
@@ -93,19 +119,19 @@ bool Camera::write_register_partition()
     RegsHeader h;
     if (!part || esp_partition_read(part, 0, &h, sizeof(h)) != ESP_OK || memcmp(h.magic, "P4IMXREG", 8) != 0 ||
         h.version != 1 || sizeof(h) + h.count * sizeof(RegsRecord) > part->size) {
-        g_log.result("RESULT test=\"registers\" failed=\"no register image in the regs partition\"");
+        g_log.event("registers failed=\"no register image in the regs partition\"");
         return false;
     }
     std::vector<RegsRecord> recs(h.count);
     size_t n = h.count * sizeof(RegsRecord);
     if (esp_partition_read(part, sizeof(h), recs.data(), n) != ESP_OK) {
-        g_log.result("RESULT test=\"registers\" failed=\"read\"");
+        g_log.event("registers failed=\"read\"");
         return false;
     }
     // zlib's CRC-32 is the ROM's little-endian CRC-32 with the usual pre- and post-inversion.
     uint32_t crc = esp_rom_crc32_le(0, (const uint8_t *)recs.data(), n);
     if (crc != h.crc) {
-        g_log.result("RESULT test=\"registers\" failed=\"crc 0x%08lx, header says 0x%08lx\"", (unsigned long)crc,
+        g_log.event("registers failed=\"crc 0x%08lx, header says 0x%08lx\"", (unsigned long)crc,
                      (unsigned long)h.crc);
         return false;
     }
@@ -127,7 +153,7 @@ bool Camera::write_register_partition()
             err = ESP_ERR_INVALID_ARG;
         }
     }
-    g_log.result("RESULT test=\"registers\" source=\"%.64s\" records=%lu written=%u skipped=%u err=%s", h.source,
+    g_log.event("registers source=\"%.64s\" records=%lu written=%u skipped=%u err=%s", h.source,
                  (unsigned long)h.count, written, skipped, esp_err_to_name(err));
     return err == ESP_OK;
 }
@@ -138,23 +164,22 @@ bool Camera::write_register_partition()
 bool Camera::set_up()
 {
     if (write8(reg::kSoftwareReset, 1) != ESP_OK) {
-        g_log.result("RESULT test=\"sensor\" failed=\"software reset\"");
+        g_log.event("sensor failed=\"software reset\"");
         return false;
     }
     vTaskDelay(pdMS_TO_TICKS(20));
     if (write8(reg::kModeSelect, 0) != ESP_OK || !write_register_partition()) {
         return false;
     }
-    return set_frame_lines(kFrameLines1s) == ESP_OK && write16(reg::kExposure, kExposureLines) == ESP_OK &&
-           set_gain(AutoGain::kMin) == ESP_OK && write16(reg::kDigitalGain, kDigitalGain1x) == ESP_OK &&
+    return set_frame_lines(kFrameLines1s) && set_exposure(kExposureLines) && set_gain(AutoGain::kMin) &&
+           write16(reg::kDigitalGain, kDigitalGain1x) == ESP_OK &&
            write8(reg::kOrientation, 0) == ESP_OK && write16(reg::kTestPattern, 0) == ESP_OK;
 }
 
 bool Camera::allocate()
 {
     raw_ = (uint8_t *)heap_caps_aligned_calloc(128, 1, kFrameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA);
-    ended_ = xSemaphoreCreateCounting(64, 0);
-    return raw_ && ended_;
+    return raw_ != nullptr;
 }
 
 bool Camera::on_next_buffer(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *self)
@@ -168,14 +193,10 @@ bool Camera::on_next_buffer(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, vo
     return false;
 }
 
-bool Camera::on_finished(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *self)
+bool Camera::on_error(esp_cam_ctlr_handle_t h, const esp_cam_ctlr_error_event_data_t *e, void *self)
 {
-    Camera *c = (Camera *)self;
-    c->end_us_ = esp_timer_get_time();
-    c->frames_ = c->frames_ + 1;
-    BaseType_t woken = pdFALSE;
-    xSemaphoreGiveFromISR(c->ended_, &woken);
-    return woken == pdTRUE;
+    ((Camera *)self)->link_errors_++;
+    return false;
 }
 
 bool Camera::start_receiver()
@@ -199,7 +220,7 @@ bool Camera::start_receiver()
     csi_cfg.queue_items = 1;
     csi_cfg.bk_buffer_dis = 1;
     if (esp_cam_new_csi_ctlr(&csi_cfg, &csi_) != ESP_OK) {
-        g_log.result("RESULT test=\"camera\" failed=\"csi controller\"");
+        g_log.event("camera failed=\"csi controller\"");
         return false;
     }
     // The ISP has to exist, bypassed, with its line size in 32-bit words:
@@ -214,13 +235,14 @@ bool Camera::start_receiver()
     isp_cfg.flags.bypass_isp = 1;
     isp_proc_handle_t isp = nullptr;
     if (esp_isp_new_processor(&isp_cfg, &isp) != ESP_OK) {
-        g_log.result("RESULT test=\"camera\" failed=\"isp\"");
+        g_log.event("camera failed=\"isp\"");
         return false;
     }
     ISP.frame_cfg.hadr_num = kWidth * 10u / 32u - 1u;
     esp_cam_ctlr_evt_cbs_t cbs = {};
     cbs.on_get_new_trans = on_next_buffer;
-    cbs.on_trans_finished = on_finished;
+    cbs.on_trans_finished = on_finished;  // the driver wants one
+    cbs.on_error = on_error;
     ESP_ERROR_CHECK(esp_cam_ctlr_register_event_callbacks(csi_, &cbs, this));
     ESP_ERROR_CHECK(esp_cam_ctlr_enable(csi_));
     return true;
@@ -231,23 +253,4 @@ void Camera::start(void (*at_frame_end)())
     ESP_ERROR_CHECK(esp_cam_ctlr_start(csi_));
     at_frame_end_ = at_frame_end;
     ESP_ERROR_CHECK(write8(reg::kModeSelect, 1));
-}
-
-void Camera::stop()
-{
-    write8(reg::kModeSelect, 0);
-    vTaskDelay(pdMS_TO_TICKS(1200));  // the frame under way
-    esp_cam_ctlr_stop(csi_);
-}
-
-std::optional<Camera::Frame> Camera::wait(uint32_t timeout_ms)
-{
-    if (xSemaphoreTake(ended_, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
-        return std::nullopt;
-    }
-    int missed = 0;
-    while (xSemaphoreTake(ended_, 0) == pdTRUE) {
-        missed++;
-    }
-    return Frame{.end_us = end_us_, .number = frames_, .missed = missed};
 }

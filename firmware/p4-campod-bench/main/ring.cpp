@@ -57,7 +57,7 @@ Ring::Slot Ring::reserve(int64_t *wait_us)
     }
 }
 
-void Ring::push(Slot &slot, size_t bytes, bool starts_frame)
+void Ring::push(Slot &slot, size_t bytes)
 {
     slot.end = slot.offset + bytes;
     taskENTER_CRITICAL(&mux_);
@@ -67,18 +67,24 @@ void Ring::push(Slot &slot, size_t bytes, bool starts_frame)
     in_flight_++;
     used_ += slot.span;
     peak_used_ = std::max(peak_used_, used_);
-    frames_ += starts_frame;
-    peak_frames_ = std::max(peak_frames_, frames_);
     taskEXIT_CRITICAL(&mux_);
 }
 
-void Ring::free(const Slot &slot, bool ends_frame)
+void Ring::free(const Slot &slot)
 {
     taskENTER_CRITICAL(&mux_);
     tail_ = slot.end;
     in_flight_--;
     used_ -= slot.span;
-    frames_ -= ends_frame;
     taskEXIT_CRITICAL(&mux_);
     xSemaphoreGive(space_);
+}
+
+unsigned Ring::take_peak_percent()
+{
+    taskENTER_CRITICAL(&mux_);
+    const size_t peak = peak_used_;
+    peak_used_ = used_;
+    taskEXIT_CRITICAL(&mux_);
+    return capacity_ ? peak * 100 / capacity_ : 0;
 }

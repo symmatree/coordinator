@@ -44,6 +44,7 @@ jobs:
         with:
           target: ${{ matrix.component }}
           context: ${{ matrix.context }}
+          dockerfile: ${{ matrix.dockerfile }}
           output_mount: ${{ matrix.output_mount }}
           artifact_glob: ${{ matrix.artifact_glob }}
 

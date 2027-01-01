@@ -3,7 +3,8 @@
 One set of operations, state and rules for a camera pod, whatever carries the messages. A channel
 (CAN, HTTP, MQTT) translates to and from it and adds no meaning of its own.
 
-The ESP32-P4 pod's firmware is written to this ([coordinator#1020](https://github.com/symmatree/coordinator/issues/1020)).
+The ESP32-P4 pod's firmware is written to this ([coordinator#1020](https://github.com/symmatree/coordinator/issues/1020)), on
+[containers/pod-model](../containers/pod-model), which is the part of it any pod can use.
 The Pi campods' contract over MQTT is [pod-bus.md](pod-bus.md).
 
 ## Rules for every channel
@@ -114,5 +115,8 @@ The log is records in the recording ([p4-jpeg-bench](../firmware/p4-jpeg-bench/R
 | update | `uavcan.protocol.file.BeginFirmwareUpdate`, and the pod reads the image | PUT the image |
 | list, delete | `uavcan.protocol.file.GetDirectoryEntryInfo`, `Delete` | GET, DELETE |
 | read | not offered: an update of 739 KB took 152 s at 250 kbit/s | GET |
+
+On CAN the coordinator is whoever sends the time, and only its `LogMessage`s are notes: the pods' own log lines are
+`LogMessage`s too.
 
 The time has no HTTP form because it says which second a pulse was, and has to arrive before the next one.
