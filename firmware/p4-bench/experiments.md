@@ -3,11 +3,16 @@
 *What has been tried on the P4 pod, what was observed, and what would decide the open questions. Form
 follows [`mapping/sim/experiments.md`](../../mapping/sim/experiments.md).*
 
-**Nothing here is marked confirmed.** One board, one card (PNY Elite-X 64 GB), one camera module,
-indoors.
+**Read all of this as directional at most.** It suggests what to look for and is not evidence about the firmware we have.
 
-**All of this was with firmware from before coordinator#1042,** most of it from coordinator#1039's branch. Each run keeps its image. The scripts and
-steps named here are in `firmware/p4-bench` on branch `p4-card-stalls`, as they were when the runs were made.
+- **Nearly all of it ran on firmware that was never reviewed or merged:** images built from commits on coordinator#1039's
+  branch, which is not going to main, changing from one run to the next. A few of those commits are on no branch any more. Of the runs
+  below, only those on 74c5cfd and 27e8fbc were on commits that are on main.
+- **None of it has been repeated** on main's firmware since it was split up (coordinator#1042).
+- **One of everything:** one board, one card (PNY Elite-X 64 GB), one camera module, indoors, and often one run.
+
+Each run keeps the image that ran. The scripts and steps named here are in `firmware/p4-bench` on branch `p4-card-stalls`, as they were
+when the runs were made.
 
 **The runs of topics 1 to 5 had no CAN in the firmware** (Seth, 2026-12-25). A pod handles the bus while it
 captures, so what they say about timing, stalls and losses is to be seen again with it running: topic 6.
