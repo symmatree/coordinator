@@ -14,4 +14,3 @@ build() {
 }
 
 build rev-lt3 "sdkconfig.defaults;sdkconfig.defaults.rev-lt3"
-build rev-lt3 "sdkconfig.defaults;sdkconfig.defaults.rev-lt3"
