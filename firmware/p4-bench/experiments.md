@@ -33,8 +33,7 @@ What each flash was for, and what a pod with no USB would need in its place, is 
 
 For another board or chip, or when something nobody was watching turns out to matter:
 
-1. **Another board** gets its own entry in `boards.json`. A v3 chip takes the
-   `-rev3` image; the camera's register partition is flashed once per board
+1. **Another board** gets its own entry in `boards.json`. The camera's register partition is flashed once per board
    ([p4-imx708-bench](../p4-imx708-bench/README.md)).
 2. **The same source on another chip:** `gh workflow run build-firmware.yaml --ref <branch>` builds a
    branch's head. A run's `commit` is the source it was built from.
