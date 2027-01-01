@@ -72,8 +72,8 @@ quality 95, 4.8 at 90, 3.9 at 85 and 3.0 at 75.
 
 ## Build, flash, read
 
-CI builds it (`build-firmware`, artifact `p4-jpeg-bench-firmware`): `p4-jpeg-bench-rev3.bin`
-for chip revision v3.x, `p4-jpeg-bench-rev-lt3.bin` below v3.0. Flash at 0x0 as for
+CI builds it (`build-firmware`, artifact `p4-jpeg-bench-firmware`): `p4-jpeg-bench-rev-lt3.bin`,
+for chip revisions below v3.0. Flash at 0x0 as for
 p4-sd-bench. When the run ends it prints a summary of the `RESULT` lines every 5 seconds.
 
 ## Measured, 2026-12-19, PNY Elite-X 64 GB, SDR50 with a 16-beat SD burst

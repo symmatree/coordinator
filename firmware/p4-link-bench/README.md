@@ -34,7 +34,7 @@ docker build -t p4-link-bench . && docker run --rm -v "$PWD/out:/out" p4-link-be
 esptool --chip esp32p4 -p /dev/ttyACM0 write-flash 0x0 out/p4-link-bench-rev-lt3.bin
 ```
 
-`rev-lt3` is for chips below v3.0, `rev3` for v3.0 and later.
+`rev-lt3` is for chips below v3.0, which is what the pods have.
 
 ## Results
 
