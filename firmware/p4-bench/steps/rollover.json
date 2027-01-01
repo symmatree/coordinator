@@ -1,0 +1,23 @@
+{
+ "other_pods": 3,
+ "steps": [
+  {
+   "at": 0,
+   "set": {
+    "exposure_lines": 38,
+    "lock_offset_us": 0,
+    "jpeg_quality": 90,
+    "test_plane_bytes": 1250000,
+    "test_mark_frames": 0
+   }
+  },
+  {
+   "at": 10,
+   "start": "{run}"
+  },
+  {
+   "at": 610,
+   "stop": true
+  }
+ ]
+}

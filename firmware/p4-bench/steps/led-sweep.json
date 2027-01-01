@@ -1,0 +1,125 @@
+{
+ "steps": [
+  {
+   "at": 0,
+   "set": {
+    "exposure_lines": 760,
+    "lock_offset_us": 0,
+    "jpeg_quality": 90,
+    "test_plane_bytes": 0,
+    "test_mark_frames": 0
+   }
+  },
+  {
+   "at": 10,
+   "start": "{run}"
+  },
+  {
+   "at": 44,
+   "set": {
+    "lock_offset_us": -20000
+   }
+  },
+  {
+   "at": 78,
+   "set": {
+    "lock_offset_us": 12000
+   }
+  },
+  {
+   "at": 112,
+   "set": {
+    "lock_offset_us": -32000
+   }
+  },
+  {
+   "at": 146,
+   "set": {
+    "lock_offset_us": 24000
+   }
+  },
+  {
+   "at": 180,
+   "set": {
+    "lock_offset_us": -8000
+   }
+  },
+  {
+   "at": 214,
+   "set": {
+    "lock_offset_us": 32000
+   }
+  },
+  {
+   "at": 248,
+   "set": {
+    "lock_offset_us": -16000
+   }
+  },
+  {
+   "at": 282,
+   "set": {
+    "lock_offset_us": 4000
+   }
+  },
+  {
+   "at": 316,
+   "set": {
+    "lock_offset_us": 20000
+   }
+  },
+  {
+   "at": 350,
+   "set": {
+    "lock_offset_us": -28000
+   }
+  },
+  {
+   "at": 384,
+   "set": {
+    "lock_offset_us": 8000
+   }
+  },
+  {
+   "at": 418,
+   "set": {
+    "lock_offset_us": -4000
+   }
+  },
+  {
+   "at": 452,
+   "set": {
+    "lock_offset_us": 28000
+   }
+  },
+  {
+   "at": 486,
+   "set": {
+    "lock_offset_us": -24000
+   }
+  },
+  {
+   "at": 520,
+   "set": {
+    "lock_offset_us": 16000
+   }
+  },
+  {
+   "at": 554,
+   "set": {
+    "lock_offset_us": -12000
+   }
+  },
+  {
+   "at": 588,
+   "stop": true
+  },
+  {
+   "at": 593,
+   "set": {
+    "lock_offset_us": 0,
+    "exposure_lines": 38
+   }
+  }
+ ]
+}

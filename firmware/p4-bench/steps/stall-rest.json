@@ -1,0 +1,166 @@
+{
+ "steps": [
+  {
+   "at": 0,
+   "set": {
+    "exposure_lines": 38,
+    "lock_offset_us": 0,
+    "jpeg_quality": 90,
+    "test_plane_bytes": 0,
+    "test_mark_frames": 0
+   }
+  },
+  {
+   "at": 5,
+   "start": "{run}"
+  },
+  {
+   "at": 10,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 22,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 52,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 64,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 94,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 106,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 136,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 148,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 178,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 190,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 220,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 232,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 262,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 274,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 304,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 316,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 346,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 358,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 388,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 400,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 430,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 442,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 472,
+   "set": {
+    "test_plane_bytes": 1250000
+   }
+  },
+  {
+   "at": 484,
+   "set": {
+    "test_plane_bytes": 0
+   }
+  },
+  {
+   "at": 514,
+   "stop": true
+  }
+ ]
+}
