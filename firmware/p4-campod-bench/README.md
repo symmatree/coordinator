@@ -1,35 +1,41 @@
-# p4-campod-bench -- the campod capture path on the ESP32-P4-DevKit, end to end
+# p4-campod-bench -- the ESP32-P4 camera pod's firmware
 
-Part of the ESP32-P4 campod exploration (coordinator#824). The IMX708 at full resolution, one
-frame a second, each frame split into its four Bayer planes at 8 bits, encoded as grayscale
-JPEGs by the hardware encoder, and written to the SD card as one preallocated stream. It joins
-`../p4-imx708-bench` (the camera) and `../p4-jpeg-bench` (planes, JPEG, ring, stream). The
-board's wiring, the register partition and what it took to get frames are in
-`../p4-imx708-bench/README.md`. The card's power cycle, the SD DMA burst and the stream format
-are in `../p4-sd-bench` and `../p4-jpeg-bench`.
+The camera pod (coordinator#824) on the Olimex ESP32-P4-DevKit: an IMX708 at full resolution, one frame a second, each
+frame held on the PPS. The board's wiring, the register partition and what it took to get frames are in
+`../p4-imx708-bench/README.md`.
 
 ## What it does
 
-1. Mounts the card, at SDR50 or, failing that, at high speed, with the 16-beat SD DMA burst. After
-   any reset but a power-on it power-cycles the card first ("The card's power", below).
-2. Software-resets the sensor and writes the register partition (`make_regs.py` in
-   `../p4-imx708-bench`, flashed at 0x3F0000). It then sets the controls: frame length
-   38,037 lines (one second: a line is 15648 pixel clocks at 595.2 MHz, 26.29 us), the Pi
-   driver's default exposure and gains, no test pattern. The frame length sets the frame
-   rate, not the exposure: exposure is its own register, here 0x640 lines = 42 ms, with
-   analog gain 112 (the sensor's minimum) and digital gain 0x100 (1x).
-3. Allocates one RAW10 frame buffer (14.9 MB), one plane buffer (3 MB), and a ring of encoded
-   planes in the rest (14.9 MB).
-4. Captures `RUN_FRAMES` (120) frames. For each frame end, one core splits the four planes
-   (each pixel's top 8 bits, the RAW10 group's high bytes) and encodes them at quality 90 into
-   the ring. A task on the other core writes them to `p4cap/run.p4s`: the stream format in
-   `../p4-jpeg-bench/README.md`, read back by its `split_stream.py`.
+From power-on, and none of it waiting on the rest, so that a pod with no card or no camera is still on the bus and says so:
 
-One frame buffer is enough because at one frame a second the sensor sends a frame's 2592 lines
-in about 68 ms and is then silent. The four planes have to be out of the buffer before the next
-frame starts arriving, about 932 ms after this one ended. A frame whose split finishes later is
-counted as *overrun*. Frames that end while the previous one is still being handled are
-*dropped*.
+1. Joins the CAN bus, and says how it is each second ("On the bus").
+2. Joins the network, and serves what is on its card ("Pulling a recording over Ethernet").
+3. Software-resets the sensor and writes the register partition (`make_regs.py` in `../p4-imx708-bench`, flashed at
+   0x3F0000 once per board), then runs the camera, held on the PPS ("Locked to the PPS"), with a 1 ms shutter.
+4. Mounts the card, at SDR50 or, failing that, at high speed, with the 16-beat SD DMA burst. After any reset but a
+   power-on it power-cycles the card first ("The card's power").
+
+**It does not record.** The modules for that are here and not called: `plane_encoder`, `ring`, `auto_gain`, and the writing half of
+`stream_format`.
+
+## On the bus
+
+DroneCAN at 250 kbit/s, on libcanard's C++ API. Only standard messages, so any DroneCAN tool can read a pod:
+
+- **An address** (`uavcan.protocol.dynamic_node_id.Allocation`): whoever allocates on the bus gives it one, by the chip's own ID.
+- **`uavcan.protocol.NodeStatus`** each second, one frame. Its vendor-specific 16 bits are the pod's flags
+  ([`main/heartbeat.hpp`](main/heartbeat.hpp)):
+
+  | bit | | on when |
+  |---|---|---|
+  | 0 | camera | a frame ended in the last second |
+  | 1 | PPS | a pulse came in the last second |
+  | 2 | time known | it has been told which second a pulse was |
+  | 3 | aligned | the last frame's middle was within 200 us of a pulse |
+
+  Health is OK with all four on, and WARNING otherwise. Uptime going back shows a restart.
+- **`dronecan.protocol.GlobalTime`**, from anyone, says which second the last pulse was. Pulses are counted from there.
+- **`uavcan.protocol.GetNodeInfo`** answers with the chip's ID and revision and the firmware's hash.
 
 ## The code
 
@@ -44,15 +50,19 @@ counted as *overrun*. Frames that end while the previous one is still being hand
 | `plane_encoder` | splitting a plane out of the frame, and its JPEG |
 | `ring` | the memory between the encoder and the card |
 | `stream_format` | the recording's bytes: writing the headers, and walking a file |
-| `recording` | one recording: its file, its frames, its writer task, its totals |
 | `card` | the card's power, and mounting it |
 | `log` | the log's lines, until the writer takes them |
-| `web_server`, `console` | reading a recording back, over Ethernet and USB |
+| `web_server` | reading a recording back, over Ethernet |
+| `heartbeat` | the flags |
+| `can_node` | the pod as a DroneCAN node |
+| `can_bus` | that node on the P4's CAN controller |
 
-`pps_lock`, `auto_gain` and `stream_format` have no ESP-IDF in them. `test/` runs the first and the last on the
-host, in the image build. The big buffers are allocated once, before the camera starts.
+`pps_lock`, `can_node`, `auto_gain` and `stream_format` have no ESP-IDF in them. `test/run.sh` runs the host tests, in the
+image build: `can_node`'s has four pods on one bus with pydronecan. The big buffers are allocated once, before the camera starts.
 
 ## Measured
+
+With firmware that recorded 120 frames from power-on.
 
 2026-12-20, rev-lt3 image sha256 a916cb9b..., SanDisk Extreme 256 GB at high
 speed (40 MHz; it fails SDR50 tuning), the camera in a dark room, exposure 42 ms, analog gain
@@ -144,10 +154,9 @@ Worth trying again if:
 PIE address registers must be x8-x15 or x24-x31: the encodings carry `rs1[4]` and `rs1[2:0]`,
 with bit 3 implied. The assembler wants `-march=..._xespv`, which IDF's build already sets.
 
-## Pulling a capture over Ethernet
+## Pulling a recording over Ethernet
 
-When the run ends, the firmware leaves the card mounted and serves it read-only over HTTP on
-the board's Ethernet port. GET a directory for a listing (`name size` a line, directories
+The card is served read-only over HTTP on the board's Ethernet port. GET a directory for a listing (`name size` a line, directories
 with a trailing `/`), GET a file for its bytes. The address comes from DHCP. The request
 carries a hostname, `campod-p4-` and the last three bytes of the Ethernet MAC, so the
 network's DHCP server can put the board in DNS:
@@ -208,9 +217,8 @@ input, so the loop moves the frames by changing the frame length.
 - **Getting there:** an offset over 1 ms is taken out by one frame, shortened by up to 0.28 s or
   lengthened by up to 0.72. The split still fits the shortest.
 - **The record:** each frame's offset, pulse and frame length go in the log as `lock` lines, and
-  the `frame` lines carry the `sensor_frame` they match. `RESULT test="pps lock"` counts from
-  ten frames after the first one inside 200 us.
-- **The pulse numbers** count from the first edge since boot. Nothing ties them to a second yet.
+  each carries its `sensor_frame`.
+- **The pulse numbers** count from the first edge since boot. `GlobalTime` over CAN ties them to a UTC second.
 
 Measured (2026-12-25, PNY Elite-X at SDR50, a dark scene, 240 KB a frame): 240 frames with none
 dropped or overrun. The first frame was 230 ms off the pulse, and one jump put the sixth inside
@@ -220,44 +228,9 @@ had a mean of 0.1 us and a worst of 16.6.
 `test/test_pps_lock.c` runs the loop against a simulated sensor with the measured delay, drift
 and scatter; the image build runs it.
 
-To look at a frame with no Ethernet, `get_plane.py` fetches planes over the USB console after the
-run, `NNN_P.jpg` as the HTTP listing names them:
-
-```sh
-python3 get_plane.py /dev/ttyACM0 out/ 239_Gr.jpg
-```
-
 ## The log
 
-The run's log is in the stream, not in a file of its own. A second file would be a second
-write pattern on the card: small writes elsewhere, and the same tail sector rewritten on
-every flush. That is the scattered writing that made four files a frame slow in
-`../p4-jpeg-bench`.
-
-- **Lines:** `t=<us since boot> <text>`, collected in RAM. The time from boot to the first frame is
-  accounted for: `stream open` gives the time to delete the last run and to reserve the new file,
-  and `first frame` the time from there. Every `RESULT` line goes into the
-  log, plus:
-  - at boot: the reset reason by name, the firmware's ELF hash, the IDF version and the chip
-    revision;
-  - per frame: its end time, when its split was done, compute and ring-wait times, the gain
-    code, the green median, the four plane sizes, and the drop and overrun counts so far;
-  - per frame written: its write time and the ring's fill;
-  - at the end: the totals and any failure.
-- **Records:** the writer task writes them into the stream as P4LG records (the format is in
-  `../p4-jpeg-bench/README.md`), so they land in order with the planes. The boot and setup
-  lines are the stream's first record, written before capture starts. After that, a record
-  at most every 5 s, and a last one before the end record.
-- **Reading it:** `split_stream.py` writes it to `<stem>_log.txt`, and the server serves it as
-  `p4cap/run/log.txt` and lists it in `p4cap/run/`.
-- **No stream:** if the stream never opens (sensor setup, buffers, preallocation) but the card
-  mounted, the lines so far go to `p4cap/boot.log`, one small file, once. With the card
-  missing or not mounting, the USB console is the only record.
-- **Overflow:** lines that don't fit the 16 KB buffer before the next flush are counted, not
-  written.
-
-Measured (2026-12-21, PNY Elite-X at SDR50): 120 frames, unchanged at 1.000 fps with none
-dropped or overrun. The firmware read its own stream back after closing it: 480 planes, 24 log
-records, 28 KB of log text, no lines dropped. The first record held the boot and setup lines.
-One of those showed the boot before the run had reset on a brownout: the reset reason is the
-first thing the log says, which is why it's there.
+Lines of `t=<us since boot> <text>`, collected in RAM for a recording to take. With none being made, what matters is on the USB
+console as well, and the rest stops when its 16 KB are full. In a recording the log is in the stream, not a file of its own: a second file
+would be a second write pattern on the card, the scattered writing that made four files a frame slow in `../p4-jpeg-bench`. The
+records' format is there, and `split_stream.py` writes a recording's log out as `<stem>_log.txt`.

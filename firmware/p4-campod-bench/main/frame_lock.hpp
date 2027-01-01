@@ -6,6 +6,9 @@
 // loop, so the frame length is written on time whatever the encoder and the card are doing.
 #pragma once
 
+#include <mutex>
+#include <optional>
+
 #include "camera.hpp"
 
 class FrameLock {
@@ -15,16 +18,22 @@ class FrameLock {
     explicit FrameLock(Camera &camera) : camera_(camera) {}
     void start();
     static void stamp_frame_end();
-    void log_result() const;
+
+    // It was utc_us when esp_timer read at_us: names the last pulse's second, and so every pulse's.
+    void set_time(uint64_t utc_us, uint64_t at_us);
+    uint16_t heartbeat() const;  // Heartbeat's bits, as of now
 
    private:
-    static constexpr int kSettleFrames = 10;  // after first being inside the tolerance, before counting
-
     void run();
-    void count(double err_us, bool jump);
 
     Camera &camera_;
     uint32_t hz_ = 0;
-    int frames_ = 0, locked_at_ = 0, counted_ = 0, outside_ = 0, jumps_ = 0, odd_pulses_ = 0, write_errors_ = 0;
-    double sum_ = 0, sum2_ = 0, worst_ = 0;
+    int frames_ = 0;
+
+    mutable std::mutex mutex_;  // over these, in esp_timer's time
+    int64_t pulse_us_ = 0;      // the last pulse
+    uint32_t pulse_ = 0;        // its number
+    int64_t frame_us_ = 0;      // the last frame's end
+    bool aligned_ = false;      // that frame
+    std::optional<uint32_t> second_of_0_;  // the UTC second pulse 0 was, or would have been
 };

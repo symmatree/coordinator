@@ -37,13 +37,10 @@ void Log::line(const char *fmt, ...)
 
 void Log::result(const char *fmt, ...)
 {
-    if (nresults_ >= kResults) {
-        return;
-    }
-    char *r = results_[nresults_++];
+    char r[kLine];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(r, kLine, fmt, ap);
+    vsnprintf(r, sizeof(r), fmt, ap);
     va_end(ap);
     printf("%s\n", r);
     line("%s", r);
@@ -57,11 +54,4 @@ std::string_view Log::take()
     len_ = 0;
     taskEXIT_CRITICAL(&mux_);
     return taken;
-}
-
-void Log::print_results() const
-{
-    for (int i = 0; i < nresults_; i++) {
-        printf("%s\n", results_[i]);
-    }
 }

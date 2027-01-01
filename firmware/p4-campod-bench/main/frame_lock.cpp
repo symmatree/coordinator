@@ -1,16 +1,17 @@
 #include "frame_lock.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 #include "driver/gpio.h"
 #include "driver/mcpwm_cap.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "hal/mcpwm_ll.h"
 
 #include "geometry.hpp"
+#include "heartbeat.hpp"
 #include "log.hpp"
 #include "pps_lock.h"
 
@@ -20,18 +21,16 @@ enum Channel : int { kPulse, kFrameEnd, kChannels };  // capture channels, in th
 struct Stamp {
     int channel;
     uint32_t count;
+    int64_t at_us;
 };
 
 static QueueHandle_t s_stamps;
-static volatile unsigned s_stamps_lost;
 
 static bool IRAM_ATTR on_stamp(mcpwm_cap_channel_handle_t h, const mcpwm_capture_event_data_t *e, void *channel)
 {
-    Stamp s = {.channel = (int)(intptr_t)channel, .count = e->cap_value};
+    Stamp s = {.channel = (int)(intptr_t)channel, .count = e->cap_value, .at_us = esp_timer_get_time()};
     BaseType_t woken = pdFALSE;
-    if (xQueueSendFromISR(s_stamps, &s, &woken) != pdTRUE) {
-        s_stamps_lost = s_stamps_lost + 1;
-    }
+    xQueueSendFromISR(s_stamps, &s, &woken);
     return woken == pdTRUE;
 }
 
@@ -76,53 +75,58 @@ void FrameLock::run()
         Stamp s;
         xQueueReceive(s_stamps, &s, portMAX_DELAY);
         if (s.channel == kPulse) {
-            double dt = pps_lock_pulse(&lock, s.count);
+            const double dt = pps_lock_pulse(&lock, s.count);
+            {
+                std::lock_guard guard(mutex_);
+                pulse_us_ = s.at_us;
+                pulse_ = lock.pulse;
+            }
             if (dt != 0 && (dt < 0.999 || dt > 1.001)) {
-                odd_pulses_++;
                 g_log.line("pps interval_s=%.6f", dt);
             }
             continue;
         }
         pps_lock_out_t o;
         pps_lock_frame(&lock, s.count, &o);
-        esp_err_t err = camera_.set_frame_lines(o.lines);
-        write_errors_ += err != ESP_OK;
+        const esp_err_t err = camera_.set_frame_lines(o.lines);
         frames_++;
-        if (!o.valid) {
-            g_log.line("lock sensor_frame=%d no pulse yet", frames_);
-            continue;
+        const double us = o.err_s * 1e6;
+        {
+            std::lock_guard guard(mutex_);
+            frame_us_ = s.at_us;
+            aligned_ = o.valid && std::fabs(us) < kToleranceUs;
         }
-        double us = o.err_s * 1e6;
-        count(us, o.jump);
-        printf("lock %d pulse %lu err_us %+.1f lines %d%s\n", frames_, (unsigned long)o.pulse, us, o.lines,
-               o.jump ? " jump" : "");
         g_log.line("lock sensor_frame=%d pulse=%lu err_us=%.2f lines=%d integral=%.3f jump=%d i2c=%s", frames_,
                    (unsigned long)o.pulse, us, o.lines, lock.integral, o.jump, esp_err_to_name(err));
     }
 }
 
-void FrameLock::count(double err_us, bool jump)
+uint16_t FrameLock::heartbeat() const
 {
-    double size = std::fabs(err_us);
-    jumps_ += jump;
-    if (!locked_at_ && size < kToleranceUs) {
-        locked_at_ = frames_;
-    }
-    if (locked_at_ && frames_ >= locked_at_ + kSettleFrames) {
-        counted_++;
-        outside_ += size > kToleranceUs;
-        sum_ += err_us;
-        sum2_ += err_us * err_us;
-        worst_ = std::max(worst_, size);
-    }
+    // Frames and pulses come a second apart: half as long again without one is one missed.
+    static constexpr int64_t kLate = 1500000;
+    std::lock_guard guard(mutex_);
+    const int64_t now = esp_timer_get_time();
+    const bool pps = pulse_us_ && now - pulse_us_ < kLate, camera = frame_us_ && now - frame_us_ < kLate;
+    return (camera ? Heartbeat::kCamera : 0) | (pps ? Heartbeat::kPps : 0) |
+           (second_of_0_ ? Heartbeat::kTimeKnown : 0) | (camera && pps && aligned_ ? Heartbeat::kAligned : 0);
 }
 
-void FrameLock::log_result() const
+void FrameLock::set_time(uint64_t utc_us, uint64_t at_us)
 {
-    double n = counted_ ? counted_ : 1;
-    g_log.result("RESULT test=\"pps lock\" sensor_frames=%d inside_%.0fus_from_frame=%d jumps=%d "
-                 "then_frames=%d outside=%d err_us_mean=%.2f err_us_rms=%.2f err_us_worst=%.2f "
-                 "odd_pulses=%d stamps_lost=%u write_errors=%d",
-                 frames_, kToleranceUs, locked_at_, jumps_, counted_, outside_, sum_ / n, std::sqrt(sum2_ / n),
-                 worst_, odd_pulses_, s_stamps_lost, write_errors_);
+    uint32_t pulse, second_of_0;
+    {
+        std::lock_guard guard(mutex_);
+        const int64_t since = (int64_t)at_us - pulse_us_;
+        if (pulse_us_ == 0 || since < 0 || since > 1000000) {
+            return;  // no pulse to name
+        }
+        pulse = pulse_;
+        second_of_0 = (uint32_t)((utc_us - since + 500000) / 1000000) - pulse;
+        if (second_of_0_ == second_of_0) {
+            return;
+        }
+        second_of_0_ = second_of_0;
+    }
+    g_log.result("time pulse=%lu is second=%lu", (unsigned long)pulse, (unsigned long)(second_of_0 + pulse));
 }
