@@ -130,22 +130,14 @@ The RTC breakout sits on this board rather than at the end of a cable: hookup wi
 1 pF/cm, so six inches between SQW and the first tier would add ~15 pF to a ~50 pF budget and put
 the edge back out of spec.
 
-**The falling edge is the top of the second, and it is also the driven one -- inferred, not
-yet measured.** The DS3234 datasheet (p. 11): "The countdown chain is reset whenever the
-seconds register is written [...] The 1Hz square-wave output, if enabled, transitions high
-500ms after the seconds data transfer." The seconds register increments at write+*n* and the
-output goes high at write+0.5+*n*, so the rising edge sits on the half second -- **provided
-the output is 50% duty, which the datasheet does not state anywhere.** It is near-certain:
-the 1 Hz is a tap off the same binary divider chain that clocks the seconds counter, so it
-is symmetric by construction. But that is an argument from how the part must work, not a
-line to cite, and the timing design rests on it.
+**The falling edge is the top of the second, and it is also the driven one.** The DS3234
+datasheet (p. 11): "The countdown chain is reset whenever the seconds register is written
+[...] The 1Hz square-wave output, if enabled, transitions high 500ms after the seconds data
+transfer." The seconds register increments at write+*n* and the output goes high at
+write+0.5+*n*, so the rising edge sits on the half second, given 50% duty, which the
+datasheet does not state. Seth measured the duty as 50% (2026-12-31).
 
-Two bench tests settle it, neither needing a scope. Poll the seconds register over SPI and
-compare the monotonic timestamp of the increment against the PPS timestamps for each edge --
-whichever edge the increment coincides with is the second. Or set `capture_clear=1` on the
-overlay and read the assert-to-clear spacing; 0.5 s confirms the duty.
-
-If it holds, the edge worth timestamping and the fast edge are the same one, since
+So the edge worth timestamping and the fast edge are the same one, since
 `INT/SQW` is open-drain: the falling edge is actively pulled down while the rising edge is
 the pull-up's RC curve. The design did not arrange that and got it anyway.
 
@@ -156,6 +148,29 @@ transition spec applies -- it stops the input dwelling in its linear region, whi
 produce spurious transitions and corrupt the whole waveform including the falling one. The
 consequence worth having: the jitter eventually measured is the part plus the buffer, with
 no hardware term anyone can tune.
+
+**Measured edges (Seth, scope, 2026-12-31), on one of this board's outputs** (a falling-edge
+capture is `datasets/scope-traces/pps-board/20261231-protoboard.{png,psdata}` on the NAS: the
+breakout's SQW and a pigtail on one output channel, trigger on the output at about 1.8 V)**:** falling, about
+10 ns to pass 2 V, then about another 50 ns to a fraction of a volt; rising, about 20 ns to
+2 V and about 70 ns to 3.3 V. Against the breakout's SQW line (the buffer's input): on the
+falling edge the source starts about 50 ns before the output passes 2 V and is nearly done by
+then, the two falling at the same slope; on the rising edge the output starts later than the
+source and finishes sooner, the source rising more slowly. The output lags the source on both
+edges. 2 V is the scope's trigger level, not a threshold of the circuit. An undershoot at the bottom
+of the falling edge appeared in one measurement and not in another; neither showed more than
+about 0.1 V below 0 V for a couple of microseconds, nothing near a second edge or the inputs'
+clamp voltage.
+
+A second capture's samples, the output alone at 0.25 ns per sample
+(`datasets/scope-traces/pps-board/20261231-0002-protoboard.txt`, Channel B; Channel A carries
+no signal): 3.36 V to 0 V, 90-10% fall 44 ns (90-50% in 11.7 ns, 50-10% in 32.6 ns), about
+0.13 V/ns at 50%, one crossing each of 2.0, 1.65 and 0.8 V.
+
+These were taken to look for artifacts of the hand-wired construction that traces would clean
+up; none showed. Seth's conclusion: the protoboard's PPS signal is clean, and the move to the
+Coordinator HAT is for its socketed connectors and power distribution, not for PPS signal
+reasons.
 
 **Writing the seconds register moves the edge, and the design does write it.** The chain
 resets on a write, so the correction both steps the phase and makes one second the wrong

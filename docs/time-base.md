@@ -483,15 +483,6 @@ Look at it first.
 
 ## Not measured
 
-- **The duty cycle.** That the falling edge is *on* the second follows from the 500 ms
-  figure plus an assumption of 50% duty, which the datasheet does not state. The 1 Hz is a
-  tap off the same binary divider as the seconds counter, so it is symmetric by
-  construction -- an argument from how the part must work, not a citation. Settled on the
-  bench by polling the seconds register against the PPS timestamps, or by
-  `capture_clear=1` and reading assert-to-clear spacing.
-- **Edge slope.** Every figure in the hardware doc is computed from worst-case datasheet
-  capacitance. The falling edge is the one worth characterising, since it is the one
-  timestamped.
 - **Whether the shutters actually fire together.** The campods run libcamera's software
   sync with campod-se pacing (`CAMPOD_SYNC_LEADER` in
   `stacks/campod/campod-camera.container`). The sharpest available instrument is a bright
