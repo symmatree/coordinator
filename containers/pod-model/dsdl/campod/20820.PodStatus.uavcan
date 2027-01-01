@@ -1,0 +1,53 @@
+#
+# What a pod is doing, once a second. Measurements, not judgements.
+#
+
+uint2 IDLE = 0
+uint2 WAITING = 1           # to record, and can't yet: why says what for
+uint2 RECORDING = 2
+uint2 doing
+bool card_mounted
+bool camera_streaming
+bool time_known
+bool reserving              # setting a file aside on the card
+bool updating
+bool on_trial               # new firmware, not yet up long enough on the bus to be kept
+bool held_back              # after quick resets: on the bus, card and camera left alone
+void7
+
+# This recording, or the last one.
+uint32 first_second         # its first frame's
+uint32 good
+uint16 overwritten
+uint16 never_split
+uint16 not_written
+uint16 files
+
+# The last frame, and the pulse.
+uint32 sensor_frame         # since the sensor started
+uint32 second               # the UTC second it is centred on; 0 without the time
+float32 offset_us           # its middle less the pulse
+uint16 frame_lines          # the frame length last written
+uint16 odd_pulses           # intervals between pulses that were not a second, since boot
+
+# The card.
+uint8 card_mhz              # 100 in SDR50, 40 at high speed
+uint32 card_free_mb
+uint16 slowest_write_ms     # of one frame, since the last PodStatus
+uint8 buffer_peak_percent   # likewise
+
+# The sensor.
+uint16 exposure_lines
+uint16 gain_code
+uint16 i2c_errors           # since boot
+uint16 link_errors          # frames with an error flagged by the CSI receiver, since boot
+int8 sensor_celsius
+
+# The board.
+int8 chip_celsius
+uint8 reset_reason          # esp_reset_reason_t
+uint16 bus_errors           # CAN, since boot
+
+uint8[<=32] wanted          # the stream ID last heard in Record
+uint8[<=32] recording       # the one being recorded
+uint8[<=60] why             # they differ
