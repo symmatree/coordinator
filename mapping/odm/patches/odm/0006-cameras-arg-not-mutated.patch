@@ -1,0 +1,16 @@
+diff --git a/opendm/camera.py b/opendm/camera.py
+index ee78caf..a91405f 100644
+--- a/opendm/camera.py
++++ b/opendm/camera.py
+@@ -48,8 +48,9 @@ def get_opensfm_camera_models(cameras):
+             else:
+                 osfm_camera_id = camera_id
+             
+-            # Add "_prior" keys
+-            camera = cameras[camera_id]
++            # Add "_prior" keys, on a copy: args.cameras is saved to options.json afterwards, and an
++            # edited copy there makes the next run see --cameras as changed and rerun from dataset
++            camera = dict(cameras[camera_id])
+             prior_fields = ["focal","focal_x","focal_y","c_x","c_y","k1","k2","p1","p2","k3"]
+             valid_fields = ["id","width","height","projection_type"] + prior_fields + [f + "_prior" for f in prior_fields]
+ 
