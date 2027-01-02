@@ -15,6 +15,7 @@
 
 #include "can_node.hpp"
 #include "frame_lock.hpp"
+#include "heartbeat.hpp"
 #include "log.hpp"
 
 // The CAN Pal: ../../p4-link-bench/README.md.
@@ -51,14 +52,15 @@ static bool IRAM_ATTR on_receive(twai_node_handle_t h, const twai_rx_done_event_
 
 class Host final : public CanNode::Host {
    public:
-    explicit Host(FrameLock &lock) : lock_(lock) {}
+    Host(FrameLock &lock, const std::atomic<bool> &card) : lock_(lock), card_(card) {}
     uint64_t now_us() override { return (uint64_t)esp_timer_get_time(); }
-    uint16_t heartbeat() override { return lock_.heartbeat(); }
+    uint16_t heartbeat() override { return lock_.heartbeat() | (card_ ? Heartbeat::kCard : 0); }
     void time(uint64_t utc_us, uint64_t at_us) override { lock_.set_time(utc_us, at_us); }
     bool send(uint32_t id, const uint8_t *data, uint8_t len) override;
 
    private:
     FrameLock &lock_;
+    const std::atomic<bool> &card_;
 };
 
 // The driver keeps a pointer to a frame until it has gone out, so each has a slot of its own, one more
@@ -97,10 +99,9 @@ static CanNode::Identity identity()
     return who;
 }
 
-static void can_task(void *lock)
+static void can_task(void *host)
 {
-    static Host host(*(FrameLock *)lock);
-    static CanNode node(host, identity());
+    static CanNode node(*(Host *)host, identity());
     for (uint8_t address = 0;;) {
         Frame f;
         for (TickType_t wait = pdMS_TO_TICKS(10); xQueueReceive(s_received, &f, wait) == pdTRUE; wait = 0) {
@@ -119,8 +120,9 @@ static void can_task(void *lock)
     }
 }
 
-void can_bus_start(FrameLock &lock)
+void can_bus_start(FrameLock &lock, const std::atomic<bool> &card)
 {
+    static Host host(lock, card);
     s_received = xQueueCreate(64, sizeof(Frame));
     twai_onchip_node_config_t cfg = {};
     cfg.io_cfg.tx = kTx;
@@ -135,5 +137,5 @@ void can_bus_start(FrameLock &lock)
     cbs.on_rx_done = on_receive;
     ESP_ERROR_CHECK(twai_node_register_event_callbacks(s_twai, &cbs, nullptr));
     ESP_ERROR_CHECK(twai_node_enable(s_twai));
-    xTaskCreatePinnedToCore(can_task, "can", 8192, &lock, 8, nullptr, 0);
+    xTaskCreatePinnedToCore(can_task, "can", 8192, &host, 8, nullptr, 0);
 }
