@@ -46,7 +46,10 @@ it is done (`20261225-planar-diff`).
 **Why it would:** a small fast buffer in front of slower flash, emptied when it is full (Seth). That it also drains while idle is what
 `20261226-stall-rest` rules out for this card. What the card is doing inside is not known.
 
-**Would decide it:** the same on the cards now in the pods. Three of the four are another model.
+**On main's firmware** (`20270102-mainline-four-pods`, 126 to 166 MB a pod): the same card paused for 2.9 s at 4 and at 141 MB, and for 0.6 s at 54. The three pods with another
+model of card did not pause at all, where this one would have at least once. So it may be this card and not cards.
+
+**Would decide it:** a longer recording on the other model, past several times 90 MB.
 
 ## 3. Reserving a file during a recording brings on an extra pause
 
