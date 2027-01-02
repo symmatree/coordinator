@@ -34,8 +34,13 @@ docker build -t p4-link-bench . && docker run --rm -v "$PWD/out:/out" p4-link-be
 esptool --chip esp32p4 -p /dev/ttyACM0 write-flash 0x0 out/p4-link-bench-rev-lt3.bin
 ```
 
-`rev-lt3` is for chips below v3.0, `rev3` for v3.0 and later.
+`rev-lt3` is for chips below v3.0, which is what the pods have.
 
 ## Results
 
-The CAN runs, all at 250 kbit/s, are in [feather-slcan/README.md](feather-slcan/README.md).
+The CAN runs, at 250 kbit/s and 1 Mbit/s, are in
+[feather-slcan/README.md](feather-slcan/README.md).
+
+**PPS, 2026-12-25,** on the vehicle-style cable, stamped in a GPIO interrupt with nothing else
+running: over 211 intervals, 4.9 us longer than one second on the P4's clock, sd 0.3 us, worst
+5 us. Intervals counted as suspect were from while the cable was being wired.
