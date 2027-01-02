@@ -21,8 +21,8 @@ observes, surfaces and confirms with analysis; it does not take those problems o
 
 ## The charge on this file
 
-Update it at the END of a session, not during. A working period is not a place for small
-edits to a handoff.
+Keep one running PR for it through a session and update that PR as work lands (Seth,
+2026-12-19), so the handoff never waits on the session's end to be written.
 
 Two subtractions keep it honest. When something here becomes a durable fact about the system
 it graduates to a real doc -- `docs/flight-data-interpretation.md` is where most of this
@@ -71,7 +71,7 @@ where are that island's edges" terminates.
    deliberately free of interpretation; the arguments live in the theory ledger.
 6. **`analysis/README.md`** -- index of what each module and notebook does.
 
-## Where things stand (2026-12-14)
+## Where things stand (2026-12-19)
 
 **The vehicle** (flight-platform's handoff has the detail): rebuilt after 2026-11-16 with new
 motors, a replacement ESC on stock AM32 v2.22, the former backup FC on Copter 4.7.3, a taller GPS
@@ -82,12 +82,18 @@ A pod carries zero, one or two ADXL345s by flight; the flight's README says whic
 gravity says which chip select is which mount (`docs/rekon10/vibration-testing.md`, section 6).
 
 **Open, this role's:**
-- coordinator#977 is merged (2026-12-14): sortie times come once from `flight-analysis`, from the
-  FC's land detector, in `flight-analysis-<log>.json`, and the per-pod notebooks read them (Seth:
-  consume it from the JSON, not parallel copies). Its first runner run is the 2026-12-15 04:00 UTC
-  nightly, which redoes every flight.
 - coordinator#976: the FC's own vibration spectrum without pod accelerometers. Seth: a
   nice-to-have, since he plans to keep at least the two on campod-sw.
+
+**Intervals.** `flight-analysis-<log>.json` carries the sortie times from the FC's land detector
+and three intervals; every other notebook reads them from there (Seth: consume it from the JSON,
+not parallel copies). Anything about the flight itself uses `armed` (arm to disarm, or the whole
+log if never armed). `collecting` is for the mapping outputs, to keep them to the intended survey
+spans and off transit legs (Seth's words): it comes from the `NVF` "collect" rows the FC echoes,
+from a mission's markers or, since coordinator#999, a bench's `coord collect`. A log with no
+collect start falls back (bench before coordinator#999: whole log; armed, no rows: arm to disarm).
+The relay announces itself before the log opens, so an armed relay-era flight with no start cannot
+be told from one before the script, and reads as arm to disarm.
 
 **The runner** (`analysis/runner.py`, run by the tiles `tanka/environments/flight-analysis/`
 Argo workflow) is how every flight is analysed. A new flight gets it the moment it is collected,
@@ -140,6 +146,26 @@ its RPM statistics (coordinator#977).
 
 **2026-11-07-crash:** a NW motor failure on the climb (RPM per command fell 36%), the first `CAM`
 PPS edges in flight, and the flight `time-sync`'s edge map was first tested on. The README has it.
+
+**Links.** The ground record of a flight is both ground tlogs: the ELRS backpack's and, since
+coordinator#997, the mLRS one (`ground/mlrs-*.tlog`). The ELRS backpack reaches mavproxy over
+wifi, and its tlog having gaps or stopping early is expected (Seth); `flight-analysis`'s links rows
+give each tlog's `span_s` so a short one is not read as loss, and count the FC's own frames apart
+from forwarded components (coordinator#1002). The mLRS Ranger is a fixed station on the attic
+floor, so `link-map` reads mLRS against range and bearing from it (coordinator#1001); `RAD` holds
+both radios' reports (interpretation doc, `RAD` row). On 2026-12-13-map-attempt-2 the downlink fell
+with range (median -53 dBm at 40-50 m to -65 at 80-100 m; the farthest point was 104 m). By height,
+from a hand run and not yet in `link-map`: on both the climb and the descent over the pad it was
+weakest from about 6 to 18 m above home and near the ceiling above about 20 m. Seth expected a
+height dependence from the house's structure, possibly a conductor at that angle. One flight,
+mostly small bins; an observation.
+
+**2026-12-19-calibration** (stepped rotation, then a box flown by hand; nw and se collected, sw
+not yet, ne did not fly): the runner ran it, but the pods' PPS edges were lost on the devices
+(the pps journal's size cap dropped the flight boot's file first; coordinator#889), so the pods do
+not map to FC time and `image-sharpness-vs-motion` / `vibration-spectrogram` did not run. No
+fallback mapping was built: Seth, this flight is for the record only. The longest flight yet: 886 s armed, 6153 mAh, lowest loaded 18.63 V. RTK went
+from fixed to float about 757 s into the log and stayed float to landing.
 
 **The mapping role** (`agents/mapping/`) covers photogrammetry and the world observations; this
 role covers the flight, the capture mechanics and the vehicle.
