@@ -17,7 +17,7 @@ from dronecan.app.node_monitor import NodeMonitor
 from dronecan.driver.common import CANFrame
 from dronecan.node import Node
 
-CAMERA, PPS, TIME, ALIGNED, CARD = 1, 2, 4, 8, 16
+CAMERA, PPS, TIME, ALIGNED = 1, 2, 4, 8
 
 
 class Bus:
@@ -87,13 +87,13 @@ def main() -> None:
     assert (info.hardware_version.major, info.hardware_version.minor) == (1, 3)
 
     s = dronecan.uavcan.protocol.NodeStatus()
-    assert all(x.vendor_specific_status_code == CAMERA | PPS | ALIGNED | CARD and x.health == s.HEALTH_WARNING
+    assert all(x.vendor_specific_status_code == CAMERA | PPS | ALIGNED and x.health == s.HEALTH_WARNING
                for x in status.values()), status
     t = dronecan.dronecan.protocol.GlobalTime()
     t.timestamp.usec = 1798840000400000
     node.broadcast(t)
     wait("the time known by all, and so ready",
-         lambda: all(x.vendor_specific_status_code == CAMERA | PPS | ALIGNED | CARD | TIME and x.health == s.HEALTH_OK
+         lambda: all(x.vendor_specific_status_code == CAMERA | PPS | ALIGNED | TIME and x.health == s.HEALTH_OK
                      for x in status.values()), 3)
     assert len(bus.said) == 4 and all(x.startswith("time 1798840000400000 age ") for x in bus.said), bus.said
     assert all(int(x.split()[-1]) < 50000 for x in bus.said), bus.said

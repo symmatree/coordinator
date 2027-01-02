@@ -32,9 +32,8 @@ DroneCAN at 250 kbit/s, on libcanard's C++ API. Only standard messages, so any D
   | 1 | PPS | a pulse came in the last second |
   | 2 | time known | it has been told which second a pulse was |
   | 3 | aligned | the last frame's middle was within 200 us of a pulse |
-  | 4 | card | the card mounted |
 
-  Health is OK with all of them on, and WARNING otherwise. Uptime going back shows a restart.
+  Health is OK with all four on, and WARNING otherwise. Uptime going back shows a restart.
 - **`dronecan.protocol.GlobalTime`**, from anyone, says which second the last pulse was. Pulses are counted from there.
 - **`uavcan.protocol.GetNodeInfo`** answers with the chip's ID and revision and the firmware's hash.
 

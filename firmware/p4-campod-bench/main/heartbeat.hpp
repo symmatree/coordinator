@@ -8,7 +8,6 @@ struct Heartbeat {
     static constexpr uint16_t kPps = 1 << 1;        // a pulse came in the last second
     static constexpr uint16_t kTimeKnown = 1 << 2;  // it has been told which second a pulse was
     static constexpr uint16_t kAligned = 1 << 3;    // the last frame's middle was within 200 us of a pulse
-    static constexpr uint16_t kCard = 1 << 4;       // the card mounted
 
-    static constexpr uint16_t kReady = kCamera | kPps | kTimeKnown | kAligned | kCard;
+    static constexpr uint16_t kReady = kCamera | kPps | kTimeKnown | kAligned;
 };

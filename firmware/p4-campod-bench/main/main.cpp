@@ -2,7 +2,6 @@
 //
 // From power-on it is on the CAN bus and the network, and the camera runs, held on the PPS. It does not record.
 
-#include <atomic>
 #include <iterator>
 
 #include "driver/usb_serial_jtag.h"
@@ -45,14 +44,13 @@ extern "C" void app_main()
 
     static Camera camera;
     static FrameLock lock(camera);
-    static std::atomic<bool> card = false;
 
     // None of these waits on another: a pod with no card or no camera is still on the bus, and says so.
-    can_bus_start(lock, card);
+    can_bus_start(lock);
     web_server_start();
     if (camera.find() && camera.set_up() && camera.allocate() && camera.start_receiver()) {
         lock.start();
         camera.start(FrameLock::stamp_frame_end);
     }
-    card = card_mount();
+    card_mount();
 }

@@ -79,9 +79,9 @@ the time since the pod started, so that a restart shows, and these flags:
 | PPS | a pulse came in the last second |
 | time known | the pod has been told which second a pulse was |
 | aligned | the last frame's middle was within 200 us of a pulse |
-| card | the card mounted |
 
-They are all there from power-on, recording or not. A pod with all of them on is ready to record. Two more go with
+All four are measured from power-on, recording or not. With all of them on, the camera is
+running on the pulse and its frames can be labelled. Two more go with
 recording: whether the pod is recording, and whether the last image was saved.
 
 Firmware build, chip revision and board ID don't change while it runs, and are answered when asked for.

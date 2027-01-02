@@ -13,7 +13,7 @@
 #include "../main/heartbeat.hpp"
 
 struct PipeHost final : CanNode::Host {
-    uint16_t flags = Heartbeat::kCamera | Heartbeat::kPps | Heartbeat::kAligned | Heartbeat::kCard;
+    uint16_t flags = Heartbeat::kCamera | Heartbeat::kPps | Heartbeat::kAligned;
     uint64_t now_us() override
     {
         timespec t;
