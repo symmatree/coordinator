@@ -38,6 +38,7 @@ the app images, never an implicit move.
 |-------|------|--------------|--------------|-------|
 | `sh1106-display` | arm64 | -- | `debian@digest` | small; no heavy shared content |
 | `coordinator-mavlink` | arm64 | -- | `debian@digest` | small; no heavy shared content |
+| `can-pods` | arm64 | -- | `debian@digest` | small; no heavy shared content |
 | `oak-capture` | arm64 | `oak-capture-base@digest` | `debian@digest` (same as coordinator-mavlink) | the runtime adds depthai's two shared libraries, ~23 MB |
 | `campod-camera` | arm64 | -- | `debian@digest` (via `BASE_IMAGE`) | small; adds the Raspberry Pi apt suite for matched `libcamera`/`picamera2` |
 | `flir-camera` | arm64 | -- | `debian@digest` | small; Debian's own Aravis and PyGObject, plus one hash-pinned `simplejpeg` wheel |

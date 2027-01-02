@@ -155,6 +155,22 @@
       driver={{ campod_gadget_host_drivers | join(';') }};
   notify: Reload NetworkManager connections
 
+# The P4 pods' CAN bus (coordinator#1044). No [Install]: nothing starts it but the bridge
+# being there.
+- name: Install the CAN bridge unit
+  ansible.builtin.template:
+    src: can-bridge.service.j2
+    dest: /etc/systemd/system/can-bridge.service
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Start the CAN bridge when it is plugged in
+  ansible.builtin.copy:
+    src: 90-can-bridge.rules
+    dest: /etc/udev/rules.d/90-can-bridge.rules
+    mode: "0644"
+  notify: Reload udev rules
+
 - name: Configure power-bounce resilience
   ansible.builtin.include_role:
     name: power-resilience

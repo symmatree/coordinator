@@ -1,0 +1,4 @@
+---
+# slcand's -s number for the P4 pods' CAN bus: 5 is 250 kbit/s. The pods' firmware has to
+# be at the same rate.
+coordinator_can_slcan_speed: 5

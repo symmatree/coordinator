@@ -95,6 +95,13 @@ for stack in sorted((REPO / "stacks").iterdir()):
             # monotonic.
             check(f"{name}: starts eagerly, not after time-sync.target",
                   "time-sync.target" not in text)
+        elif name == "can-pods":
+            # With the USB bridge that makes can0, and not with the stack: a pod needs an
+            # address and the time whether or not anything is collecting.
+            check(f"{name}: starts and stops with can-bridge.service",
+                  "WantedBy=can-bridge.service" in text
+                  and "BindsTo=can-bridge.service" in text)
+            check(f"{name}: NOT PartOf the stack target", f"PartOf={target}" not in text)
         else:
             # WantedBy brings the stack up at boot; PartOf makes one stop take it down.
             check(f"{name}: WantedBy the stack target", f"WantedBy={target}" in text)

@@ -1,0 +1,3 @@
+# The RP2040 CAN Feather running firmware/p4-link-bench/feather-slcan. Plugging it in
+# starts can-bridge.service, which makes can0 of it.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="239a", ATTRS{idProduct}=="812f", SYMLINK+="can-bridge", TAG+="systemd", ENV{SYSTEMD_WANTS}+="can-bridge.service"
