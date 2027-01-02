@@ -36,8 +36,12 @@ re-learned by collision.
 - coordinator#1043: what is left to build, and what Seth has settled about it.
 - `firmware/p4-bench/experiments.md` (coordinator#1056): what we think is true, with the evidence for and against each claim. That is its job. What a
   run was is in its `run.json`, not there. December's results are directional until main's firmware reproduces them.
-- `firmware/p4-imx708-bench`, `p4-jpeg-bench`, `p4-sd-bench`, `p4-link-bench`, `p4-pps-bench`: the camera, the recording's format and its reader, the card, the
-  CAN bridge, the camera's timing.
+- **The five other `firmware/p4-*-bench` directories are part of the problem, not a model to follow.** Each is a firmware built for one test, which is what Seth wants rid of, and
+  the pod's own firmware now does what they did. Don't extend them, flash them or write another. Some of what is in them is still used:
+  - `p4-imx708-bench`: `make_regs.py`, for a new board's camera registers, and the notes on the camera;
+  - `p4-jpeg-bench`: `split_stream.py`, which reads a recording, and the format;
+  - `p4-link-bench`: the Feather bridge's program, and the wiring;
+  - `p4-sd-bench`, `p4-pps-bench`: notes only, on the card and on the camera's timing.
 - coordinator#1021 (ADXL345) and coordinator#1022 (LEDs), not started.
 
 ## Where things stand (2027-01-02)
