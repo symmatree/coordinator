@@ -61,7 +61,7 @@ lost to it: the card pauses for seconds at a time, and the ring holds what arriv
 - **When:** at power-on and after a recording, while nothing is being written. During a recording, just after the card has paused and the
   ring has emptied, when the next pause is furthest off; or from halfway through the file, if it has not paused by then.
 - **Why 1 GB:** a file lasts about four minutes at 4 MB a frame, and reserving one takes 3 s idle and up to 10 s while recording. Larger
-  means fewer switches and longer to reserve. A reset leaves what is unused of two files behind until they are deleted. It is a size that
+  means fewer switches and longer to reserve. A reset leaves the unused part of the file it was writing taken, until that file is deleted. It is a size that
   works, not the best of several tried.
 - **The ring** (14.9 MB) is the right size for this as long as it sometimes fills and frames are not lost. It carries a pause of 2.8 s at up to
   about 4.9 MB a frame, so several larger ones in a row can lose some. Those are named in the recording.
