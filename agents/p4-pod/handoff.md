@@ -48,7 +48,8 @@ re-learned by collision.
   changed it. Not written.
 - **The coordinator's half** is flight-platform's: coordinator#1060 has addresses and the time, and starting and stopping comes after. Until it is installed, something
   has to do both by hand. `session.py` in that run's directory is what did; it is a test script, not a start on anything.
-- **Open PRs:** coordinator#1056, for Seth to read. coordinator#1039, coordinator#1050 and coordinator#1051 are superseded, and say so; don't build on them.
+- **For Seth to read:** coordinator#1056, the experiments document, and coordinator#1051, four scripts that analyse a recording. coordinator#1039 and coordinator#1050 are obsolete: nothing in
+  them is to be taken up.
 
 ## The bench
 
@@ -85,6 +86,7 @@ coordinator, which has the Feather bridge on its USB. Seth keeps a fifth board, 
 - **Bring the design before the code, and small.** coordinator#1039 and then coordinator#1050 were each a finished bundle he saw too late, with decisions in them that
   were his. What was good in them went down with the rest. One thing to a PR, from fresh `origin/main`, never stacked; a finished small thing gets
   its own at once.
+- **Finish with a PR.** It is for merging, or cut down to what is worth keeping, or obsolete and closed with its branch. "Closed, but I'll keep the branch" is a decision not made.
 - **An agreed plan is agreed.** Don't swap it, and don't sit on it: a day went by with nothing written after "next I'll write step 2". When nothing
   blocks the next step, do it, and when something does, say what.
 - **He asks a question to get its answer.** Not a correction of his wording, a new proposal, or a request for permission. If he was right, say so and stop.
