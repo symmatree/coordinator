@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The sensor's row time from the bands mains lighting puts in its frames (experiments.md, topic 5).
+"""The sensor's row time from the bands mains lighting puts in its frames (claim 5 in experiments.md).
 
     mains_bands.py <directory with NNN_Gr.jpg and NNN_Gb.jpg> 003 005 020 [--mains 60]
 

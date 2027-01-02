@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Is every frame of a marked run accounted for, and is each saved one the frame it says it is?
 
-    check_commits.py <run directory>       run*.p4s in it, from the overrun image (experiments.md, topic 4)
+    check_commits.py <run directory>       one pod's recording, every frame painted (claim 1 in experiments.md)
 
 The sensor paints frame n a flat colour, 200 + 40 (n' % 16) in 10 bits, n' the frame number some fixed
 count of frames earlier: the colour is written after a frame ends and takes that long to show. The first

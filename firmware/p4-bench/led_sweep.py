@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Where the PPS LED's light goes out, by row and lock offset (experiments.md, topic 5).
+"""Where the PPS LED's light goes out, by row and lock offset (claim 5 in experiments.md).
 
     led_sweep.py <directory split_stream.py wrote> [--exposure-lines 190]
+
+The recording it reads: a dark room with the coordinator's PPS light in view, 20 ms of exposure, and the alignment offset stepped
+from -32 to +32 ms in 4 ms steps, in a shuffled order, 30 frames each.
 
 Frames are averaged by offset, and in blocks of 8 x 8 red pixels. A block's light, between its level at the
 earliest offsets (lit) and the latest (dark), is the part of the row's exposure that came before the light

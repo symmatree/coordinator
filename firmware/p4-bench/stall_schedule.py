@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Where the card's extra work falls, by how much has been written (experiments.md, topic 8).
+"""Where the card's extra work falls, by how much has been written (claim 2 in experiments.md).
 
-    stall_schedule.py <run directory> [...]     recordings with commits
+    stall_schedule.py <directory> [...]     one pod's recording in each, all its files
 
 A write's extra time is what it took beyond the run's median for frames within 20% of its size. Extra of over
 0.1 s in frames no more than 3 apart is one piece of work, however it was split.
