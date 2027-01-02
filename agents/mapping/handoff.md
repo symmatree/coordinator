@@ -64,52 +64,52 @@ work to do. The session's own notebook pod is on lancer too, so a heavy job comp
 memory. Ask Seth for the runs a
 piece of work needs, sized and sequenced against that.
 
-## Where the work stands (2026-12-16)
+## Where the work stands (2026-12-22)
 
-Findings are in `mapping/house-model-experiments.md` (campod topic, map attempt 2 in the log, rolling
-shutter topic). What is open:
+Findings are in `mapping/house-model-experiments.md` (campod topic, rolling shutter topic, the
+`min_num_features` theory), `mapping/calibration-flight.md` and `mapping/sim/experiments.md` (topic 9).
+Nothing is running. What is open:
 
-- **The rig run on map attempt 2 (coordinator#962, its latest comment has the runs).** ODM is now built
-  from source on lancer with coordinator's patches (`mapping/odm/patches/`, tiles `odm-build`, 13-19 min;
-  image `ghcr.io/symmatree/tiles/odm:main` / `:sha-<coordinator commit>`, labels name what went in). Two
-  full runs on the earlier image OOM'd in `reconstruct`; the in-run covariance patch is the likely cause
-  and is removed (coordinator#993). A 20-still rig test then hit an OpenSfM bootstrap bug, fixed by
-  coordinator#994. Its 20-still test (`runs/flight-2026-12-13-map-attempt-2-legs20-rig-44e093d`) passed
-  from a same-capture pair, but in 3 partial reconstructions (12 + two small) where an earlier run made
-  one; compare with the full run. **Running: `runs/flight-2026-12-13-map-attempt-2-legs-rig`** (workflow
-  `flight-s985k`, image `ghcr.io/symmatree/tiles/odm:sha-44e093d`, 880 legs stills, to `odm_report`).
-  Read its `run-record/` when it ends: memory through `reconstruct` without the covariance patch decides
-  whether that patch caused the earlier OOMs. Then its free pair on the same stills to the end of OpenSfM.
-- **Lens covariance (coordinator#972):** a separate step after `reconstruct` on the saved reconstruction,
-  OpenSfM's own bundle setup at zero iterations, points eliminated before inverting. Meets Seth's
-  requirement: nothing is re-optimised. Seth's direction: small footprint, perhaps a verb on OpenSfM's
-  own command line.
-- **Run records:** every mapping workflow ends with `run-record` (coordinator `mapping/run_record.py`,
-  `mapping/run-record.ipynb`): the Workflow object, Mimir series and Loki logs as received, rendered, in
-  the run's `run-record/<workflow>/`. A kernel OOM's detail is in Loki (`{job="integrations/talos"}`);
-  lancer's `dmesg` buffer is flooded by ACPI warnings and holds only minutes.
-- **Stills:** `mapping/select-stills.ipynb`'s `mission_items` rule cuts a flight to its survey legs. From
-  coordinator#982/#983 the pods capture only on the legs, so new flights need only the quality cuts.
-- **ODM build moves to coordinator CI (Seth, 2026-12-16):** coordinator#995 adds `build-odm.yaml`
-  (pattern of `build-oak-capture-base`), `mapping/odm/upstream.lock`, `mapping/odm/prepare.sh`; image
-  renamed to `ghcr.io/symmatree/coordinator-odm`, with metadata-action's OCI labels plus ODM's license
-  (AGPL-3.0-only) and `org.symmatree.*`. After its first push to `main`: check the labels and that the
-  package pulls anonymously. tiles#1067 removes the ad hoc lancer build (template, privileged namespace,
-  `github-tiles-package-builder` OnePasswordItem, tiles' `build-odm`) and defaults `odm-image` to
-  `coordinator-odm:main`. Seth cleans up the 1Password item, revokes the PAT, deletes the `tiles/odm` and
-  `tiles/odm-ci` packages; I delete tiles' `build-odm` Actions runs on his word. A hosted runner built it in
-  35 min on AMD EPYC 9V45 with AVX-512 (tiles run 49806659439).
-- **dotfiles-symm#144:** `role` installs each checkout's pre-commit hook. Until it merges, run
-  `pre-commit install` in a new checkout by hand; commit through the hook, never around it.
-- **Site frame and formats:** facts `geospatial/frames-and-datums.md` (NATRF2022 via the RTK base,
-  ellipsoidal heights, ENU at the base); `docs/flight-data-layout.md` lists the file formats. A 0.5 m
-  occupancy grid of the site against flight paths is the next geometry thrust (C++ for the heavy parts,
-  OpenVDB out); nothing built yet.
-- **RTK base solution:** `facts/geospatial/locations/base_station.md`. About 50 days of base logs are on
-  the share (`gps-logs/attic-rtk-base/raw/`); Seth submits to OPUS himself (never send email as him), and
-  CSRS-PPP needs his NRCan account. RTKLIB is not installed in the notebook pod.
-- **Calibration flight (coordinator#922)**, **camera modules (coordinator#964)**, **open experiments
-  (coordinator#966, coordinator#903, house-2 replication)** stand as on 2026-12-14.
+- **Map attempt 2, the runs to compare** (`runs/flight-2026-12-13-map-attempt-2-legs-*`, 880 legs stills,
+  coordinator#962): free; free with `--rolling-shutter` (`-rs-94da275`); the rig with mounts held fixed
+  (`-legs-rig`, before coordinator#998 the mounts could not move); the rig with mounts free under 0.1 m,
+  without and with rolling-shutter correction (`-rig-27d4bd9`, `-rig-rs-94da275`); and the half-size
+  feature twins (`-free-fqhigh-94da275`, `-free-rs-fqhigh-94da275`). Rolling-shutter correction lowered
+  error in free and rig alike (free 1.401 -> 1.368 px, rig 1.527 -> 1.428). Holding the pods rigid costs
+  0.06 px on matching inputs. In the rig the camera group slides 6-10 cm behind its GPS priors along
+  track: OpenSfM puts one GPS prior on each capture's origin and holds the mounts' offsets only by
+  `rig_translation_sd`, so nose-first legs without ground control do not pin it. Not timing: the stills
+  are PPS-placed (Seth).
+- **Resolution (2026-12-21):** half-size features cost 16-23% in angular reprojection error on real
+  stills but no pose precision (pod-pair rotation scatter per capture, about a robust centre); the
+  half-size corrected run misplaced 7 captures at the last leg's end. In the sim the two sizes were equal
+  and 30,000 features beat 10,000 by about 30% (topic 9). Not yet written up: the real-stills result,
+  and the error budget step by step (feature localisation, motion during readout, lens model, extrinsics,
+  priors, products) in the docs' form -- situation, belief, direct test -- with "how to get a better
+  input" kept separate (Seth). `rig-extrinsics.ipynb` takes its spread about the mean rotation, which a
+  few grossly wrong stills distort; the robust figures above were ad hoc.
+- **Calibration flight (`mapping/calibration-flight.md`, coordinator#922):** stationary stills only; the
+  stepped rotation now leaves collection on (coordinator#1011) so the hand-flown box is captured.
+  `mapping/calibration_sim.py` (results `mapping-sim/calibration-sim/2026-12-19-fbfcbbb/`): rotation plus
+  box pins lens, mounts and horizontal lever arms; the rotation alone leaves a common rotation about
+  the vertical, the box alone the lever arms. Seth flies a box with sides forward/back and sideways at a
+  fixed heading, not a diamond; the sim's box is a diamond (corners (0,0), (8,-8), (0,-16), (-8,-8) m) and
+  should be changed to what he flies. Level 2 (renders through ODM) agreed: pattern A and pattern B
+  (rotation only), not yet set up. The sim has no lens error beyond its fitted model; adding one is a gap.
+- **2026-12-19-calibration** (the runner's analysis, flight-analysis): se and nw collected, 896 stills
+  each; sw flew but is not collected; ne did not fly. No `pps.log` in the pod bundles, so
+  `derived/time-sync-fc-map.csv` maps only the coordinator and the stills cannot be placed yet. RTK fixed
+  until about FC 757 s, then float. To be reflown.
+- **Blackfly (docs/blackfly.md, docs/rekon10/flir-blackfly-s.md):** Seth plans to trigger it from the PPS
+  and put the campods' middle row on the PPS edge. coordinator#1018 is the viewer idea (projector screens,
+  fused bowl, walked in time or space).
+- **ODM image:** built on lancer by tiles `odm-build` (`ghcr.io/symmatree/tiles/odm:sha-<coordinator
+  commit>`); `sha-94da275` has OpenSfM patches 0001-0003. coordinator#995 (the build in coordinator CI)
+  and tiles#1067 are open. The 56Gi ODM limit stopped `ultra` with 30,000 features on the 1,272-image
+  render; Seth may raise lancer's memory split to about 100 GB, which needs `odmResources` raised too.
+- **Lens covariance (coordinator#972)**, **run records**, **site frame**, **RTK base solution**,
+  **camera modules (coordinator#964)**, **open experiments (coordinator#966, coordinator#903)** stand as on
+  2026-12-16.
 
 ## How Seth wants the analysis framed
 
@@ -123,7 +123,7 @@ shutter topic). What is open:
 - **Read the code or the docs before simulating**, and the repo's docs before calling a behaviour
   news (the FC clock's rate is in `docs/flight-data-interpretation.md`).
 
-## How to work (learned 2026-12-14 and 16)
+## How to work (learned 2026-12-14 to 22)
 
 - Before any run: what claim it tests, what result would change a decision, and that the design can show
   it without a confound. Hours-long runs need Seth's yes; any run gets its plan, measured duration and
@@ -143,6 +143,9 @@ shutter topic). What is open:
 - An open point in wanted work is solved or asked about at once, never parked; a requirement Seth has
   stated is tested against, not handed back.
 - Use flight names, not workflow IDs.
+- Frame a question as the docs do: the situation, the belief, the direct test (a better or a worse
+  input, say); how to get that input is a separate list, and none of it waits on a future flight.
+- Wait loops: `pgrep -f` matches its own command line; watch a PID or the workflow phase instead.
 
 ## Real flights, and what to take from flight-analysis
 
