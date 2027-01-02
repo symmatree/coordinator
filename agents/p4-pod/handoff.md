@@ -91,7 +91,10 @@ coordinator, which has the Feather bridge on its USB. Seth keeps a fifth board, 
 - **Don't invent requirements.** "An update must never leave a pod that only USB can reach" was nobody's, and cost days. Ask what a field, a check or a setting is for
   before adding it, and when he gives a reason against one, drop it.
 - **The pod does what it is told.** It is part of a system, and makes no judgements about its firmware. Anything on the bus or the network can talk to it.
-- **No benches and no scripted workloads.** An experiment is settings and commands to the one firmware.
+- **Script experiments from outside the firmware.** There is one firmware, with settings and commands, and a script on the coordinator or a desktop uses them to run a
+  test: set this, record for ten minutes, change that, save the results. What not to write is a firmware that has one test built into it, like
+  the ones that recorded 120 frames at power-on and then served them, or a separate program for each measurement (`p4-pps-bench` and the other `-bench`
+  directories). Changing such a test means a new build and a flash, and what it shows is about that firmware and not the one that flies.
 - **Libraries first,** and say what was looked at and passed over.
 - **Say which of "broken", "works" and "works, not proven" you mean.** They lead to different decisions.
 - Get instruction semantics from the vendor's documentation, not from probing hardware or forum posts.
