@@ -2,4 +2,6 @@
 // taking the card out: README.md, "Pulling a capture over Ethernet".
 #pragma once
 
-void web_server_start();
+class Recorder;
+
+void web_server_start(const Recorder &recorder);  // while it records, nothing is read from the card

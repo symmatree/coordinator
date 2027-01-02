@@ -18,7 +18,9 @@
 #include "esp_netif.h"
 
 #include "card.hpp"
+#include "heartbeat.hpp"
 #include "log.hpp"
+#include "recorder.hpp"
 #include "stream_format.hpp"
 
 // Ethernet as Olimex's own example sets it up for this board: the P4's EMAC with IDF's default
@@ -94,12 +96,14 @@ static esp_err_t send_listing(httpd_req_t *req, int fd)
 {
     struct Lister final : stream::Visitor {
         httpd_req_t *req;
-        void plane(int frame, int plane, off_t, uint32_t bytes) override
+        void commit(const stream::Commit &c) override
         {
-            char line[64];
-            int n = snprintf(line, sizeof(line), "%03d_%s.jpg %lu\n", frame, stream::kPlaneNames[plane],
-                             (unsigned long)bytes);
-            httpd_resp_send_chunk(req, line, n);
+            for (int p = 0; c.fate == stream::kGood && p < 4; p++) {
+                char line[64];
+                const int n = snprintf(line, sizeof(line), "%03lu_%s.jpg %lu\n", (unsigned long)c.frame,
+                                       stream::kPlaneNames[p], (unsigned long)c.bytes[p]);
+                httpd_resp_send_chunk(req, line, n);
+            }
         }
     } lister;
     lister.req = req;
@@ -179,6 +183,10 @@ static esp_err_t send_file(httpd_req_t *req, const std::string &path, off_t size
 
 static esp_err_t on_get(httpd_req_t *req)
 {
+    if (((const Recorder *)req->user_ctx)->heartbeat() & Heartbeat::kRecording) {
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "recording\n");
+    }
     std::string path = std::string(CARD_MOUNT) + req->uri;
     path.resize(std::min(path.size(), path.find('?')));
     if (path.size() > strlen(CARD_MOUNT) && path.back() == '/') {
@@ -234,7 +242,7 @@ static bool ethernet_start()
     return true;
 }
 
-void web_server_start()
+void web_server_start(const Recorder &recorder)
 {
     if (!ethernet_start()) {
         return;
@@ -251,5 +259,6 @@ void web_server_start()
     get.uri = "/*";
     get.method = HTTP_GET;
     get.handler = on_get;
+    get.user_ctx = (void *)&recorder;
     httpd_register_uri_handler(server, &get);
 }

@@ -14,4 +14,4 @@ c++ -std=c++20 "${WARN[@]}" -o "$T/stream_format" test/test_stream_format.cpp ma
 (cd "$T" && cc -I"$OLDPWD/$DRONECAN/include" -c "$OLDPWD/$DRONECAN"/src/*.c)
 c++ -std=c++20 "${WARN[@]}" -isystem "$DRONECAN/include" -o "$T/can_node_host" \
 	test/can_node_host.cpp main/can_node.cpp "$T"/*.o
-PYTHONPATH=/opt/dronecan/pydronecan /opt/dronecan/venv/bin/python test/test_can_node.py "$T/can_node_host"
+PYTHONPATH=/opt/dronecan/pydronecan /opt/dronecan/venv/bin/python test/test_can_node.py "$T/can_node_host" dsdl

@@ -1,6 +1,11 @@
 // The camera pod on the Olimex ESP32-P4-DevKit. README.md says what each module is, and what each number means.
 //
-// From power-on it is on the CAN bus and the network, and the camera runs, held on the PPS. It does not record.
+// From power-on it is on the CAN bus and the network, and the camera runs, held on the PPS. It records when it is told to.
+//
+// Memory: one RAW10 frame buffer (14.9 MB), one plane buffer (3 MB), and a ring of encoded planes in what PSRAM is
+// left. One frame buffer is enough because at one frame a second the sensor sends a frame's lines in about 68 ms and is
+// then silent for the rest of the second: the four planes have to be split out of the buffer before the next
+// frame starts arriving into it.
 
 #include <iterator>
 
@@ -15,6 +20,10 @@
 #include "card.hpp"
 #include "frame_lock.hpp"
 #include "log.hpp"
+#include "plane_encoder.hpp"
+#include "recorder.hpp"
+#include "ring.hpp"
+#include "store.hpp"
 #include "web_server.hpp"
 
 static void log_boot()
@@ -44,13 +53,24 @@ extern "C" void app_main()
 
     static Camera camera;
     static FrameLock lock(camera);
+    static PlaneEncoder encoder;
+    static Ring ring;
+    static Store store;
+    static Recorder recorder({camera, lock, encoder, ring, store});
 
     // None of these waits on another: a pod with no card or no camera is still on the bus, and says so.
-    can_bus_start(lock);
-    web_server_start();
-    if (camera.find() && camera.set_up() && camera.allocate() && camera.start_receiver()) {
+    can_bus_start(lock, recorder);
+    web_server_start(recorder);
+    // The frame and plane buffers before the ring, which takes what is left.
+    const bool camera_ok = camera.find() && camera.set_up() && camera.allocate() && camera.start_receiver();
+    if (camera_ok) {
         lock.start();
         camera.start(FrameLock::stamp_frame_end);
     }
-    card_mount();
+    const bool card_ok = card_mount();
+    if (camera_ok && card_ok && encoder.allocate() && ring.allocate() && encoder.start()) {
+        store.start();
+        recorder.run();
+    }
+    g_log.result("cannot record: camera=%d card=%d ring_mb=%.1f", camera_ok, card_ok, ring.capacity() / 1e6);
 }

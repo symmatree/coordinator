@@ -96,6 +96,11 @@ void CanNode::on_time(const CanardRxTransfer &t, const dronecan_protocol_GlobalT
     host_.time(m.timestamp.usec, t.timestamp_usec);
 }
 
+void CanNode::on_record(const CanardRxTransfer &, const campod_Record &m)
+{
+    host_.record_as({(const char *)m.stream_id.data, m.stream_id.len});
+}
+
 uavcan_protocol_NodeStatus CanNode::status()
 {
     uavcan_protocol_NodeStatus s = {};
