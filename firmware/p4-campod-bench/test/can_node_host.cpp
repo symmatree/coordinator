@@ -26,6 +26,7 @@ struct PipeHost final : CanNode::Host {
         flags |= Heartbeat::kTimeKnown;
         printf("# time %llu age %llu\n", (unsigned long long)utc_us, (unsigned long long)(now_us() - at_us));
     }
+    void record_as(std::string_view id) override { printf("# record '%.*s'\n", (int)id.size(), id.data()); }
     bool send(uint32_t id, const uint8_t *d, uint8_t n) override
     {
         printf("%08x ", id);

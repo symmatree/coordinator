@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
 """can_node against pydronecan, with four pods on one bus of pipes.
 
-    test_can_node.py <can_node_host binary>
+    test_can_node.py <can_node_host binary> <dsdl>
 """
 
 import collections
+import os
+import pathlib
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
-import dronecan
-from dronecan.app.dynamic_node_id import CentralizedServer
-from dronecan.app.node_monitor import NodeMonitor
-from dronecan.driver.common import CANFrame
-from dronecan.node import Node
+# pydronecan takes extra types from here as it is first imported.
+os.environ["HOME"] = tempfile.mkdtemp()
+(pathlib.Path.home() / "dronecan_vendor_specific_types").symlink_to(pathlib.Path(sys.argv[2]).resolve())
+
+import dronecan  # noqa: E402
+from dronecan.app.dynamic_node_id import CentralizedServer  # noqa: E402
+from dronecan.app.node_monitor import NodeMonitor  # noqa: E402
+from dronecan.driver.common import CANFrame  # noqa: E402
+from dronecan.node import Node  # noqa: E402
 
 CAMERA, PPS, TIME, ALIGNED = 1, 2, 4, 8
 
@@ -97,6 +104,12 @@ def main() -> None:
                      for x in status.values()), 3)
     assert len(bus.said) == 4 and all(x.startswith("time 1798840000400000 age ") for x in bus.said), bus.said
     assert all(int(x.split()[-1]) < 50000 for x in bus.said), bus.said
+
+    for name in ("2027-01-02-a-name-of-32-characters", ""):
+        name = name[:32]
+        bus.said.clear()
+        node.broadcast(dronecan.thirdparty.campod.Record(stream_id=name))
+        wait(f"all four told to record as '{name}'", lambda: bus.said == [f"record '{name}'"] * 4, 3)
 
     before = bus.frames.copy()
     node.spin(5)

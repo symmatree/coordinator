@@ -79,10 +79,11 @@ the time since the pod started, so that a restart shows, and these flags:
 | PPS | a pulse came in the last second |
 | time known | the pod has been told which second a pulse was |
 | aligned | the last frame's middle was within 200 us of a pulse |
+| recording | it is recording |
+| saved | the last image was written to the card, and was within 200 us of its pulse |
 
-All four are measured from power-on, recording or not. With all of them on, the camera is
-running on the pulse and its frames can be labelled. Two more go with
-recording: whether the pod is recording, and whether the last image was saved.
+The first four are measured from power-on, recording or not. With them on, the camera is running on the
+pulse and its frames can be labelled.
 
 Firmware build, chip revision and board ID don't change while it runs, and are answered when asked for.
 
@@ -109,7 +110,7 @@ The log is records in the recording ([p4-jpeg-bench](../firmware/p4-jpeg-bench/R
 
 | | CAN: DroneCAN | HTTP |
 |---|---|---|
-| record or don't | our own broadcast, every second | GET, PUT |
+| record or don't | our own broadcast, `campod.Record`, every second | GET, PUT |
 | settings | `uavcan.protocol.param.GetSet`, every 10 s | GET, PUT |
 | status | `uavcan.protocol.NodeStatus`, every second, the flags in its vendor-specific bits | GET |
 | the time | `dronecan.protocol.GlobalTime`, after each pulse | -- |

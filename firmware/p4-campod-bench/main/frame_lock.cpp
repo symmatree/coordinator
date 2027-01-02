@@ -1,5 +1,6 @@
 #include "frame_lock.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "driver/gpio.h"
@@ -39,6 +40,7 @@ void FrameLock::stamp_frame_end() { mcpwm_ll_trigger_soft_capture(MCPWM_LL_GET_H
 void FrameLock::start()
 {
     s_stamps = xQueueCreate(32, sizeof(Stamp));
+    labels_ = xQueueCreate(64, sizeof(Label));
     mcpwm_cap_timer_handle_t timer = nullptr;
     mcpwm_capture_timer_config_t tcfg = {};
     tcfg.group_id = 0;
@@ -71,6 +73,8 @@ void FrameLock::run()
                                    .mid_lines = (kHeight + Camera::kExposureLines) / 2.0};
     pps_lock_t lock;
     pps_lock_init(&lock, &cfg);
+    int written[PPS_LOCK_DELAY];  // frame lengths, by frame number
+    std::fill(std::begin(written), std::end(written), (int)kFrameLines1s);
     for (;;) {
         Stamp s;
         xQueueReceive(s_stamps, &s, portMAX_DELAY);
@@ -90,15 +94,32 @@ void FrameLock::run()
         pps_lock_frame(&lock, s.count, &o);
         const esp_err_t err = camera_.set_frame_lines(o.lines);
         frames_++;
-        const double us = o.err_s * 1e6;
+        if (err != ESP_OK) {
+            g_log.line("lock sensor_frame=%lu i2c=%s", (unsigned long)frames_, esp_err_to_name(err));
+        }
+        written[frames_ % PPS_LOCK_DELAY] = o.lines;
+        // The period that has just begun was set PPS_LOCK_DELAY - 1 frames ago. Less 1 ms in hand.
+        const int period = written[(frames_ + 1) % PPS_LOCK_DELAY];
+        Label label = {.sensor_frame = frames_, .pulse = o.valid ? o.pulse : Label::kNoPulse, .second = 0,
+                       .exposure_lines = Camera::kExposureLines, .offset_us = o.valid ? (float)(o.err_s * 1e6) : 0,
+                       .end_us = s.at_us,
+                       .window_us = (int64_t)((period - (int)kHeight) * kLineSeconds * 1e6) - 1000, .lines = o.lines};
         {
             std::lock_guard guard(mutex_);
             frame_us_ = s.at_us;
-            aligned_ = o.valid && std::fabs(us) < kToleranceUs;
+            aligned_ = o.valid && std::fabs(label.offset_us) < kToleranceUs;
+            if (o.valid && second_of_0_) {
+                label.second = *second_of_0_ + o.pulse;
+            }
         }
-        g_log.line("lock sensor_frame=%d pulse=%lu err_us=%.2f lines=%d integral=%.3f jump=%d i2c=%s", frames_,
-                   (unsigned long)o.pulse, us, o.lines, lock.integral, o.jump, esp_err_to_name(err));
+        xQueueSend(labels_, &label, 0);
     }
+}
+
+std::optional<Label> FrameLock::next(uint32_t timeout_ms)
+{
+    Label l;
+    return xQueueReceive(labels_, &l, pdMS_TO_TICKS(timeout_ms)) == pdTRUE ? std::optional(l) : std::nullopt;
 }
 
 uint16_t FrameLock::heartbeat() const

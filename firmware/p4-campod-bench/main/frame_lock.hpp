@@ -10,6 +10,9 @@
 #include <optional>
 
 #include "camera.hpp"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "label.hpp"
 
 class FrameLock {
    public:
@@ -23,12 +26,17 @@ class FrameLock {
     void set_time(uint64_t utc_us, uint64_t at_us);
     uint16_t heartbeat() const;  // Heartbeat's bits, as of now
 
+    // The next frame to have ended, each once, in order. When nobody is asking they are not kept for long.
+    std::optional<Label> next(uint32_t timeout_ms);
+    void forget() { xQueueReset(labels_); }
+
    private:
     void run();
 
     Camera &camera_;
     uint32_t hz_ = 0;
-    int frames_ = 0;
+    QueueHandle_t labels_ = nullptr;
+    uint32_t frames_ = 0;
 
     mutable std::mutex mutex_;  // over these, in esp_timer's time
     int64_t pulse_us_ = 0;      // the last pulse

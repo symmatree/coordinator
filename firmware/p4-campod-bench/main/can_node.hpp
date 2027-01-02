@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 #define DRONECAN_CXX_WRAPPERS  // the generated messages carry what the C++ API needs
 #include "canard.h"
@@ -29,6 +30,7 @@ class CanNode final : private Canard::Interface {
         virtual uint64_t now_us() = 0;
         virtual uint16_t heartbeat() = 0;                        // Heartbeat's bits
         virtual void time(uint64_t utc_us, uint64_t at_us) = 0;  // it was utc_us when now_us() read at_us
+        virtual void record_as(std::string_view stream_id) = 0;  // empty: don't record
         virtual bool send(uint32_t id, const uint8_t *data, uint8_t len) = 0;  // extended frame; false if full
     };
 
@@ -55,6 +57,7 @@ class CanNode final : private Canard::Interface {
 
     void on_allocation(const CanardRxTransfer &t, const uavcan_protocol_dynamic_node_id_Allocation &m);
     void on_time(const CanardRxTransfer &t, const dronecan_protocol_GlobalTime &m);
+    void on_record(const CanardRxTransfer &t, const campod_Record &m);
     void on_info(const CanardRxTransfer &t, const uavcan_protocol_GetNodeInfoRequest &q);
 
     Host &host_;
@@ -72,6 +75,8 @@ class CanNode final : private Canard::Interface {
     Canard::Subscriber<uavcan_protocol_dynamic_node_id_Allocation> allocation_{allocation_cb_, 0};
     Handler<dronecan_protocol_GlobalTime> time_cb_{this, &CanNode::on_time};
     Canard::Subscriber<dronecan_protocol_GlobalTime> time_{time_cb_, 0};
+    Handler<campod_Record> record_cb_{this, &CanNode::on_record};
+    Canard::Subscriber<campod_Record> record_{record_cb_, 0};
     Handler<uavcan_protocol_GetNodeInfoRequest> info_cb_{this, &CanNode::on_info};
     Canard::Server<uavcan_protocol_GetNodeInfoRequest> info_{*this, info_cb_};
 };

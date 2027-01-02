@@ -23,13 +23,6 @@ class PlaneEncoder {
     // Every 97th pixel of the plane last split, against the frame: how many are wrong.
     unsigned check(const uint8_t *raw, unsigned plane) const;
 
-    // Of split(), since the start: waiting for rows to come in, picking bytes, and waiting for the
-    // last to go out.
-    struct Times {
-        int64_t in_us = 0, pick_us = 0, out_us = 0;
-    };
-    const Times &times() const { return times_; }
-
    private:
     struct Chunk {  // in internal RAM
         uint8_t *in, *out;
@@ -42,5 +35,4 @@ class PlaneEncoder {
     Chunk chunks_[2] = {};
     async_memcpy_handle_t dma_ = nullptr;
     jpeg_encoder_handle_t jpeg_ = nullptr;
-    Times times_;
 };

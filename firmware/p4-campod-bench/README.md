@@ -14,14 +14,15 @@ From power-on, and none of it waiting on the rest, so that a pod with no card or
    0x3F0000 once per board), then runs the camera, held on the PPS ("Locked to the PPS"), with a 1 ms shutter.
 4. Mounts the card, at SDR50 or, failing that, at high speed, with the 16-beat SD DMA burst. After any reset but a
    power-on it power-cycles the card first ("The card's power").
-
-**It does not record.** The modules for that are here and not called: `plane_encoder`, `ring`, `auto_gain`, and the writing half of
-`stream_format`.
+5. Told to record, and once it knows the time, it splits each frame into its four Bayer planes (each pixel's top 8 bits), encodes them as
+   grayscale JPEGs with the hardware encoder, and writes them to the card as one sequential stream ("Recordings").
 
 ## On the bus
 
-DroneCAN at 250 kbit/s, on libcanard's C++ API. Only standard messages, so any DroneCAN tool can read a pod:
+DroneCAN at 250 kbit/s, on libcanard's C++ API. One message is ours, and the rest are standard, so any DroneCAN tool can read a pod:
 
+- **`campod.Record`** ([`dsdl/campod`](dsdl/campod)), from anyone: what to record as, or an empty name for don't. It is said again every
+  second, and a pod acts when it changes. If it stops coming, the last one stands.
 - **An address** (`uavcan.protocol.dynamic_node_id.Allocation`): whoever allocates on the bus gives it one, by the chip's own ID.
 - **`uavcan.protocol.NodeStatus`** each second, one frame. Its vendor-specific 16 bits are the pod's flags
   ([`main/heartbeat.hpp`](main/heartbeat.hpp)):
@@ -32,10 +33,40 @@ DroneCAN at 250 kbit/s, on libcanard's C++ API. Only standard messages, so any D
   | 1 | PPS | a pulse came in the last second |
   | 2 | time known | it has been told which second a pulse was |
   | 3 | aligned | the last frame's middle was within 200 us of a pulse |
+  | 4 | recording | it is recording |
+  | 5 | saved | the last image was written to the card, and was within 200 us of its pulse |
 
-  Health is OK with all four on, and WARNING otherwise. Uptime going back shows a restart.
+  Health is OK with the first four on, and WARNING otherwise. A card that stalls leaves *saved* as it was for a few seconds. Uptime going back shows a restart.
 - **`dronecan.protocol.GlobalTime`**, from anyone, says which second the last pulse was. Pulses are counted from there.
 - **`uavcan.protocol.GetNodeInfo`** answers with the chip's ID and revision and the firmware's hash.
+
+## Recordings
+
+`p4cap/<name>.p4s`, then `<name>-1.p4s` and on, 1,006,632,960 bytes each. A name already on the card is carried on in the next free
+file, so a pod that restarts goes on by itself. A recording started under another name straight after one waits a few seconds
+for its file.
+
+- **Every frame carries its UTC second** and its offset from the pulse.
+- **A frame is there only once a commit says so,** written in front of the next frame's first plane. One that was lost has a commit
+  too, saying which it was and why: overwritten before it was split, never split, or not written.
+- **If something fails,** the pod waits 5 s and starts again in a new file, for as long as it is told to record.
+
+The format is in `../p4-jpeg-bench/README.md`, and its `split_stream.py` reads it.
+
+### Reserving the files
+
+Each file is reserved whole before it is written, so that writing is sequential into space that is already there. Frames are not
+lost to it: the card pauses for seconds at a time, and the ring holds what arrives meanwhile.
+
+- **When:** at power-on and after a recording, while nothing is being written. During a recording, just after the card has paused and the
+  ring has emptied, when the next pause is furthest off; or from halfway through the file, if it has not paused by then.
+- **Why 1 GB:** a file lasts about four minutes at 4 MB a frame, and reserving one takes 3 s idle and up to 10 s while recording. Larger
+  means fewer switches and longer to reserve. A reset leaves the unused part of the file it was writing taken, until that file is deleted. It is a size that
+  works, not the best of several tried.
+- **The ring** (14.9 MB) is the right size for this as long as it sometimes fills and frames are not lost. It carries a pause of 2.8 s at up to
+  about 4.9 MB a frame, so several larger ones in a row can lose some. Those are named in the recording.
+
+Measured with one card, a PNY Elite-X 64 GB.
 
 ## The code
 
@@ -44,12 +75,15 @@ DroneCAN at 250 kbit/s, on libcanard's C++ API. Only standard messages, so any D
 | module | |
 |---|---|
 | `camera` | the sensor's registers, the CSI receiver, and the frame buffer |
-| `frame_lock` | the PPS and frame-end stamps, and the task that runs `pps_lock` |
+| `frame_lock` | the PPS and frame-end stamps, the task that runs `pps_lock`, and each frame's label |
 | `pps_lock` | the control loop alone |
 | `auto_gain` | the next frame's gain from this one's green median |
 | `plane_encoder` | splitting a plane out of the frame, and its JPEG |
 | `ring` | the memory between the encoder and the card |
-| `stream_format` | the recording's bytes: writing the headers, and walking a file |
+| `stream_format` | a file's bytes: headers, commits, and walking them |
+| `recorder` | when to record |
+| `recording` | one recording: its frames, its writer task, its files |
+| `store` | the files on the card, reserved ahead |
 | `card` | the card's power, and mounting it |
 | `log` | the log's lines, until the writer takes them |
 | `web_server` | reading a recording back, over Ethernet |
@@ -156,7 +190,7 @@ with bit 3 implied. The assembler wants `-march=..._xespv`, which IDF's build al
 
 ## Pulling a recording over Ethernet
 
-The card is served read-only over HTTP on the board's Ethernet port. GET a directory for a listing (`name size` a line, directories
+The card is served read-only over HTTP on the board's Ethernet port, except while the pod records, when the answer is 409. GET a directory for a listing (`name size` a line, directories
 with a trailing `/`), GET a file for its bytes. The address comes from DHCP. The request
 carries a hostname, `campod-p4-` and the last three bytes of the Ethernet MAC, so the
 network's DHCP server can put the board in DNS:
@@ -216,8 +250,7 @@ input, so the loop moves the frames by changing the frame length.
   lines, 26.3 us; the remainder is carried to the next frame.
 - **Getting there:** an offset over 1 ms is taken out by one frame, shortened by up to 0.28 s or
   lengthened by up to 0.72. The split still fits the shortest.
-- **The record:** each frame's offset, pulse and frame length go in the log as `lock` lines, and
-  each carries its `sensor_frame`.
+- **The record:** each recorded frame's offset and frame length are in its `frame` line in the log.
 - **The pulse numbers** count from the first edge since boot. `GlobalTime` over CAN ties them to a UTC second.
 
 Measured (2026-12-25, PNY Elite-X at SDR50, a dark scene, 240 KB a frame): 240 frames with none
@@ -230,7 +263,7 @@ and scatter; the image build runs it.
 
 ## The log
 
-Lines of `t=<us since boot> <text>`, collected in RAM for a recording to take. With none being made, what matters is on the USB
-console as well, and the rest stops when its 16 KB are full. In a recording the log is in the stream, not a file of its own: a second file
-would be a second write pattern on the card, the scattered writing that made four files a frame slow in `../p4-jpeg-bench`. The
-records' format is there, and `split_stream.py` writes a recording's log out as `<stem>_log.txt`.
+Lines of `t=<us since boot> <text>`, collected in RAM and written into the recording every 5 s, in order with the planes. What matters when
+nothing is being recorded is on the USB console as well, and waits in RAM for the next recording. It is in the stream and not a file of its own: a
+second file would be a second write pattern on the card, the scattered writing that made four files a frame slow in `../p4-jpeg-bench`.
+`split_stream.py` writes a recording's log out as `<stem>_log.txt`.
