@@ -34,7 +34,7 @@ re-learned by collision.
 - `docs/pod-model.md`: what a pod can be told and what it says, over any channel. In names and text, call
   it shared camera pod code, not a pod model.
 - coordinator#1043: what is left to build, and what Seth has settled about it.
-- `firmware/p4-bench/experiments.md` (coordinator#1056): what we think is true, with the evidence for and against each claim. That is its job. What a
+- `firmware/p4-bench/experiments.md`: what we think is true, with the evidence for and against each claim. That is its job. What a
   run was is in its `run.json`, not there. December's results are directional until main's firmware reproduces them.
 - **The five other `firmware/p4-*-bench` directories are part of the problem, not a model to follow.** Each is a firmware built for one test, and
   the pod's own firmware now does what they did. Don't extend them, flash them or write another. Some of what is in them is still used:
@@ -52,8 +52,7 @@ re-learned by collision.
   changed it. Not written.
 - **The coordinator's half** is flight-platform's: coordinator#1060 has addresses and the time, and starting and stopping comes after. Until it is installed, something
   has to do both by hand. `session.py` in that run's directory is what did; it is a test script, not a start on anything.
-- **For Seth to read:** coordinator#1056, the experiments document, and coordinator#1051, four scripts that analyse a recording. coordinator#1039 and coordinator#1050 are obsolete: nothing in
-  them is to be taken up.
+- **No open PRs but this one.**
 
 ## The bench
 
