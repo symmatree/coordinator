@@ -7,7 +7,7 @@
 #
 # Local build (arm64 box, or QEMU):
 #   docker build -t coordinator-oak-capture:local -f containers/oak-capture/Dockerfile containers
-FROM ghcr.io/symmatree/coordinator-oak-capture-base:main@sha256:3e74351f07e3b084db2b5183e8629666c2b6b2de181e6db9cc7fd15a52f108ef AS builder
+FROM ghcr.io/symmatree/coordinator-oak-capture-base:main@sha256:57acbd2d0fe9da3a17612ab679976c4a563c59df16370b407a80a6c1a716fb6a AS builder
 
 WORKDIR /src
 COPY capture-common/ capture-common/
