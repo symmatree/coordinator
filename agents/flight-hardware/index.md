@@ -63,3 +63,7 @@ or a place found to answer a hardware question gets a line here in the same PR.
 - **`~/ardupilot`** -- ArduPilot at 4.7.0 (the vehicle runs 4.7.2). Driver behaviour,
   parameter defaults and hwdefs (`libraries/AP_HAL_ChibiOS/hwdef/TBS_LUCID_H7/`) come from
   here, not from the wiki.
+- **`github.com/OLIMEX/ESP32-P4-DevKit`** (cloned at `~/roles/flight-hardware/ESP32-P4-DevKit`)
+  -- the P4 pod board's KiCad files per revision under `HARDWARE/`, its BOM, and the demos.
+  Pin and power questions come from the schematic (`kicad-cli sch export netlist`), not the
+  user manual.
