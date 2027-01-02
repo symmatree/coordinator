@@ -3,7 +3,8 @@
 One set of operations, state and rules for a camera pod, whatever carries the messages. A channel
 (CAN, HTTP, MQTT) translates to and from it and adds no meaning of its own.
 
-The ESP32-P4 pod's firmware is written to this ([coordinator#1020](https://github.com/symmatree/coordinator/issues/1020)).
+The ESP32-P4 pod's firmware is being written to this ([coordinator#1020](https://github.com/symmatree/coordinator/issues/1020)).
+What it does so far is in [its README](../firmware/p4-campod-bench/README.md).
 The Pi campods' contract over MQTT is [pod-bus.md](pod-bus.md).
 
 ## Rules for every channel
@@ -13,7 +14,8 @@ The Pi campods' contract over MQTT is [pod-bus.md](pod-bus.md).
   have both.
 - **An operation names the result,** so repeating it changes nothing. "Record as X" while recording as X
   is already done.
-- **The pod reports measurements.** Whether they are good enough is worked out by whoever reads them.
+- **The live status is flags, and the numbers are in the log.** A flag is there because someone standing over the vehicle
+  would act on it.
 
 ## Retained and one-off
 
@@ -53,8 +55,8 @@ The pod holds what is wanted beside what it is doing, and acts when they differ.
 | record as Y | recording X | ends X, starts Y |
 | don't record | recording X | ends X |
 
-- **It can record** once it has the time, the camera, and a file set aside on the card. Until then status
-  says what it is waiting for.
+- **It can record** once it has the time, the camera, and a file set aside on the card. Until then it
+  waits, and the log says what for.
 - **The stream ID** comes from the coordinator and names the recording on every pod. To the pod it is
   only a name: letters, digits, `-` and `_`, up to 32.
 - **An ID already on the card is carried on,** in a new file beside the old ones. That is how a pod
@@ -68,16 +70,20 @@ recordings. It does not record while it takes an update.
 
 ## Status
 
-One whole document each second:
+A heartbeat each second, small enough for one CAN frame. Its arriving is what says the pod can be commanded. It carries
+the time since the pod started, so that a restart shows, and these flags:
 
-- **Wanted and doing:** the stream ID wanted, the one being recorded, and why they differ if they do.
-- **The recording:** the second of its first frame; frames good, and lost by reason; files.
-- **Timing:** the last frame's second and its offset from the pulse; pulses that did not come a second
-  after the last.
-- **Card:** bus mode, free space, slowest write since the last status, most of the buffer used since then.
-- **Sensor:** exposure, gain, frame length, I2C errors, camera link errors, temperature.
-- **The board:** chip temperature, reset reason, uptime, bus errors, firmware on trial, held back after
-  quick resets.
+| flag | on when |
+|---|---|
+| camera | a frame ended in the last second |
+| PPS | a pulse came in the last second |
+| time known | the pod has been told which second a pulse was |
+| aligned | the last frame's middle was within 200 us of a pulse |
+| recording | it is recording |
+| saved | the last image was written to the card, and was within 200 us of its pulse |
+
+The first four are measured from power-on, recording or not. With them on, the camera is running on the
+pulse and its frames can be labelled.
 
 Firmware build, chip revision and board ID don't change while it runs, and are answered when asked for.
 
@@ -95,7 +101,7 @@ The log is records in the recording ([p4-jpeg-bench](../firmware/p4-jpeg-bench/R
 
 - **The bus carries a subset of the log.** There is one log. A record can be marked to go out on the bus as
   well, and what goes out is made from that record.
-- **Status is logged,** as are the messages the pod is sent and each change of a setting.
+- **What the flags come from is logged,** in numbers, as are the messages the pod is sent and each change of a setting.
 - **When nothing is being recorded,** records wait in memory and go at the front of the next recording. If
   they outgrow it the oldest go, and how many is logged. A reset loses the ones that are waiting, so
   the bus can then have carried some that the card never gets.
@@ -104,9 +110,9 @@ The log is records in the recording ([p4-jpeg-bench](../firmware/p4-jpeg-bench/R
 
 | | CAN: DroneCAN | HTTP |
 |---|---|---|
-| record or don't | our own broadcast, every second | GET, PUT |
+| record or don't | our own broadcast, `campod.Record`, every second | GET, PUT |
 | settings | `uavcan.protocol.param.GetSet`, every 10 s | GET, PUT |
-| status | our own broadcast, every second | GET |
+| status | `uavcan.protocol.NodeStatus`, every second, the flags in its vendor-specific bits | GET |
 | the time | `dronecan.protocol.GlobalTime`, after each pulse | -- |
 | note, log line | `uavcan.protocol.debug.LogMessage` | POST a note; the log is in the recording |
 | build, chip, board ID | `uavcan.protocol.GetNodeInfo` | GET |

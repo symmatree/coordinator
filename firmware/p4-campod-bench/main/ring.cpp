@@ -1,7 +1,5 @@
 #include "ring.hpp"
 
-#include <algorithm>
-
 #include "driver/jpeg_encode.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -57,7 +55,7 @@ Ring::Slot Ring::reserve(int64_t *wait_us)
     }
 }
 
-void Ring::push(Slot &slot, size_t bytes, bool starts_frame)
+void Ring::push(Slot &slot, size_t bytes)
 {
     slot.end = slot.offset + bytes;
     taskENTER_CRITICAL(&mux_);
@@ -66,19 +64,15 @@ void Ring::push(Slot &slot, size_t bytes, bool starts_frame)
     head_ = slot.end;
     in_flight_++;
     used_ += slot.span;
-    peak_used_ = std::max(peak_used_, used_);
-    frames_ += starts_frame;
-    peak_frames_ = std::max(peak_frames_, frames_);
     taskEXIT_CRITICAL(&mux_);
 }
 
-void Ring::free(const Slot &slot, bool ends_frame)
+void Ring::free(const Slot &slot)
 {
     taskENTER_CRITICAL(&mux_);
     tail_ = slot.end;
     in_flight_--;
     used_ -= slot.span;
-    frames_ -= ends_frame;
     taskEXIT_CRITICAL(&mux_);
     xSemaphoreGive(space_);
 }

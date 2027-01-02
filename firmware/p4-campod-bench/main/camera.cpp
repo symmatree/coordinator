@@ -9,7 +9,7 @@
 #include "esp_ldo_regulator.h"
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
-#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "soc/isp_struct.h"
 
@@ -153,8 +153,7 @@ bool Camera::set_up()
 bool Camera::allocate()
 {
     raw_ = (uint8_t *)heap_caps_aligned_calloc(128, 1, kFrameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA);
-    ended_ = xSemaphoreCreateCounting(64, 0);
-    return raw_ && ended_;
+    return raw_ != nullptr;
 }
 
 bool Camera::on_next_buffer(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *self)
@@ -166,16 +165,6 @@ bool Camera::on_next_buffer(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, vo
     t->buffer = c->raw_;
     t->buflen = kFrameBytes;
     return false;
-}
-
-bool Camera::on_finished(esp_cam_ctlr_handle_t h, esp_cam_ctlr_trans_t *t, void *self)
-{
-    Camera *c = (Camera *)self;
-    c->end_us_ = esp_timer_get_time();
-    c->frames_ = c->frames_ + 1;
-    BaseType_t woken = pdFALSE;
-    xSemaphoreGiveFromISR(c->ended_, &woken);
-    return woken == pdTRUE;
 }
 
 bool Camera::start_receiver()
@@ -220,7 +209,7 @@ bool Camera::start_receiver()
     ISP.frame_cfg.hadr_num = kWidth * 10u / 32u - 1u;
     esp_cam_ctlr_evt_cbs_t cbs = {};
     cbs.on_get_new_trans = on_next_buffer;
-    cbs.on_trans_finished = on_finished;
+    cbs.on_trans_finished = on_finished;  // the driver wants one
     ESP_ERROR_CHECK(esp_cam_ctlr_register_event_callbacks(csi_, &cbs, this));
     ESP_ERROR_CHECK(esp_cam_ctlr_enable(csi_));
     return true;
@@ -231,23 +220,4 @@ void Camera::start(void (*at_frame_end)())
     ESP_ERROR_CHECK(esp_cam_ctlr_start(csi_));
     at_frame_end_ = at_frame_end;
     ESP_ERROR_CHECK(write8(reg::kModeSelect, 1));
-}
-
-void Camera::stop()
-{
-    write8(reg::kModeSelect, 0);
-    vTaskDelay(pdMS_TO_TICKS(1200));  // the frame under way
-    esp_cam_ctlr_stop(csi_);
-}
-
-std::optional<Camera::Frame> Camera::wait(uint32_t timeout_ms)
-{
-    if (xSemaphoreTake(ended_, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
-        return std::nullopt;
-    }
-    int missed = 0;
-    while (xSemaphoreTake(ended_, 0) == pdTRUE) {
-        missed++;
-    }
-    return Frame{.end_us = end_us_, .number = frames_, .missed = missed};
 }

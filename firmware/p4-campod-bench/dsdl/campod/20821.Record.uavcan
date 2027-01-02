@@ -1,0 +1,9 @@
+#
+# What the pods are to record as. Retained: the coordinator sends the current value every second, and a pod
+# that has just started, or missed one, takes the next (docs/pod-model.md).
+#
+# A pod records as soon as it can, which needs the time (dronecan.protocol.GlobalTime). An ID already on its card
+# is carried on, in a new file.
+#
+
+uint8[<=32] stream_id       # letters, digits, '-' and '_'; empty: don't record
