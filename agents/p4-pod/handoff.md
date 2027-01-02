@@ -31,12 +31,12 @@ re-learned by collision.
 ## Reading list
 
 - `firmware/p4-campod-bench/README.md`: the firmware.
-- `docs/pod-model.md`: what a pod can be told and what it says, over any channel. Seth does not like "pod model" as a name for anything; it is
-  shared camera pod code and its description.
+- `docs/pod-model.md`: what a pod can be told and what it says, over any channel. In names and text, call
+  it shared camera pod code, not a pod model.
 - coordinator#1043: what is left to build, and what Seth has settled about it.
 - `firmware/p4-bench/experiments.md` (coordinator#1056): what we think is true, with the evidence for and against each claim. That is its job. What a
   run was is in its `run.json`, not there. December's results are directional until main's firmware reproduces them.
-- **The five other `firmware/p4-*-bench` directories are part of the problem, not a model to follow.** Each is a firmware built for one test, which is what Seth wants rid of, and
+- **The five other `firmware/p4-*-bench` directories are part of the problem, not a model to follow.** Each is a firmware built for one test, and
   the pod's own firmware now does what they did. Don't extend them, flash them or write another. Some of what is in them is still used:
   - `p4-imx708-bench`: `make_regs.py`, for a new board's camera registers, and the notes on the camera;
   - `p4-jpeg-bench`: `split_stream.py`, which reads a recording, and the format;
@@ -77,8 +77,8 @@ coordinator, which has the Feather bridge on its USB. Seth keeps a fifth board, 
   pretty meaningless".
 - **The bus by hand:** `sudo slcand -o -c -s5 /dev/serial/by-id/usb-Adafruit_Feather_RP2040_CAN_DF63344893112F34-if00 can0`, then `sudo ip link set can0 up`. Not when
   `can-pods.service` (coordinator#1060) is installed: stop that first.
-- **The bridge** loses frames that come back to back at 1 Mbit/s, and while it is sending. 250 kbit/s is for now, because of it, and not a goal. Seth does not want
-  another adapter.
+- **The bridge** loses frames that come back to back at 1 Mbit/s, and while it is sending. 250 kbit/s is for now, because of it, and not a goal. It is the adapter
+  we use.
 - **A card** is formatted FAT32 with 32 KB clusters, with Rufus: exFAT does not mount. With no card a pod is on the bus and does not record.
 - **A USB cable** that carries no data looks like a dead board. Two did.
 - **Keep a run:** a directory under `p4-bench/` on the NAS `datasets` share (`~/datasets`), with the recordings, the image, and a `run.json` saying what ran on what.
