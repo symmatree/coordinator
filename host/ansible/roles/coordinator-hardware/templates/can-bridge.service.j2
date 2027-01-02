@@ -1,0 +1,11 @@
+# Managed by roles/coordinator-hardware. Started by 90-can-bridge.rules when the USB CAN
+# bridge appears, and stopped when it goes.
+[Unit]
+Description=The P4 pods' CAN bus (can0) over the USB bridge
+BindsTo=dev-can\x2dbridge.device
+After=dev-can\x2dbridge.device
+
+[Service]
+ExecStart=/usr/bin/slcand -F -o -c -s{{ coordinator_can_slcan_speed }} /dev/can-bridge can0
+# slcand makes can0 a moment after it starts.
+ExecStartPost=/bin/sh -c 'for i in $(seq 20); do ip link set can0 up && exit 0; sleep 0.25; done; exit 1'

@@ -16,7 +16,8 @@ one is for; the unit file is the authority for how it runs.
 Units in the stack target (`<role>-stack.target`) are the collection payload, which `coord
 start`/`stop` and a quiesce act on. The broker and pod-link are `WantedBy=multi-user.target`
 and outside the target, so stopping collection leaves the device on the bus
-([pod-bus.md](pod-bus.md), "The control plane is not the payload").
+([pod-bus.md](pod-bus.md), "The control plane is not the payload"). `can-pods` is outside it too,
+and runs with `can-bridge.service`.
 
 | Stack | Unit | In the target | What it is for | Doc |
 |-------|------|---------------|----------------|-----|
@@ -25,6 +26,7 @@ and outside the target, so stopping collection leaves the device on the bus
 | coordinator | `sh1106-display` | yes | Front-panel OLED on `/dev/i2c-1`, an echo of the pod bus | [sh1106-display](../containers/sh1106-display/README.md) |
 | coordinator | `mochi-mqtt` | no | The pod bus broker | [pod-bus.md](pod-bus.md) |
 | coordinator | `pod-link` | no | Publishes capture intent from the FC's collect file; reconciles this box's own state | [pod-bus.md](pod-bus.md) |
+| coordinator | `can-pods` | no | Gives the P4 pods on `can0` their addresses and the time; runs while the CAN bridge is plugged in | [can-pods](../containers/can-pods/README.md) |
 | campod | `campod-camera` | yes | B0310 stills, gated on the capture flag | [campod.md](campod.md) |
 | campod | `campod-accel` | yes | Both ADXL345s into JSONL, gated on the same flag | [campod-camera](../containers/campod-camera/README.md) |
 | campod | `pod-link` | no | Writes the capture flag from the bus; publishes the pod's status | [pod-bus.md](pod-bus.md) |
@@ -48,6 +50,7 @@ on the host, installed by `host/ansible` (role headers say what each does).
 | DS3234 setup and clock set at boot | **host**, coordinator (`roles/coordinator`: `coord-rtc-pps`, `coord-rtc-clock`) |
 | PPS arrival record | **host** (`coord-pps-log`, `roles/coord-stack`) |
 | USB gadget network: `br0` on the coordinator, `usb0` on a pod | **host** (`roles/coordinator-hardware`, `roles/campod-hardware`; [coordinator-network.md](coordinator-network.md)) |
+| CAN bus to the P4 pods: `can0` from the USB bridge | **host**, coordinator (`can-bridge.service`, `roles/coordinator-hardware`) |
 | WiFi | **host**, NetworkManager; `coord radio` |
 | collectd | **host** (`roles/collectd-install`, `roles/metrics`) |
 | Persistent journald, throttle record (`pi-throttle.timer`) | **host** (`roles/power-resilience`) |
@@ -61,6 +64,7 @@ on the host, installed by `host/ansible` (role headers say what each does).
 | `/etc/containers/systemd/`, `/etc/systemd/system/coordinator-stack.target` | Copies of the units and the target, which is what systemd reads at boot |
 | `/var/lib/coordinator/` | The `@data` subvolume ([power-loss-filesystem.md](power-loss-filesystem.md)) |
 | `/var/lib/coordinator/ipc/` | Small files the units and host tools share: the arm file, the FC's collect file and `coord collect`'s requests, FC time and link, the panel line, OAK and RTC status. `/tmp` in `coordinator-mavlink`, `/ipc` in the other units |
+| `/var/lib/coordinator/can/` | The addresses the P4 pods have been given, `/data` in `can-pods` |
 | `/var/lib/coordinator/captures/` | Session output, `/captures` in the units |
 | `/var/lib/coordinator/config/` | The VINS calibration seed `oak_d.yaml` (VIO); no unit mounts it |
 
@@ -70,7 +74,7 @@ between its units through the host's `/tmp`, which is tmpfs.
 ### IPC volume
 
 `/var/lib/coordinator/ipc/` is mounted at `/tmp` in `coordinator-mavlink` and at `/ipc` in
-`oak-capture`, `pod-link` and `sh1106-display`. The VIO processes' Unix sockets under `/tmp`
+`oak-capture`, `pod-link`, `sh1106-display` and `can-pods`. The VIO processes' Unix sockets under `/tmp`
 are in [vio-integration.md](vio-integration.md) (VIO, in no stack).
 
 ## Design principles

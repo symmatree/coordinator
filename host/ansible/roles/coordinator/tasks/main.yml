@@ -16,6 +16,8 @@
       # OAK-D captures (disparity + stills): the in-tracker capture branch
       # bind-mounts this as /captures (#72).
       - captures
+      # The addresses the P4 pods have been given (containers/can-pods).
+      - can
 
 # Seed the vins_fusion calibration. force: false so a flight-refined oak_d.yaml
 # on the Pi survives re-provisioning (it is a starting calibration -- see the

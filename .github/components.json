@@ -76,6 +76,17 @@
         "platforms": "linux/arm64",
         "runner": "ubuntu-24.04-arm"
       },
+      "can-pods": {
+        "paths": [
+          "containers/can-pods/**"
+        ],
+        "image": "ghcr.io/symmatree/coordinator-can-pods",
+        "context": "containers/can-pods",
+        "dockerfile": "containers/can-pods/Dockerfile",
+        "platforms": "linux/arm64",
+        "runner": "ubuntu-24.04-arm",
+        "lockfile": ""
+      },
       "sh1106-display": {
         "paths": [
           "containers/sh1106-display/**"

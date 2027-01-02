@@ -1,0 +1,25 @@
+# The coordinator's end of the P4 pods' CAN bus. containers/can-pods/README.md.
+[Unit]
+Description=Coordinator CAN bus to the P4 pods
+# With the bridge and not the stack target: can0 exists only while the bridge is plugged
+# in, and a pod needs an address and the time whether or not anything is collecting.
+BindsTo=can-bridge.service
+After=can-bridge.service
+
+[Container]
+Image=ghcr.io/symmatree/coordinator-can-pods:main
+ContainerName=coordinator_can_pods
+Pull=never
+Network=host
+PodmanArgs=--stop-timeout=10
+# Raw CAN sockets, which podman's default set leaves out.
+AddCapability=CAP_NET_RAW
+Volume=/var/lib/coordinator/ipc:/ipc:ro
+Volume=/var/lib/coordinator/can:/data
+
+[Service]
+TimeoutStopSec=30
+Restart=no
+
+[Install]
+WantedBy=can-bridge.service

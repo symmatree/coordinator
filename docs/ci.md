@@ -69,6 +69,7 @@ the test is a build gate: the build failing is the test failing.
 |---|---|
 | `containers/coordinator-mavlink/test_router.py` | `Dockerfile:37` |
 | `containers/sh1106-display/test_display.py` | `Dockerfile:38` |
+| `containers/can-pods/test_can_pods.py` | `Dockerfile:24` |
 | `containers/campod-camera/test_capture_wait.py` | `Dockerfile:123` |
 | `containers/campod-camera/accel` (`go vet`, `go test`) | `Dockerfile:36` |
 
