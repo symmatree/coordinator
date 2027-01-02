@@ -64,18 +64,18 @@ in three runs, where a reservation and a pause fell together (`20261225-rollover
 
 ## 4. Each capture's middle stays within 200 us of the pulse
 
-*Directional for the runs cited. Main's firmware has shown it on four boards, in recordings that were not kept.*
+*Shown on main's firmware by four pods at once, indoors.*
 
 **For:**
-- From ten frames after locking, none outside 200 us: 225 frames, worst 36.5 us (`20261225-pps-lock-dark`), and 585 in each of three runs with the
-  card busy, worst 36 us (`20261225-rollover-1` to `-3`).
-- All four pods, on main's firmware on 2027-01-01: 105 frames each, none outside, worst 34 to 43 us.
-- The camera is steady enough for it: its own clock drifts 5.4 to 6.6 us a frame, and a frame's end scatters by under 0.5 us
+- Four pods recording together for ten minutes, 600 frames each: the same 600 seconds from all four, the worst frame 35 us from its pulse, and
+  no two pods more than 34 us apart in any second (`20270102-mainline-four-pods`).
+- December's, directional: 225 frames, worst 36.5 us (`20261225-pps-lock-dark`), and 585 in each of three runs with the card busy, worst 36
+  (`20261225-rollover-1` to `-3`). The camera's own clock drifts 5.4 to 6.6 us a frame, and a frame's end scatters by under 0.5 us
   (`20261225-pps-free-run`).
 
 **Not covered:** any temperature but a room's, vibration, or a lost pulse in flight. All of it is by the pod's own stamps, which is claim 5.
 
-**Would decide it:** four pods recording together on main's firmware, compared with each other.
+**Would take it further:** a recording in flight.
 
 ## 5. The stamps say when the light was collected
 
@@ -114,4 +114,6 @@ do (`20261225-led-sweep-2`).
 
 **Against:** with frames too big for the card, 24 of 200 were lost (`20261225-can-overrun-1`) against 17 without it (`20261225-commits-overrun-1`).
 
-**Would decide it:** any recording on main's firmware is on the bus, so claims 1 and 4 settle this with them.
+On main's firmware every recording is on the bus. Four of 600 small frames lost none (`20270102-mainline-four-pods`), which asks little of the card.
+
+**Would decide it:** claim 1, on main's firmware.
