@@ -37,10 +37,16 @@ A stream (`.p4s`) is a run of 512-byte-aligned records, every number little-endi
 
 - **A plane:** a 128-byte header, its JPEG, then zeros to the next 512-byte boundary. The
   header is `P4PL`, then the frame number, the plane (0 R, 1 Gr, 2 Gb, 3 B) and the JPEG's
-  length in bytes, then zeros. Planes come in order: frame 0's R, Gr, Gb, B, then frame 1's.
+  length in bytes. Planes come in order: frame 0's R, Gr, Gb, B, then frame 1's. `../p4-campod-bench` adds the
+  recording's ID, the sensor's frame number, the pulse and the UTC second; without them, zeros.
+- **A commit** (`../p4-campod-bench`): 512 bytes, `P4CM`, the recording's ID, how many entries, and the CRC-32 of the last 448 bytes; then,
+  from byte 64, up to seven 64-byte entries, one a frame: status, frame number, sensor frame, pulse, offset from the pulse in us
+  (float), the four planes' lengths, exposure in lines, end time in us since boot (int64), the UTC second. **A frame exists once an entry
+  says its status is 1, good.** The others say why there is none: 2 overwritten, 3 never split, 4 not written. A frame's
+  entry goes out in front of the next frame's first plane, in the same write, and the last with the end record.
 - **A log record:** a 128-byte header, its text, then zeros to the next 512-byte boundary. The
-  header is `P4LG`, then a sequence number (from 0, one per record) and the text's length in
-  bytes, then zeros. The text is lines of `t=<microseconds since boot> <text>`. Log records
+  header is `P4LG`, then a sequence number (from 0, one per record), the text's length in
+  bytes and the recording's ID, then zeros. The text is lines of `t=<microseconds since boot> <text>`. Log records
   fall between planes, wherever the writer put them; `../p4-campod-bench` writes them.
 - **The end:** 512 bytes, `P4EN`, then the number of frames, then zeros. The file goes on
   past it to its preallocated size, and that space can hold an earlier run's records.
@@ -52,7 +58,8 @@ dependencies) writes them out one file each:
 python3 split_stream.py a.p4s out/    # out/a_000_R.jpg, out/a_000_Gr.jpg, ...
 ```
 
-It writes the log records' text, in order, to `<stem>_log.txt`. It stops at the end record and checks the frame count against it. A stream without one (the
+With commits, only frames they call good are written out, and `<stem>_frames.csv` has a row for every
+entry, the lost ones included. It writes the log records' text, in order, to `<stem>_log.txt`. It stops at the end record and checks the frame count against it. A stream without one (the
 run was cut short) is read up to the first record that is not the next plane in order, with
 a warning.
 
@@ -72,8 +79,8 @@ quality 95, 4.8 at 90, 3.9 at 85 and 3.0 at 75.
 
 ## Build, flash, read
 
-CI builds it (`build-firmware`, artifact `p4-jpeg-bench-firmware`): `p4-jpeg-bench-rev3.bin`
-for chip revision v3.x, `p4-jpeg-bench-rev-lt3.bin` below v3.0. Flash at 0x0 as for
+CI builds it (`build-firmware`, artifact `p4-jpeg-bench-firmware`): `p4-jpeg-bench-rev-lt3.bin`,
+for chip revisions below v3.0. Flash at 0x0 as for
 p4-sd-bench. When the run ends it prints a summary of the `RESULT` lines every 5 seconds.
 
 ## Measured, 2026-12-19, PNY Elite-X 64 GB, SDR50 with a 16-beat SD burst

@@ -1,33 +1,29 @@
-// The campod capture path on the Olimex ESP32-P4-DevKit, end to end: the IMX708 at full resolution, one
-// frame a second, each frame split into its four Bayer planes at 8 bits, encoded as grayscale JPEGs by the
-// hardware encoder, and written to the SD card as one preallocated stream. README.md says why, what each
-// module is, and what each number means.
+// The camera pod on the Olimex ESP32-P4-DevKit. README.md says what each module is, and what each number means.
 //
-// Memory: one RAW10 frame buffer (14.9 MB), one plane buffer (3 MB), and a ring of encoded planes in what
-// PSRAM is left. One frame buffer is enough because at one frame a second the sensor sends a frame's lines
-// in about 68 ms and is then silent for the rest of the second: the four planes have to be split out of
-// the buffer before the next frame starts arriving into it. A frame whose split finishes later is counted
-// as overrun.
+// From power-on it is on the CAN bus and the network, and the camera runs, held on the PPS. It records when it is told to.
+//
+// Memory: one RAW10 frame buffer (14.9 MB), one plane buffer (3 MB), and a ring of encoded planes in what PSRAM is
+// left. One frame buffer is enough because at one frame a second the sensor sends a frame's lines in about 68 ms and is
+// then silent for the rest of the second: the four planes have to be split out of the buffer before the next
+// frame starts arriving into it.
 
-#include <sys/stat.h>
-
-#include <cstdio>
 #include <iterator>
-#include <memory>
 
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
-#include "esp_log.h"
 #include "esp_system.h"
 
 #include "camera.hpp"
+#include "can_bus.hpp"
 #include "card.hpp"
-#include "console.hpp"
 #include "frame_lock.hpp"
 #include "log.hpp"
 #include "plane_encoder.hpp"
-#include "recording.hpp"
+#include "recorder.hpp"
 #include "ring.hpp"
+#include "store.hpp"
 #include "web_server.hpp"
 
 static void log_boot()
@@ -48,52 +44,33 @@ static void log_boot()
                app->idf_ver, sha, chip.revision / 100, chip.revision % 100);
 }
 
-// With no recording, the lines so far are the only record of why. One small file, once.
-static void save_boot_log()
-{
-    std::string_view text = g_log.take();
-    mkdir(RECORDINGS, 0775);
-    if (FILE *f = fopen(RECORDINGS "/boot.log", "w")) {
-        fwrite(text.data(), 1, text.size(), f);
-        fclose(f);
-    }
-}
-
 extern "C" void app_main()
 {
-    console_start();
-    ESP_LOGI("main", "start");
+    usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 32 * 1024, .rx_buffer_size = 256};
+    ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
+    usb_serial_jtag_vfs_use_driver();
     log_boot();
 
     static Camera camera;
+    static FrameLock lock(camera);
     static PlaneEncoder encoder;
     static Ring ring;
-    static FrameLock lock(camera);
+    static Store store;
+    static Recorder recorder({camera, lock, encoder, ring, store});
 
-    // The card first. The frame and plane buffers before the ring, which takes what is left.
-    const bool card = card_mount();
-    bool ok = card && camera.find() && camera.set_up();
-    ok = ok && camera.allocate() && encoder.allocate() && ring.allocate() && encoder.start();
-    g_log.result("RESULT test=\"setup\" card=%d ok=%d ring_MB=%.1f", card, ok, ring.capacity() / 1e6);
-
-    auto recording = std::make_unique<Recording>(camera, encoder, ring);
-    if (ok && camera.start_receiver() && recording->open()) {
-        recording->begin();
+    // None of these waits on another: a pod with no card or no camera is still on the bus, and says so.
+    can_bus_start(lock, recorder);
+    web_server_start(recorder);
+    // The frame and plane buffers before the ring, which takes what is left.
+    const bool camera_ok = camera.find() && camera.set_up() && camera.allocate() && camera.start_receiver();
+    if (camera_ok) {
         lock.start();
         camera.start(FrameLock::stamp_frame_end);
-        recording->run();
-        camera.stop();
-        recording->end();
-        recording->read_back();
-        recording->log_result();
-        lock.log_result();
-    } else if (card) {
-        save_boot_log();
     }
-
-    // The card stays mounted for the server.
-    if (card) {
-        web_server_start();
+    const bool card_ok = card_mount();
+    if (camera_ok && card_ok && encoder.allocate() && ring.allocate() && encoder.start()) {
+        store.start();
+        recorder.run();
     }
-    console_serve();
+    g_log.result("cannot record: camera=%d card=%d ring_mb=%.1f", camera_ok, card_ok, ring.capacity() / 1e6);
 }

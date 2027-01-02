@@ -13,16 +13,15 @@ class Log {
     static constexpr size_t kBytes = 16384;
 
     void line(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-    // A line for the console too, now and in each summary.
+    // A line for the console too.
     void result(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
     // The lines collected so far; new ones go to the other buffer. Good until the next take().
     std::string_view take();
     unsigned dropped() const { return dropped_; }  // lines that did not fit
-    void print_results() const;
 
    private:
-    static constexpr int kResults = 24, kLine = 400;
+    static constexpr int kLine = 400;
 
     void add(const char *line, size_t n);
 
@@ -30,8 +29,6 @@ class Log {
     size_t len_ = 0;
     int current_ = 0;
     unsigned dropped_ = 0;
-    char results_[kResults][kLine];
-    int nresults_ = 0;
     portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
 };
 

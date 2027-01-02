@@ -101,7 +101,7 @@ static bool mount(sd_pwr_ctrl_handle_t pwr, bool uhs1)
     }
 
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {};
-    mount_config.max_files = 2;
+    mount_config.max_files = 4;  // a recording's, the next being reserved, and one being served
     sdmmc_card_t *card = nullptr;
     esp_err_t err = esp_vfs_fat_sdmmc_mount(CARD_MOUNT, &host, &slot, &mount_config, &card);
     if (err != ESP_OK) {

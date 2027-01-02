@@ -12,6 +12,9 @@ The broker is `mochi-mqtt` on the coordinator
 upstream `mochimqtt/server` image, configured by `mochi-config.yaml` beside it). The client on
 every device is `pod-link` ([`containers/pod-link/`](../containers/pod-link/)).
 
+What a pod can be told and what it says, apart from any one channel, is [pod-model.md](pod-model.md),
+which the ESP32-P4 pod is written to.
+
 ## What it is for
 
 A small resident foothold with a **limited vocabulary**, in place of an ssh session

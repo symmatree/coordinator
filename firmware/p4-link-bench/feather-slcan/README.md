@@ -51,3 +51,10 @@ The P4 cabled to the coordinator as on the vehicle, the Feather on the coordinat
 - 28 heartbeats in 28 s, none missing.
 - 5 of 5 `cansend can0 200#..` frames came back as 0x201, 4-7 ms later in `candump`.
 - The bus stayed error-active, with no errors on either side while `can0` was open.
+
+## Bursts (2026-12-25)
+
+A frame at a time is all the runs above sent. With a pod's 8-frame status message going out back to back at
+1 Mbit/s, `candump` showed every second frame of it missing, in 20 messages of 20. The frames that came through were
+0.2-0.45 ms apart; at 1 Mbit/s an extended frame of 8 bytes takes about 0.13. The pods and the coordinator use
+250 kbit/s, where it takes about 0.5.
