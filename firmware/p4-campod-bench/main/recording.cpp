@@ -289,9 +289,7 @@ void Recording::next_file()
                 (esp_timer_get_time() - t2) / 1000.0, p_.ring.used() / 1e6);
 }
 
-// The next file is reserved once the card has stalled and the writer has caught up, so as not to meet the
-// next stall, or from halfway through this file if it hasn't stalled by then
-// (../../p4-bench/experiments.md, topic 3).
+// Just after the card has paused and the ring has emptied: README.md, "Reserving the files".
 void Recording::reserve_when_quiet(uint32_t frame, int64_t write_us)
 {
     stalled_ = stalled_ || write_us > kStallUs;

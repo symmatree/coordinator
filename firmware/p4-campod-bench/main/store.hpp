@@ -14,7 +14,7 @@
 
 class Store {
    public:
-    static constexpr size_t kFileBytes = 120u * 8 * 1024 * 1024;  // 1,006,632,960
+    static constexpr size_t kFileBytes = 120u * 8 * 1024 * 1024;  // 1,006,632,960: README.md, "Reserving the files"
 
     void start();  // once the card is mounted; reserves the first
 

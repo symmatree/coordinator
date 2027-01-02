@@ -42,10 +42,9 @@ DroneCAN at 250 kbit/s, on libcanard's C++ API. One message is ours, and the res
 
 ## Recordings
 
-`p4cap/<name>.p4s`, then `<name>-1.p4s` and on, each 1,006,632,960 bytes reserved whole before it is written. A name already on the card is
-carried on in the next free file, so a pod that restarts goes on by itself. The next file is reserved in the background, as `next.p4s`: at
-power-on, after a recording, and during one once the card has stalled and the buffer is empty again. A recording started under another
-name straight after one waits a few seconds for its file.
+`p4cap/<name>.p4s`, then `<name>-1.p4s` and on, 1,006,632,960 bytes each. A name already on the card is carried on in the next free
+file, so a pod that restarts goes on by itself. A recording started under another name straight after one waits a few seconds
+for its file.
 
 - **Every frame carries its UTC second** and its offset from the pulse.
 - **A frame is there only once a commit says so,** written in front of the next frame's first plane. One that was lost has a commit
@@ -53,6 +52,21 @@ name straight after one waits a few seconds for its file.
 - **If something fails,** the pod waits 5 s and starts again in a new file, for as long as it is told to record.
 
 The format is in `../p4-jpeg-bench/README.md`, and its `split_stream.py` reads it.
+
+### Reserving the files
+
+Each file is reserved whole before it is written, so that writing is sequential into space that is already there. Frames are not
+lost to it: the card pauses for seconds at a time, and the ring holds what arrives meanwhile.
+
+- **When:** at power-on and after a recording, while nothing is being written. During a recording, just after the card has paused and the
+  ring has emptied, when the next pause is furthest off; or from halfway through the file, if it has not paused by then.
+- **Why 1 GB:** a file lasts about four minutes at 4 MB a frame, and reserving one takes 3 s idle and up to 10 s while recording. Larger
+  means fewer switches and longer to reserve. A reset leaves what is unused of two files behind until they are deleted. It is a size that
+  works, not the best of several tried.
+- **The ring** (14.9 MB) is the right size for this as long as it sometimes fills and frames are not lost. It carries a pause of 2.8 s at up to
+  about 4.9 MB a frame, so several larger ones in a row can lose some. Those are named in the recording.
+
+Measured with one card, a PNY Elite-X 64 GB.
 
 ## The code
 
